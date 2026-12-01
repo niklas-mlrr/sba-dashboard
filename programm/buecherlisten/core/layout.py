@@ -1959,6 +1959,7 @@ def write_combined_confirmation_pdf(
     duplex: bool = False, page_counts: list[int] | None = None,
     return_by: str | None = None, return_to: str | None = None,
     school_name: str | None = None, school_city: str | None = None, quelle: str | None = None,
+    art: Listenart = FACH_LISTE,
 ) -> None:
     """Wie write_pdf, aber ein eigenes PageTemplate je Fach: mit --confirmation
     soll die Seitenzahl je Fach wieder bei 1 beginnen und die Fußzeile das
@@ -1971,7 +1972,7 @@ def write_combined_confirmation_pdf(
             confirmation=True, fkl_map=fkl_map, kollegium_map=kollegium_map, duplex=duplex,
             blank_pages=blank_pages,
             confirmation_page_count=page_counts[i] if page_counts else None,
-            return_by=return_by, return_to=return_to,
+            return_by=return_by, return_to=return_to, art=art,
         )
 
     write_je_fach_pdf(path, subjects, schoolyear_name, story_fuer, title=title,

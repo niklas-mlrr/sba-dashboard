@@ -615,6 +615,17 @@ def test_antragsdetails_haben_einen_eigenen_absatz(anmerkungs_planung):
     assert "Zu bereits entschiedenen Anträgen" not in ohne
 
 
+@pytest.mark.parametrize("pruefen", [False, True])
+def test_absatz_zu_anmerkungen_nennt_auch_mit_pruefen_nur_das_angehakte(anmerkungs_planung, pruefen):
+    """Das Sammel-PDF mit Prüfauftrag baut die Fächer anderswo als das ohne:
+    auch dort zählen nur die gewählten Angaben (nicht „Bearbeitender“)."""
+    text = _text(anmerkungs_planung, antraege=True, pruefen=pruefen,
+                 details=Antragsdetails(datum=True, begruendung=True))
+    assert ("stehen unter einer Buchreihe das Bearbeitungsdatum und, falls vorhanden, eine "
+            "Begründung zur Genehmigung bzw. Ablehnung.") in text
+    assert "der Bearbeitende" not in text
+
+
 def test_ruecklagenhinweis_nur_mit_spalte_und_als_wunsch(planung):
     assert "Die Spalte Rücklagen" not in _text(planung, antraege=False)
     mit = Buchplanung(schuljahr=planung.schuljahr, buecher=planung.buecher,

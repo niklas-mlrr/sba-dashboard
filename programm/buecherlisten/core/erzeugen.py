@@ -265,7 +265,7 @@ def erzeuge_buecherlisten_pdfs(
                 fkl_map=fkl_map, kollegium_map=kollegium_map, title=title,
                 duplex=effective_duplex, page_counts=page_counts,
                 return_by=rueckgabe_bis, return_to=rueckgabe_an,
-                school_name=schule, school_city=ort, quelle=quelle,
+                school_name=schule, school_city=ort, quelle=quelle, art=art,
             )
         else:
             # Seriendruck: jede Gruppe (Fach, Verlag, Jahrgang) zählt ihre
