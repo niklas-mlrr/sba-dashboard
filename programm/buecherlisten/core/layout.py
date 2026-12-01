@@ -149,9 +149,12 @@ INTRO_STYLE = ParagraphStyle(
     "Intro", parent=STYLES["Normal"], fontName=BODY_FONT, fontSize=10, leading=12.5,
     textColor=colors.black, spaceAfter=6 * mm,
 )
+# spaceAfter: Wie in der IServ-Liste ("Jahrgang 10", Seite 2, 2026-12-01 mit pdftotext
+# ausgemessen) liegt die Oberkante des Tabellenkopfs 21,8 pt unter der der
+# Überschrift. Mit 3 mm waren es 27,2 pt, also 5,4 pt zu viel.
 SECTION_STYLE = ParagraphStyle(
     "Abschnitt", parent=STYLES["Heading2"], fontName="Helvetica-Bold", fontSize=16,
-    textColor=ACCENT_COLOR, spaceBefore=6 * mm, spaceAfter=3 * mm, leading=19,
+    textColor=ACCENT_COLOR, spaceBefore=6 * mm, spaceAfter=3 * mm - 5.4, leading=19,
 )
 EMPTY_STYLE = ParagraphStyle("Leer", parent=STYLES["Normal"], fontSize=9, textColor=GREY)
 # Schriftgröße wie die Fließtexte ("Die folgenden Bücher können …") in den
