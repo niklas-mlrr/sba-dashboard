@@ -602,10 +602,10 @@ STERNCHEN_HINWEIS = (
 # die Erklärungen zu Jahreszahlen, Anmerkungen und Rücklagen (:func:`_hinweise`).
 JAHRESZAHLEN_HINWEIS = (
     "Die Jahreszahlen in Klammern hinter einem Jahrgang geben an, ab welchem Schuljahr eine "
-    "Buchreihe in diesem Jahrgang eingeführt wird („ab“) und in welchem Schuljahr sie "
-    "dort letztmals verwendet wird („bis“). Schwarz dargestellte Anträge sind genehmigt, "
-    "grau dargestellte Anträge sind noch nicht entschieden, durchgestrichene Anträge wurden "
-    "abgelehnt."
+    "Buchreihe in diesem Jahrgang eingeführt werden soll („ab“) und in welchem Schuljahr sie "
+    "dort letztmals verwendet werden soll („bis“), falls dies vorgesehen ist. Schwarz "
+    "dargestellte Anträge sind genehmigt, grau dargestellte Anträge sind noch nicht "
+    "entschieden, durchgestrichene Anträge wurden abgelehnt."
 )
 ANMERKUNGEN_HINWEIS = "Zu bereits entschiedenen Anträgen {verb} unter einer Buchreihe{angaben}."
 _ANGABE_MIT_ARTIKEL = {"Bearbeitungsdatum": "das Bearbeitungsdatum",
@@ -672,12 +672,12 @@ def buchreihen_beschreibung(book_count: int, grade_count: int | None, *, fett: b
 
 
 def _rueckgabe(return_by: str | None, return_to: str | None) -> str:
-    """Der Satz zur Rückgabe: wohin und bis wann (fett) die unterschriebene Liste
-    zurückgeht - nur, was bekannt ist."""
+    """Der Schluss des ersten Prüfauftrag-Satzes: wohin und bis wann (fett) die
+    unterschriebene Liste zurückgeht - nur, was bekannt ist."""
     teile = [f"bis zum <b>{return_by}</b>"] if return_by else []
     if return_to:
         teile.append(f"an <b>{return_to}</b>")
-    return " ".join(["Geben Sie die unterschriebene Bücherliste", *teile, "zurück."])
+    return " ".join(["und geben Sie die unterschriebene Bücherliste", *teile, "zurück"])
 
 
 def _pruefauftrag(subject: str, schoolyear_name: str, books_text: str, rueckgabe: str) -> list[str]:
@@ -687,13 +687,13 @@ def _pruefauftrag(subject: str, schoolyear_name: str, books_text: str, rueckgabe
     return [
         f"Bitte prüfen Sie als Fachkonferenzleitung {subject} im Namen der Fachschaft "
         f"{subject} die folgende Bücherliste {subject}, das heißt {books_text}, für das "
-        f"{schoolyear_name}. Genehmigen Sie die Bücherliste anschließend, oder beantragen Sie "
-        "Änderungen durch handschriftliche Eintragungen (Durchstreichungen, Eintragungen neuer "
-        f"Buchreihen und Jahrgänge, …). {rueckgabe}",
+        f"{schoolyear_name}. Genehmigen Sie die Bücherliste anschließend bitte, oder beantragen "
+        "Sie die Änderung um handschriftliche Anmerkungen (Durchstreichungen, Eintragungen "
+        f"neuer Buchreihen und Jahrgänge, …) {rueckgabe}.",
         f"Die Genehmigung bezieht sich ausschließlich auf das {schoolyear_name}. "
         "Rücklagen und Vorhaben für spätere Schuljahre bleiben dabei unberücksichtigt. "
         "Bitte notieren Sie sie trotzdem möglichst früh, damit sie rechtzeitig in die Planung "
-        "einfließen.",
+        "einfließen können.",
     ]
 
 
@@ -1390,13 +1390,13 @@ class ConfirmationBlock(Flowable):
                 "... in der vorliegenden Form <b>genehmigt</b> wird und <b>an</b> die "
                 "<b>Schüler übermittelt</b> werden kann. Mir ist bewusst, dass <b>nachträgliche "
                 "Änderungswünsche</b> möglicherweise <b>nicht</b> mehr <b>genehmigt</b> werden. "
-                "Falls weitere Änderungen (für spätere Schuljahre und Rücklagen) als "
-                "<b>handschriftliche Anmerkungen</b> eingetragen sind, <b>beantrage</b> ich diese.",
+                "Falls weitere Änderungen (für spätere Schuljahre und Rücklagen) in Form von "
+                "<b>handschriftlichen Anmerkungen</b> eingetragen sind, <b>beantrage</b> ich diese.",
                 CONFIRM_STYLE,
             ),
             Paragraph(
                 "... <b>nicht</b> in der vorliegenden Form genehmigt wird und ich für das "
-                f"<b>{schoolyear_name}</b> die Änderungen durch die <b>handschriftlichen "
+                f"<b>{schoolyear_name}</b> eine Änderung um die <b>handschriftlichen "
                 "Anmerkungen</b> (Durchstreichungen, Eintragungen neuer Buchreihen und "
                 "Jahrgänge, …) <b>beantrage</b>.",
                 CONFIRM_STYLE,

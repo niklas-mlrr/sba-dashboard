@@ -588,7 +588,9 @@ def test_mit_antragsinformationen_erklaert_ein_absatz_die_jahreszahlen(planung):
     assert "Die Jahreszahlen in Klammern hinter einem Jahrgang" in text
     assert "durchgestrichene Anträge wurden abgelehnt" in text
     assert "Schwarz dargestellte Anträge sind genehmigt" in text
-    assert "in welchem Schuljahr sie dort letztmals verwendet wird („bis“)" in text
+    assert ("in welchem Schuljahr sie dort letztmals verwendet werden soll („bis“), falls dies "
+            "vorgesehen ist.") in text
+    assert "eingeführt werden soll („ab“)" in text
     assert "Anmerkungen" not in text
 
 
@@ -633,12 +635,13 @@ def test_pruefen_hat_den_pruefauftrag_und_immer_die_ruecklagenspalte(planung):
     assert "Folgende Buchreihen" not in text
     assert ("die folgende Bücherliste Chemie, das heißt die durch ihre ISBN beschriebenen "
             "Buchreihen und deren zugeordnete Jahrgänge, für das Schuljahr 26/27.") in text
-    assert ("Genehmigen Sie die Bücherliste anschließend, oder beantragen Sie Änderungen durch "
-            "handschriftliche Eintragungen (Durchstreichungen, Eintragungen neuer Buchreihen und "
-            "Jahrgänge, …). Geben Sie die unterschriebene Bücherliste zurück.") in text
+    assert ("Genehmigen Sie die Bücherliste anschließend bitte, oder beantragen Sie die "
+            "Änderung um handschriftliche Anmerkungen (Durchstreichungen, Eintragungen neuer "
+            "Buchreihen und Jahrgänge, …) und geben Sie die unterschriebene Bücherliste "
+            "zurück.") in text
     assert ("Die Genehmigung bezieht sich ausschließlich auf das Schuljahr 26/27. Rücklagen und "
             "Vorhaben für spätere Schuljahre bleiben dabei unberücksichtigt. Bitte notieren Sie "
-            "sie trotzdem möglichst früh, damit sie rechtzeitig in die Planung einfließen.") in text
+            "sie trotzdem möglichst früh, damit sie rechtzeitig in die Planung einfließen können.") in text
     # Titel und Leihgebühr: hinter dem Prüfauftrag, vor den Rücklagen.
     assert ("Da ein Buch durch seine ISBN eindeutig bestimmt ist, darf der Titel in der Liste "
             "vom Originaltitel abweichen und kann auch nachträglich verändert werden, etwa um "
@@ -664,10 +667,10 @@ def test_pruefen_endet_mit_genehmigung_oder_antrag_auf_aenderungen(planung):
     assert ("in der vorliegenden Form genehmigt wird und an die Schüler übermittelt werden "
             "kann. Mir ist bewusst, dass nachträgliche Änderungswünsche möglicherweise nicht "
             "mehr genehmigt werden. Falls weitere Änderungen (für spätere Schuljahre und "
-            "Rücklagen) als handschriftliche Anmerkungen eingetragen sind, beantrage ich "
+            "Rücklagen) in Form von handschriftlichen Anmerkungen eingetragen sind, beantrage ich "
             "diese.") in ende
     assert ("nicht in der vorliegenden Form genehmigt wird und ich für das Schuljahr 26/27 "
-            "die Änderungen durch die handschriftlichen Anmerkungen (Durchstreichungen, "
+            "eine Änderung um die handschriftlichen Anmerkungen (Durchstreichungen, "
             "Eintragungen neuer Buchreihen und Jahrgänge, …) beantrage.") in ende
     assert "Unterschrift Fachkonferenzleitung Chemie" in ende
 
@@ -701,17 +704,17 @@ def test_bei_einer_buchreihe_mit_mehreren_jahrgaengen_steht_die_mehrzahl_der_jah
 
 
 @pytest.mark.parametrize(("bis", "an", "erwartet"), [
-    (None, None, "Geben Sie die unterschriebene Bücherliste zurück."),
-    ("08.10.2026", None, "Geben Sie die unterschriebene Bücherliste bis zum 08.10.2026 zurück."),
-    (None, "Ml", "Geben Sie die unterschriebene Bücherliste an Ml zurück."),
+    (None, None, "und geben Sie die unterschriebene Bücherliste zurück."),
+    ("08.10.2026", None, "und geben Sie die unterschriebene Bücherliste bis zum 08.10.2026 zurück."),
+    (None, "Ml", "und geben Sie die unterschriebene Bücherliste an Ml zurück."),
     ("08.10.2026", "Ml",
-     "Geben Sie die unterschriebene Bücherliste bis zum 08.10.2026 an Ml zurück."),
+     "und geben Sie die unterschriebene Bücherliste bis zum 08.10.2026 an Ml zurück."),
 ])
 def test_pruefauftrag_nennt_rueckgabedatum_und_kuerzel_soweit_vorhanden(planung, bis, an, erwartet):
     text = _text(planung, antraege=False, pruefen=True, rueckgabe_bis=bis, rueckgabe_an=an)
-    assert f"Jahrgänge, …). {erwartet}" in text
+    assert f"Jahrgänge, …) {erwartet}" in text
 
 
 def test_rueckgabedatum_und_kuerzel_sind_fett():
     assert _rueckgabe("08.10.2026", "Ml") == (
-        "Geben Sie die unterschriebene Bücherliste bis zum <b>08.10.2026</b> an <b>Ml</b> zurück.")
+        "und geben Sie die unterschriebene Bücherliste bis zum <b>08.10.2026</b> an <b>Ml</b> zurück")
