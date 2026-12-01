@@ -82,7 +82,11 @@ MIN_HEADER_BLOCK_GAP = 6.0
 # Der Fließtext-Rahmen beginnt oben auf der Seite; der Kopf-/Titelblock wird
 # absolut positioniert gezeichnet und reserviert nur seine Höhe (siehe
 # SubjectHeading). INTRO_TOP ist die Oberkante des Einleitungstexts.
-FRAME_TOP = PAGE_H - 30.0
+# Oben im Rahmen beginnt auch der Text der Folgeseiten. Wie in der IServ-Liste
+# ("Jahrgang 10", Seite 2, 2026-12-01 mit pdftotext ausgemessen) liegt dort die
+# Oberkante der ersten Zeile 60,0 pt unter dem Seitenrand; bei der 16-pt-Überschrift
+# der Abschnitte (SECTION_STYLE) sind das 55,5 pt bis zur Rahmenoberkante.
+FRAME_TOP = PAGE_H - 55.5
 INTRO_TOP = 714.0
 HEADING_BLOCK_HEIGHT = FRAME_TOP - INTRO_TOP
 BOTTOM_MARGIN = 18 * mm
