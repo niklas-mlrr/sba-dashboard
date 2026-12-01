@@ -30,6 +30,7 @@ from reportlab.platypus import (
     BaseDocTemplate,
     Flowable,
     Frame,
+    KeepTogether,
     NextPageTemplate,
     PageBreak,
     PageTemplate,
@@ -74,7 +75,7 @@ TITLE_FONT, TITLE_SIZE = "Helvetica-Bold", 24.0
 TITLE_BASELINE = PAGE_H - 105.73            # "Bücherliste <Fach>"
 
 # Mindestlücke zwischen den nebeneinander stehenden Kopf-Blöcken ("Liste für",
-# "Zu bestätigen durch", Rückgabe-Angaben, "gültig für"); wird sie unterschritten,
+# "Auszufüllen durch", Rückgabe-Angaben, "gültig für"); wird sie unterschritten,
 # schrumpft die große Schrift der mittleren Blöcke (siehe SubjectHeading).
 MIN_HEADER_BLOCK_GAP = 6.0
 
@@ -1203,7 +1204,7 @@ class SubjectHeading(Flowable):
         return columns
 
     def _draw_middle_blocks(self, c: Canvas, dx: float, dy: float) -> None:
-        """"Zu bestätigen durch" und Rückgabe-Angaben zwischen den Rand-Spalten.
+        """"Auszufüllen durch" und Rückgabe-Angaben zwischen den Rand-Spalten.
 
         Beide stehen auf denselben beiden Grundlinien wie "Liste für"/
         <Schuljahr> links und "gültig für"/<Fach> rechts: Label in der kleinen,
@@ -1222,7 +1223,7 @@ class SubjectHeading(Flowable):
         Ohne Rückgabe-Angaben bleibt die Bestätigung wie bisher mittig auf der
         Seite (unveränderte Ausgabe für Läufe ohne --return-by/--return-to)."""
         # Nur aufgerufen, wenn confirm_value gesetzt ist (siehe draw()).
-        blocks: list[list[tuple[str, str]]] = [[("Zu bestätigen durch", self.confirm_value or "")]]
+        blocks: list[list[tuple[str, str]]] = [[("Auszufüllen durch", self.confirm_value or "")]]
         return_columns = self._return_columns()
         if not return_columns:
             self._draw_centered_confirm(c, dx, dy)
@@ -1276,7 +1277,7 @@ class SubjectHeading(Flowable):
             x -= inner_gap
 
     def _draw_centered_confirm(self, c: Canvas, dx: float, dy: float) -> None:
-        """Nur "Zu bestätigen durch" + Kürzel, mittig auf der Seite.
+        """Nur "Auszufüllen durch" + Kürzel, mittig auf der Seite.
 
         Wert-Zeile: bei langem Fachnamen + langem Ersatzwert (Fallback: Name
         statt Kürzel) notfalls verkleinern, damit nichts mit den beiden
@@ -1286,7 +1287,7 @@ class SubjectHeading(Flowable):
         # Label-Zeile ("Liste für"/"gültig für"-Höhe): kurzer, fester
         # Text — bei den üblichen Fach-/Jahr-Kürzeln links/rechts nie eng.
         c.setFont(HEADER_LABEL_FONT, HEADER_LABEL_SIZE)
-        c.drawCentredString(center_x, dy + HEADER_LABEL_BASELINE, "Zu bestätigen durch")
+        c.drawCentredString(center_x, dy + HEADER_LABEL_BASELINE, "Auszufüllen durch")
 
         left_val_w = c.stringWidth(
             self.schoolyear_name, HEADER_VALUE_FONT, HEADER_VALUE_SIZE,
@@ -1601,6 +1602,60 @@ def subject_story(
     blank_pages: set[int] | None = None, confirmation_page_count: int | None = None,
     return_by: str | None = None, return_to: str | None = None, art: Listenart = FACH_LISTE,
 ) -> list:
+    """Die Story eines Fachs. Eine Tabelle, die sonst über eine Seitengrenze liefe,
+    beginnt mit ihrer Überschrift auf der nächsten Seite - aber nur, wenn das Fach
+    dadurch nicht mehr Blätter braucht (Vorgabe vom 2026-12-01)."""
+    def bauen(zusammen: frozenset[str], *, doppelseitig: bool,
+              leer: set[int] | None) -> list:
+        return _fach_story(
+            subject, tables, schoolyear_name, confirmation=confirmation, fkl_map=fkl_map,
+            kollegium_map=kollegium_map, duplex=doppelseitig, blank_pages=leer,
+            confirmation_page_count=confirmation_page_count, return_by=return_by,
+            return_to=return_to, art=art, zusammen=zusammen)
+
+    def seiten(zusammen: frozenset[str]) -> int:
+        return _seitenzahl(bauen(zusammen, doppelseitig=False, leer=None))
+
+    zusammen: frozenset[str] = frozenset()
+    kandidaten = [name for name in ("leih", "kauf", "ausgemustert") if tables.get(name)]
+    if kandidaten:
+        beste = seiten(zusammen)
+        # Mit nur einer Seite gibt es nichts zu verschieben.
+        for name in kandidaten if beste > 1 else ():
+            versuch = zusammen | {name}
+            if seiten(versuch) <= beste:
+                zusammen = versuch
+    return bauen(zusammen, doppelseitig=duplex, leer=blank_pages)
+
+
+def _seitenzahl(story: list) -> int:
+    """Die Seitenzahl einer Fach-Story, probeweise in einen verworfenen Puffer gesetzt."""
+    doc = BaseDocTemplate(
+        io.BytesIO(), pagesize=A4, leftMargin=LEFT_MARGIN, rightMargin=RIGHT_MARGIN,
+        topMargin=PAGE_H - FRAME_TOP, bottomMargin=BOTTOM_MARGIN,
+    )
+    doc.addPageTemplates([PageTemplate(id="probe", frames=[Frame(
+        LEFT_MARGIN, BOTTOM_MARGIN, CONTENT_WIDTH, FRAME_TOP - BOTTOM_MARGIN,
+        leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="probe")])])
+    ergebnis = [0]
+    halter: list = [None]
+    doc.build([_RecordPage(halter), *story, _RecordEndPage(halter, ergebnis, 0)])
+    return ergebnis[0]
+
+
+def _fach_story(
+    subject: str, tables: dict[str, list[dict]], schoolyear_name: str, *,
+    confirmation: bool, fkl_map: dict[str, str] | None,
+    kollegium_map: dict[str, str] | None, duplex: bool,
+    blank_pages: set[int] | None, confirmation_page_count: int | None,
+    return_by: str | None, return_to: str | None, art: Listenart,
+    zusammen: frozenset[str],
+) -> list:
+    """``zusammen``: die Tabellen ("leih", "kauf", "ausgemustert"), die mit ihrer
+    Überschrift zusammenbleiben, solange sie auf eine Seite passen."""
+    def abschnitt(name: str, *teile: Any) -> list:
+        return [KeepTogether(list(teile))] if name in zusammen else list(teile)
+
     confirm_value = None
     teacher_kuerzel = None
     if confirmation:
@@ -1668,28 +1723,32 @@ def subject_story(
     story.append(Paragraph(absaetze[-1], letzter_stil))
 
     # "Buchreihen" statt "Bücher" in den Überschriften (Vorgabe vom 2026-11-10).
-    story.append(Paragraph("Leihbare Buchreihen", SECTION_STYLE))
     if tables["leih"]:
-        story.append(render_table(tables["leih"], with_fee=True, spalten=leih_spalten(tables["leih"]),
-                                  erklaerungen=erklaerungen["leih"]))
+        story += abschnitt("leih", Paragraph("Leihbare Buchreihen", SECTION_STYLE),
+                           render_table(tables["leih"], with_fee=True,
+                                        spalten=leih_spalten(tables["leih"]),
+                                        erklaerungen=erklaerungen["leih"]))
     else:
-        story.append(Paragraph(art.leer_leih, EMPTY_STYLE))
+        story += [Paragraph("Leihbare Buchreihen", SECTION_STYLE),
+                  Paragraph(art.leer_leih, EMPTY_STYLE)]
 
-    story.append(Paragraph("Selbst anzuschaffende Buchreihen", SECTION_STYLE))
     if tables["kauf"]:
-        story.append(render_table(tables["kauf"], with_fee=False, spalten=art.spalten,
-                                  erklaerungen=erklaerungen["kauf"]))
+        story += abschnitt("kauf", Paragraph("Selbst anzuschaffende Buchreihen", SECTION_STYLE),
+                           render_table(tables["kauf"], with_fee=False, spalten=art.spalten,
+                                        erklaerungen=erklaerungen["kauf"]))
     else:
-        story.append(Paragraph(art.leer_kauf, EMPTY_STYLE))
+        story += [Paragraph("Selbst anzuschaffende Buchreihen", SECTION_STYLE),
+                  Paragraph(art.leer_kauf, EMPTY_STYLE)]
 
     # Nur aus der Planungsdatei (app/planungsdruck.py) und nur, wenn es welche
     # gibt; Spalten wie die leihbaren (Vorgabe vom 2026-11-10).
     if tables.get("ausgemustert"):
-        story.append(Paragraph("Leihbare nach vorigem Schuljahr ausgemusterte Buchreihen",
-                               SECTION_STYLE))
         ausgemustert, weiter = _weiter_sterne(tables["ausgemustert"])
-        story.append(render_table(ausgemustert, with_fee=True,
-                                  spalten=leih_spalten(ausgemustert), weiter=weiter))
+        story += abschnitt(
+            "ausgemustert",
+            Paragraph("Leihbare nach vorigem Schuljahr ausgemusterte Buchreihen", SECTION_STYLE),
+            render_table(ausgemustert, with_fee=True,
+                         spalten=leih_spalten(ausgemustert), weiter=weiter))
 
     if confirmation:
         story.append(

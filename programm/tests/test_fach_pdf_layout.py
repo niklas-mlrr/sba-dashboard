@@ -1,0 +1,62 @@
+"""Fach-PDF: Kopf der Bestätigung und Seitenumbruch vor geteilten Tabellen."""
+
+from __future__ import annotations
+
+import io
+
+import pypdf
+
+from buecherlisten.core import layout as L
+
+
+def _zeile(i: int) -> dict:
+    return {"klasse": "5", "titel": f"Buch Nummer {i}", "verlag": "Verlag",
+            "isbn": f"978000000{i:04d}", "neupreis": "10,00 EUR", "leihgebuehr": "3,00 EUR",
+            "jahrgang_anzahl": 1}
+
+
+def _tabellen(leih: int, kauf: int) -> dict[str, list[dict]]:
+    return {"leih": [_zeile(i) for i in range(leih)], "kauf": [_zeile(100 + i) for i in range(kauf)]}
+
+
+def _seiten(story: list) -> list[list[str]]:
+    puffer = io.BytesIO()
+    L.write_pdf(puffer, story, title="t", footer_center="t", blank_pages=set(), quelle=None)
+    return [p.extract_text().splitlines() for p in pypdf.PdfReader(puffer).pages]
+
+
+def _story(tabellen: dict, **kw):
+    return L.subject_story("Deutsch", tabellen, "2026/2027", confirmation=True,
+                           fkl_map={}, kollegium_map={}, **kw)
+
+
+def test_kopf_der_bestaetigung_heisst_auszufuellen_durch():
+    seiten = _seiten(_story(_tabellen(3, 3)))
+    assert "Auszufüllen durch" in seiten[0]
+    assert "Zu bestätigen durch" not in seiten[0]
+
+
+def test_kopf_mit_rueckgabe_heisst_auszufuellen_durch():
+    seiten = _seiten(_story(_tabellen(3, 3), return_by="08.09.2026", return_to="AB"))
+    assert "Auszufüllen durch" in seiten[0]
+
+
+def test_geteilte_tabelle_beginnt_auf_der_naechsten_seite_ohne_mehr_blaetter():
+    tabellen = _tabellen(16, 10)
+    ohne = L._seitenzahl(L._fach_story(
+        "Deutsch", tabellen, "2026/2027", confirmation=True, fkl_map={}, kollegium_map={},
+        duplex=False, blank_pages=None, confirmation_page_count=None, return_by=None,
+        return_to=None, art=L.FACH_LISTE, zusammen=frozenset()))
+    seiten = _seiten(_story(tabellen))
+    assert len(seiten) == ohne
+    assert "Selbst anzuschaffende Buchreihen" not in seiten[0]
+    assert "Selbst anzuschaffende Buchreihen" in seiten[1]
+
+
+def test_tabelle_laenger_als_eine_seite_bleibt_geteilt():
+    # 40 Buchreihen passen auch allein nicht auf eine Seite: Ein Umbruch davor
+    # brächte nichts, die Tabelle beginnt weiter auf Seite 1.
+    seiten = _seiten(_story(_tabellen(40, 0)))
+    assert "Leihbare Buchreihen" in seiten[0]
+    assert any(z.startswith("Buch Nummer") for z in seiten[0])
+    assert any(z.startswith("Buch Nummer") for z in seiten[1])
