@@ -588,8 +588,8 @@ def test_mit_antragsinformationen_erklaert_ein_absatz_die_jahreszahlen(planung):
     assert "Die Jahreszahlen in Klammern hinter einem Jahrgang" in text
     assert "durchgestrichene Anträge wurden abgelehnt" in text
     assert "Schwarz dargestellte Anträge sind genehmigt" in text
-    assert ("in welchem Schuljahr sie dort letztmals verwendet werden soll („bis“), falls dies "
-            "vorgesehen ist.") in text
+    assert "in welchem Schuljahr sie dort letztmals verwendet werden soll („bis“). Schwarz" in text
+    assert "falls dies vorgesehen ist" not in text
     assert "eingeführt werden soll („ab“)" in text
     assert "Anmerkungen" not in text
 

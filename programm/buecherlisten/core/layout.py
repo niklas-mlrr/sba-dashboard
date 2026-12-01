@@ -603,9 +603,9 @@ STERNCHEN_HINWEIS = (
 JAHRESZAHLEN_HINWEIS = (
     "Die Jahreszahlen in Klammern hinter einem Jahrgang geben an, ab welchem Schuljahr eine "
     "Buchreihe in diesem Jahrgang eingeführt werden soll („ab“) und in welchem Schuljahr sie "
-    "dort letztmals verwendet werden soll („bis“), falls dies vorgesehen ist. Schwarz "
-    "dargestellte Anträge sind genehmigt, grau dargestellte Anträge sind noch nicht "
-    "entschieden, durchgestrichene Anträge wurden abgelehnt."
+    "dort letztmals verwendet werden soll („bis“). Schwarz dargestellte Anträge sind "
+    "genehmigt, grau dargestellte Anträge sind noch nicht entschieden, durchgestrichene "
+    "Anträge wurden abgelehnt."
 )
 ANMERKUNGEN_HINWEIS = "Zu bereits entschiedenen Anträgen {verb} unter einer Buchreihe{angaben}."
 _ANGABE_MIT_ARTIKEL = {"Bearbeitungsdatum": "das Bearbeitungsdatum",

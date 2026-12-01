@@ -659,6 +659,9 @@ def test_haekchen_der_antragsinformationen_gehen_an_die_tabellen(
     _drucken(seiten, [("faecher_auswahl", "alle"), ("antrag_bearbeiter", "1")])
     assert gesehen == [(True, Antragsdetails(datum=True, begruendung=True)),
                        (False, Antragsdetails(bearbeiter=True))]
+    # Der Absatz zu den Anmerkungen nennt nur, was angehakt ist, in dieser Reihenfolge.
+    assert [a["antrag_angaben"] for a in erzeuger.aufrufe] == [
+        ("Bearbeitungsdatum", "Begründung"), ("Bearbeitender",)]
 
 
 def test_ohne_planungsdatei_druckt_das_fach_nicht(
