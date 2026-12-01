@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import io
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from buecherlisten.trg_web import (
@@ -152,6 +152,7 @@ def erzeuge_buecherlisten_pdfs(
     ansicht: Ansicht = "fach",
     iserv_stand: bool = False,
     antraege: bool = False,
+    antrag_angaben: tuple[str, ...] = (),
 ) -> list[ErzeugtesPdf]:
     """Ein PDF (``alphabet``/``aufgabenfeld``) oder eines je Gruppe (``split``).
 
@@ -176,6 +177,9 @@ def erzeuge_buecherlisten_pdfs(
 
     ``antraege`` (nur Fächer, ohne ``iserv_stand``): die Tabellen tragen die
     Antragsinformationen der Planung (``app/planungsdruck.py``).
+    ``antrag_angaben`` nennt, was deren Anmerkungen angeben
+    („Bearbeitungsdatum“, „Bearbeitender“, „Begründung“); der Absatz vor den
+    Tabellen führt sie auf.
     """
     if ansicht != "fach" and (bestaetigung or modus == "aufgabenfeld" or iserv_stand):
         raise ValueError(
@@ -190,6 +194,8 @@ def erzeuge_buecherlisten_pdfs(
     if iserv_stand:
         art = iserv_fach_liste(daten.schuljahr_name, len(daten.listen_ids))
         quelle = iserv_quelle(len(daten.listen_ids))
+    if antraege and antrag_angaben:
+        art = replace(art, anmerkung_angaben=antrag_angaben)
     vorgabe = zuordnungen or Zuordnungen()
     warnungen: list[str] = []
     by_subject = daten.tabellen(ansicht)

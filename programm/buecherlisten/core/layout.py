@@ -531,11 +531,14 @@ class Listenart:
     # Die Fach-Liste aus der Planungsdatei (nicht IServ): ihre Einleitung
     # nennt das Schuljahr, und die Hinweise vor den Tabellen gelten für sie.
     planung: bool = False
+    # Was die Anmerkungen zu Anträgen angeben, nach Auswahl im Druckmenü
+    # („Bearbeitungsdatum“, „Bearbeitender“, „Begründung“; ANMERKUNGEN_HINWEIS).
+    anmerkung_angaben: tuple[str, ...] = ()
 
 
 _ZWEITE_TABELLE = "Bücher, die selbst anzuschaffen sind, werden gesondert in der zweiten Tabelle ausgewiesen."
 FACH_LISTE = Listenart(
-    "Folgende Buchreihen sind für das Fach {name} im {schuljahr} vorgesehen.",
+    "{folgende_buchreihen} {sind} derzeit für das Fach {name} im {schuljahr} vorgesehen.",
     "Keine leihbaren Buchreihen in diesem Fach.",
     "Keine selbst anzuschaffenden Buchreihen in diesem Fach.",
     (KLASSE, TITEL, VERLAG, ISBN, NEUPREIS, LEIHGEBUEHR),
@@ -575,7 +578,7 @@ def iserv_fach_liste(schoolyear_name: str, listen_anzahl: int) -> Listenart:
     schuljahr = schoolyear_name.replace("{", "{{").replace("}", "}}")
     return replace(
         FACH_LISTE,
-        einleitung=(f"Folgende Buchreihen {fuehren} die {iserv_quelle(listen_anzahl)} "
+        einleitung=(f"{{folgende_buchreihen}} {fuehren} die {iserv_quelle(listen_anzahl)} "
                     f"für das Fach {{name}} im {schuljahr}."),
         sternchen=True,
         planung=False,
@@ -594,64 +597,70 @@ STERNCHEN_HINWEIS = (
 
 
 # Texte vor den Tabellen der Fach-Liste aus der Planungsdatei (Vorgabe vom
-# 2026-11-23). Ohne Prüfauftrag folgen auf den Einleitungssatz die Sätze zu den
-# Tabellen, mit ihm die Absätze von :func:`_pruefauftrag`; danach, je nachdem,
-# was im PDF vorkommt, die Erklärungen zu Jahreszahlen, Anmerkungen und
-# Rücklagen (:func:`_hinweise`).
-STAND_SATZ = "Aufgeführt ist der genehmigte Stand für dieses Schuljahr."
-ZWEITE_TABELLE_SATZ = ("Buchreihen, die selbst anzuschaffen sind, werden gesondert in der "
-                       "zweiten Tabelle ausgewiesen.")
-DRITTE_TABELLE_SATZ = ("Leihbare Buchreihen, die nach dem vorigen Schuljahr ausgemustert wurden, "
-                       "werden gesondert in der dritten Tabelle ausgewiesen.")
+# 2026-12-01). Ohne Prüfauftrag steht nur der Einleitungssatz, mit ihm die
+# Absätze von :func:`_pruefauftrag`; danach, je nachdem, was im PDF vorkommt,
+# die Erklärungen zu Jahreszahlen, Anmerkungen und Rücklagen (:func:`_hinweise`).
 JAHRESZAHLEN_HINWEIS = (
     "Die Jahreszahlen in Klammern hinter einem Jahrgang geben an, ab welchem Schuljahr eine "
-    "Buchreihe in diesem Jahrgang eingeführt wird („ab“) und bis zu welchem Schuljahr sie "
-    "dort letztmals verwendet wird („bis“). Schwarz dargestellte Angaben sind genehmigt, "
+    "Buchreihe in diesem Jahrgang eingeführt wird („ab“) und in welchem Schuljahr sie "
+    "dort letztmals verwendet wird („bis“). Schwarz dargestellte Anträge sind genehmigt, "
     "grau dargestellte Anträge sind noch nicht entschieden, durchgestrichene Anträge wurden "
     "abgelehnt."
 )
 ANMERKUNGEN_HINWEIS = (
-    "Unter einer Buchreihe sind die bereits entschiedenen Anträge zu Einführungen und "
-    "Ausmusterungen aufgeführt, die das {schuljahr} oder spätere Schuljahre betreffen, sowie "
-    "Ausmusterungen nach dem vorigen Schuljahr. Angegeben sind jeweils Jahrgang, Art und "
-    "Schuljahr des Antrags und die Entscheidung, je nach Auswahl außerdem das Datum der "
-    "Entscheidung, die bearbeitende Person und die Begründung."
+    "Unter einer Buchreihe {ist} zu bereits entschiedenen Anträgen {angaben} angegeben."
 )
+_ANGABE_MIT_ARTIKEL = {"Bearbeitungsdatum": "das Bearbeitungsdatum",
+                       "Bearbeitender": "der Bearbeitende"}
+_BEGRUENDUNG = "eine Begründung zur Genehmigung bzw. Ablehnung"
 RUECKLAGEN_HINWEIS = (
     "Die Spalte Rücklagen gibt die Anzahl der Exemplare an, die die Fachschaft {fach} von der "
-    "jeweiligen Buchreihe nach deren Ausmusterung behalten möchte, anstatt sie auszusondern. "
-    "Hierbei handelt es sich um Wünsche, die unter Umständen nur teilweise oder gar nicht "
-    "erfüllt werden können."
+    "jeweiligen Buchreihe nach deren Ausmusterung behalten möchte, anstatt dass sie entsorgt "
+    "werden. Hierbei handelt es sich um Wünsche, die unter Umständen nur teilweise oder gar "
+    "nicht erfüllt werden können."
 )
-RUECKLAGEN_HINWEIS_PRUEFEN = (
-    " Ist keine Anzahl eingetragen, ist keine Rücklage vermerkt. Wünsche können Sie "
-    "handschriftlich eintragen."
-)
+
+
+def buchreihen_woerter(anzahl: int) -> dict[str, str]:
+    """Einzahl bei genau einer Buchreihe, sonst Mehrzahl (auch bei keiner):
+    ``{folgende_buchreihen}`` und ``{sind}`` der Einleitungssätze."""
+    if anzahl == 1:
+        return {"folgende_buchreihen": "Folgende Buchreihe", "sind": "ist"}
+    return {"folgende_buchreihen": "Folgende Buchreihen", "sind": "sind"}
+
+
+def _anmerkung_angaben(angaben: tuple[str, ...]) -> tuple[str, str]:
+    """Verb und Aufzählung für ANMERKUNGEN_HINWEIS: Bearbeitungsdatum und
+    Bearbeitender, soweit gewählt, und - nur falls vorhanden - eine Begründung
+    zur Genehmigung bzw. Ablehnung. Genau eine Angabe: „ist“, sonst „sind“."""
+    angaben = angaben or (*_ANGABE_MIT_ARTIKEL, "Begründung")
+    teile = [_ANGABE_MIT_ARTIKEL[a] for a in angaben if a in _ANGABE_MIT_ARTIKEL]
+    verb = "ist" if len(angaben) == 1 else "sind"
+    if "Begründung" not in angaben:
+        text = teile[0] if len(teile) == 1 else ", ".join(teile[:-1]) + " und " + teile[-1]
+    elif teile:
+        text = ", ".join(teile) + f" und, falls vorhanden, {_BEGRUENDUNG}"
+    else:
+        text = f"falls vorhanden {_BEGRUENDUNG}"
+    return verb, text
 
 
 def _pruefauftrag(subject: str, schoolyear_name: str, books_text: str) -> list[str]:
-    """Die Absätze des Prüfauftrags (Vorgabe vom 2026-11-23). Der letzte steht
-    dem Bestätigungsblock am Ende der Liste gegenüber: Genehmigung oder Antrag
-    auf Änderungen."""
+    """Die Absätze des Prüfauftrags (Vorgabe vom 2026-12-01). Der letzte steht
+    dem Bestätigungsblock am Ende der Liste gegenüber."""
     return [
         f"Bitte prüfen Sie als Fachkonferenzleitung {subject} im Namen der Fachschaft "
         f"{subject} die folgende Bücherliste {subject}, das heißt {books_text}, für das "
-        f"{schoolyear_name}.",
-        "Bitte korrigieren Sie handschriftlich, falls ISBN falsch sind, falsche Klassenstufen "
-        "zugeordnet sind, neue Bücher angeschafft oder alte ausgemustert werden sollen. Am Ende "
-        "genehmigen Sie die Bücherliste in der vorliegenden Form, oder Sie beantragen die "
-        "eingetragenen Änderungen.",
+        f"{schoolyear_name}. Genehmigen Sie die Bücherliste anschließend, oder beantragen Sie "
+        "die Änderung durch handschriftliche Eintragungen.",
         f"Die Genehmigung am Ende bezieht sich ausschließlich auf das {schoolyear_name}. "
-        "Vorhaben, die erst in späteren Schuljahren wirksam werden sollen (z. B. die Einführung "
-        "eines Buches in einem kommenden Schuljahr), sind dabei nicht zu berücksichtigen. Bitte "
-        "notieren Sie solche Vorhaben dennoch so früh wie möglich, damit sie rechtzeitig geplant "
-        "werden können.",
+        "Rücklagen und Vorhaben, die erst für spätere Schuljahre gelten sollen, sind dabei "
+        "nicht zu berücksichtigen. Bitte notieren Sie solche Vorhaben dennoch so früh wie "
+        "möglich, damit sie rechtzeitig geplant werden können.",
         "Da ein Buch durch seine ISBN eindeutig beschrieben wird, kann der Titel vom "
-        "Originaltitel des Buches abweichen und gegebenenfalls auch im nachhinein noch einmal "
+        "Originaltitel des Buches abweichen und gegebenenfalls auch im Nachhinein noch einmal "
         "verändert werden, um z. B. Bücher für verschiedene Leistungsniveaus leichter "
-        "auseinanderhalten zu können. Änderungsvorschläge für Buchtitel können Sie "
-        "handschriftlich notieren. Beachten Sie bitte, dass diese gegebenenfalls nicht oder auch "
-        "nur abgeändert übernommen werden. Die Leihgebühr dient nur der Information. Sie ergibt "
+        "auseinanderhalten zu können. Die Leihgebühr dient nur der Information. Sie ergibt "
         "sich aus dem Neupreis des Buches und der Anzahl der Jahrgänge, für die es vorgesehen "
         "ist.",
     ]
@@ -666,19 +675,19 @@ def _hat_jahreszahlen(zeilen: list[dict]) -> bool:
     )
 
 
-def _hinweise(subject: str, schoolyear_name: str, tables: dict[str, list[dict]], *,
-              ruecklagen: bool, pruefen: bool) -> list[str]:
+def _hinweise(subject: str, tables: dict[str, list[dict]], *, ruecklagen: bool,
+              anmerkung_angaben: tuple[str, ...]) -> list[str]:
     """Die Erklärungen vor den Tabellen, je nachdem, was im PDF vorkommt:
-    Jahreszahlen, Anmerkungen zu Anträgen, Rücklagen (Vorgabe vom 2026-11-23)."""
+    Jahreszahlen, Anmerkungen zu Anträgen, Rücklagen (Vorgabe vom 2026-12-01)."""
     zeilen = [*tables["leih"], *tables["kauf"]]
     hinweise: list[str] = []
     if _hat_jahreszahlen(zeilen):
         hinweise.append(JAHRESZAHLEN_HINWEIS)
     if any(zeile.get("anmerkungen") for zeile in (*zeilen, *tables.get("ausgemustert", ()))):
-        hinweise.append(ANMERKUNGEN_HINWEIS.format(schuljahr=escape(schoolyear_name)))
+        ist, angaben = _anmerkung_angaben(anmerkung_angaben)
+        hinweise.append(ANMERKUNGEN_HINWEIS.format(ist=ist, angaben=angaben))
     if ruecklagen:
-        text = RUECKLAGEN_HINWEIS.format(fach=escape(subject))
-        hinweise.append(text + (RUECKLAGEN_HINWEIS_PRUEFEN if pruefen else ""))
+        hinweise.append(RUECKLAGEN_HINWEIS.format(fach=escape(subject)))
     return hinweise
 
 
@@ -1295,8 +1304,9 @@ class SubjectHeading(Flowable):
 class ConfirmationBlock(Flowable):
     """Einleitungssatz + zwei Ankreuzfelder + Unterschrift-Zeile am Fach-Listenende.
 
-    Einleitungssatz: "Hiermit erkläre ich im Namen der Fachschaft <Fach> zu der
-    ... Bücherliste, dass diese ..." (Vorgabe vom 2026-11-23). Oberes Kreuz:
+    Einleitungssatz: "Hiermit erkläre ich im Namen der Fachschaft <Fach>, dass
+    die ... aufgeführte Bücherliste <Fach>, das heißt ..., für das <Schuljahr>
+    ..." (Vorgabe vom 2026-12-01). Oberes Kreuz:
     in der vorliegenden Form genehmigt. Unteres Kreuz: nicht genehmigt, die
     handschriftlichen Änderungen sind beantragt. Fließt normal im Textfluss
     mit — bei kurzen Listen landet der Block dadurch am Ende der Tabellen, bei
@@ -1328,44 +1338,40 @@ class ConfirmationBlock(Flowable):
             location = "umseitig"
         else:
             location = "auf den vorliegenden Seiten"
+        # Einzelnes Buch: Singular ("das ... Buch", "dessen"), sonst Plural
+        # ("die ... Bücher", "deren"). Die Klassenstufe(n) richten sich dabei
+        # nach den tatsächlich diesem einen Buch zugeordneten Klassenstufen,
+        # nicht nach der Bücherzahl.
         if book_count == 1:
-            # Einzelnes Buch: Singular ("zu dem ... Buch", "seine", "dessen")
-            # statt Plural ("zu den ... Büchern", "ihre", "deren"). Die
-            # Klassenstufe(n) richten sich dabei nach den tatsächlich diesem
-            # einen Buch zugeordneten Klassenstufen, nicht nach der Bücherzahl.
-            if grade_count == 1:
-                klassenstufe_word, zugeordnet = "Klassenstufe", "zugeordneter"
-            else:
-                klassenstufe_word, zugeordnet = "Klassenstufen", "zugeordneten"
-            intro_text = (
-                f"Hiermit erkläre ich im Namen der Fachschaft {subject} zu der {location} "
-                f"aufgeführten <b>Bücherliste {subject}</b>, das heißt zu dem durch seine "
-                f"<b>ISBN</b> beschriebenen Buch und dessen {zugeordnet} <b>{klassenstufe_word}</b>, "
-                f"für das <b>{schoolyear_name}</b>, dass diese ..."
-            )
+            klassenstufe_word = "Klassenstufe" if grade_count == 1 else "Klassenstufen"
+            books_text = (f"das durch seine <b>ISBN</b> beschriebene Buch und dessen "
+                          f"zugeordnete <b>{klassenstufe_word}</b>")
         else:
-            intro_text = (
-                f"Hiermit erkläre ich im Namen der Fachschaft {subject} zu der {location} "
-                f"aufgeführten <b>Bücherliste {subject}</b>, das heißt zu den durch ihre <b>ISBN</b> "
-                f"beschriebenen Büchern und deren zugeordneten <b>Klassenstufen</b>, für das "
-                f"<b>{schoolyear_name}</b>, dass diese ..."
-            )
+            books_text = ("die durch ihre <b>ISBN</b> beschriebenen Bücher und deren "
+                          "zugeordnete <b>Klassenstufen</b>")
+        intro_text = (
+            f"Hiermit erkläre ich im Namen der Fachschaft {subject}, dass die {location} "
+            f"aufgeführte <b>Bücherliste {subject}</b>, das heißt {books_text}, "
+            f"für das <b>{schoolyear_name}</b> ..."
+        )
         self._intro_par = Paragraph(intro_text, CONFIRM_STYLE)
         _, self._intro_h = self._intro_par.wrap(self.width, 0xFFFFFF)
 
         text_width = self.width - CHECKBOX_SIZE - 6
         self._checkbox_pars = [
             Paragraph(
-                "... in der vorliegenden Form <b>genehmigt</b> wird. Die Bücherliste kann damit "
-                "<b>an</b> die <b>Schüler übermittelt</b> werden; eine <b>nachträgliche "
-                "Änderung</b> kann unter Umständen <b>nicht</b> mehr <b>gestattet</b> werden.",
+                "... in der vorliegenden Form <b>genehmigt</b> wird und <b>an</b> die "
+                "<b>Schüler übermittelt</b> werden kann. Mir ist bewusst, dass <b>nachträgliche "
+                "Änderungswünsche</b> unter Umständen <b>nicht</b> mehr <b>genehmigt</b> werden. "
+                "Andere Änderungen (für nachfolgende Schuljahre, Rücklagen) werden, falls "
+                "gewünscht, in Form von <b>handschriftlichen Anmerkungen</b> <b>beantragt</b>.",
                 CONFIRM_STYLE,
             ),
             Paragraph(
-                "... <b>nicht</b> in der vorliegenden Form genehmigt wird und um die "
-                "<b>handschriftlichen Anmerkungen</b> (Durchstreichungen, Eintragungen neuer "
-                "Bücher, Klassen, ...) verändert werden soll. Diese Änderungen werden hiermit "
-                "<b>beantragt</b>.",
+                "... <b>nicht</b> in der vorliegenden Form genehmigt wird und die Änderungen "
+                "durch die <b>handschriftlichen Anmerkungen</b> (Durchstreichungen, Eintragungen "
+                f"neuer Bücher, Klassen, ...) für das <b>{schoolyear_name}</b> <b>beantragt</b> "
+                "werden.",
                 CONFIRM_STYLE,
             ),
         ]
@@ -1623,21 +1629,16 @@ def subject_story(
         absaetze = _pruefauftrag(escape(subject), schuljahr, books_text)
         teil_stil, letzter_stil = INTRO_PART_STYLE, INTRO_CONFIRM_STYLE
     else:
-        einleitung = art.einleitung.format(name=subject, schuljahr=schoolyear_name)
-        if art.planung:
-            if not _hat_jahreszahlen([*tables["leih"], *tables["kauf"]]):
-                einleitung += f" {STAND_SATZ}"
-            einleitung += f" {ZWEITE_TABELLE_SATZ}"
+        einleitung = art.einleitung.format(
+            name=subject, schuljahr=schoolyear_name, **buchreihen_woerter(book_count))
         absaetze = [einleitung]
         if any(erklaerungen.values()):
             # Der Hinweis nur, wenn es Sternchen gibt; als zweiter Absatz.
             absaetze.append(STERNCHEN_HINWEIS)
         teil_stil, letzter_stil = INTRO_ABSATZ_STYLE, INTRO_STYLE
     if art.planung:
-        if tables.get("ausgemustert"):
-            absaetze[0] += f" {DRITTE_TABELLE_SATZ}"
-        absaetze += _hinweise(subject, schoolyear_name, tables, ruecklagen=mit_ruecklagen,
-                              pruefen=confirmation)
+        absaetze += _hinweise(subject, tables, ruecklagen=mit_ruecklagen,
+                              anmerkung_angaben=art.anmerkung_angaben)
     story += [Paragraph(text, teil_stil) for text in absaetze[:-1]]
     story.append(Paragraph(absaetze[-1], letzter_stil))
 

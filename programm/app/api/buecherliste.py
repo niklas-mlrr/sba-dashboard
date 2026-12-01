@@ -450,6 +450,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
         return _hinweis(request, "IServ-Stand nicht verfügbar",
                         f"Für das {daten.schuljahr_name} sind in IServ noch keine "
                         "Bücherlisten angelegt.", 409)
+    angaben: tuple[str, ...] = ()
     if aus_planung:
         planung = _planung_zum_druck(request, str(daten.schuljahr_id))
         if isinstance(planung, str):
@@ -458,6 +459,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
         details = Antragsdetails(datum=bool(eins("antrag_datum")),
                                  bearbeiter=bool(eins("antrag_bearbeiter")),
                                  begruendung=bool(eins("antrag_begruendung")))
+        angaben = details.angaben
         daten = replace(daten, je_fach=fach_tabellen(planung, antraege=antraege,
                                                      details=details))
 
@@ -509,6 +511,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
                                   and bool(eins("bestaetigung"))),
                     iserv_stand=iserv_stand,
                     antraege=antraege,
+                    antrag_angaben=angaben,
                     rueckgabe_bis=eins("rueckgabe_bis") or None,
                     rueckgabe_an=eins("rueckgabe_an") or None,
                     doppelseitig=doppelseitig,

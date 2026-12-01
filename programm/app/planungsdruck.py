@@ -125,6 +125,13 @@ class Antragsdetails:
     def gewaehlt(self) -> bool:
         return self.datum or self.bearbeiter or self.begruendung
 
+    @property
+    def angaben(self) -> tuple[str, ...]:
+        """Die gewählten Angaben, wie ANMERKUNGEN_HINWEIS sie aufführt."""
+        return tuple(name for name, gewaehlt in (
+            ("Bearbeitungsdatum", self.datum), ("Bearbeitender", self.bearbeiter),
+            ("Begründung", self.begruendung)) if gewaehlt)
+
 
 KEINE_DETAILS = Antragsdetails()
 

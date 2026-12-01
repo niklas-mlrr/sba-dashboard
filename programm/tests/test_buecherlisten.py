@@ -509,7 +509,7 @@ def test_individuell_mit_allen_optionen(seiten: TestClient, erzeuger: _Erzeuger)
         "faecher": ["Chemie", "Mathematik"], "modus": "aufgabenfeld", "bestaetigung": True,
         "rueckgabe_bis": "08.10.2026", "rueckgabe_an": "Ml",
         "doppelseitig": True, "nur_falls_noetig": True, "iserv_stand": False,
-        "antraege": False,
+        "antraege": False, "antrag_angaben": (),
     }
 
 
