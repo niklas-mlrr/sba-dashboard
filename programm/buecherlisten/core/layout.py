@@ -607,12 +607,17 @@ JAHRESZAHLEN_HINWEIS = (
     "grau dargestellte Anträge sind noch nicht entschieden, durchgestrichene Anträge wurden "
     "abgelehnt."
 )
-ANMERKUNGEN_HINWEIS = (
-    "Unter einer Buchreihe {ist} zu bereits entschiedenen Anträgen {angaben} angegeben."
-)
+ANMERKUNGEN_HINWEIS = "Zu bereits entschiedenen Anträgen {verb} unter einer Buchreihe{angaben}."
 _ANGABE_MIT_ARTIKEL = {"Bearbeitungsdatum": "das Bearbeitungsdatum",
                        "Bearbeitender": "der Bearbeitende"}
 _BEGRUENDUNG = "eine Begründung zur Genehmigung bzw. Ablehnung"
+TITEL_HINWEIS = (
+    "Da ein Buch durch seine ISBN eindeutig bestimmt ist, darf der Titel in der Liste vom "
+    "Originaltitel abweichen und kann auch nachträglich verändert werden, etwa um Buchreihen "
+    "für verschiedene Leistungsniveaus besser zu unterscheiden. Die Leihgebühr dient nur der "
+    "Information und ergibt sich aus dem Neupreis und der Anzahl der Jahrgänge, für die die "
+    "Buchreihe vorgesehen ist."
+)
 RUECKLAGEN_HINWEIS = (
     "Die Spalte Rücklagen gibt die Anzahl der Exemplare an, die die Fachschaft {fach} von der "
     "jeweiligen Buchreihe nach deren Ausmusterung behalten möchte, anstatt dass sie entsorgt "
@@ -632,37 +637,63 @@ def buchreihen_woerter(anzahl: int) -> dict[str, str]:
 def _anmerkung_angaben(angaben: tuple[str, ...]) -> tuple[str, str]:
     """Verb und Aufzählung für ANMERKUNGEN_HINWEIS: Bearbeitungsdatum und
     Bearbeitender, soweit gewählt, und - nur falls vorhanden - eine Begründung
-    zur Genehmigung bzw. Ablehnung. Genau eine Angabe: „ist“, sonst „sind“."""
+    zur Genehmigung bzw. Ablehnung. Genau eine Angabe: „steht“, sonst „stehen“.
+    Die Aufzählung beginnt mit ihrem Trennzeichen (Leerzeichen oder Komma)."""
     angaben = angaben or (*_ANGABE_MIT_ARTIKEL, "Begründung")
     teile = [_ANGABE_MIT_ARTIKEL[a] for a in angaben if a in _ANGABE_MIT_ARTIKEL]
-    verb = "ist" if len(angaben) == 1 else "sind"
+    verb = "steht" if len(angaben) == 1 else "stehen"
     if "Begründung" not in angaben:
-        text = teile[0] if len(teile) == 1 else ", ".join(teile[:-1]) + " und " + teile[-1]
+        text = " " + (teile[0] if len(teile) == 1 else ", ".join(teile[:-1]) + " und " + teile[-1])
     elif teile:
-        text = ", ".join(teile) + f" und, falls vorhanden, {_BEGRUENDUNG}"
+        text = f" {', '.join(teile)} und, falls vorhanden, {_BEGRUENDUNG}"
     else:
-        text = f"falls vorhanden {_BEGRUENDUNG}"
+        text = f", falls vorhanden, {_BEGRUENDUNG}"
     return verb, text
 
 
-def _pruefauftrag(subject: str, schoolyear_name: str, books_text: str) -> list[str]:
-    """Die Absätze des Prüfauftrags (Vorgabe vom 2026-12-01). Der letzte steht
-    dem Bestätigungsblock am Ende der Liste gegenüber."""
+def buchreihen_beschreibung(book_count: int, grade_count: int | None, *, fett: bool = False) -> str:
+    """„die durch ihre ISBN beschriebenen Buchreihen und deren zugeordnete
+    Jahrgänge“ - bei genau einer Buchreihe in der Einzahl, und dann auch
+    „deren zugeordneter Jahrgang“, wenn ihr genau ein Jahrgang zugeordnet ist
+    (``grade_count``). ``fett``: ISBN und Jahrgang wie im Bestätigungsblock
+    hervorgehoben."""
+    einzahl = book_count == 1
+    isbn = "<b>ISBN</b>" if fett else "ISBN"
+    if einzahl and grade_count == 1:
+        jahrgang = "zugeordneter Jahrgang"
+        gesetzt = "zugeordneter <b>Jahrgang</b>"
+    else:
+        jahrgang = "zugeordnete Jahrgänge"
+        gesetzt = "zugeordnete <b>Jahrgänge</b>"
+    jahrgang = gesetzt if fett else jahrgang
+    if einzahl:
+        return f"die durch ihre {isbn} beschriebene Buchreihe und deren {jahrgang}"
+    return f"die durch ihre {isbn} beschriebenen Buchreihen und deren {jahrgang}"
+
+
+def _rueckgabe(return_by: str | None, return_to: str | None) -> str:
+    """Der Satz zur Rückgabe: wohin und bis wann (fett) die unterschriebene Liste
+    zurückgeht - nur, was bekannt ist."""
+    teile = [f"bis zum <b>{return_by}</b>"] if return_by else []
+    if return_to:
+        teile.append(f"an <b>{return_to}</b>")
+    return " ".join(["Geben Sie die unterschriebene Bücherliste", *teile, "zurück."])
+
+
+def _pruefauftrag(subject: str, schoolyear_name: str, books_text: str, rueckgabe: str) -> list[str]:
+    """Die Absätze des Prüfauftrags (Vorgabe vom 2026-12-01), noch vor den
+    Erklärungen zu Jahreszahlen und Anmerkungen. Der Absatz zu Titel und
+    Leihgebühr (:data:`TITEL_HINWEIS`) folgt hinter ihnen."""
     return [
         f"Bitte prüfen Sie als Fachkonferenzleitung {subject} im Namen der Fachschaft "
         f"{subject} die folgende Bücherliste {subject}, das heißt {books_text}, für das "
         f"{schoolyear_name}. Genehmigen Sie die Bücherliste anschließend, oder beantragen Sie "
-        "die Änderung durch handschriftliche Eintragungen.",
-        f"Die Genehmigung am Ende bezieht sich ausschließlich auf das {schoolyear_name}. "
-        "Rücklagen und Vorhaben, die erst für spätere Schuljahre gelten sollen, sind dabei "
-        "nicht zu berücksichtigen. Bitte notieren Sie solche Vorhaben dennoch so früh wie "
-        "möglich, damit sie rechtzeitig geplant werden können.",
-        "Da ein Buch durch seine ISBN eindeutig beschrieben wird, kann der Titel vom "
-        "Originaltitel des Buches abweichen und gegebenenfalls auch im Nachhinein noch einmal "
-        "verändert werden, um z. B. Bücher für verschiedene Leistungsniveaus leichter "
-        "auseinanderhalten zu können. Die Leihgebühr dient nur der Information. Sie ergibt "
-        "sich aus dem Neupreis des Buches und der Anzahl der Jahrgänge, für die es vorgesehen "
-        "ist.",
+        "Änderungen durch handschriftliche Eintragungen (Durchstreichungen, Eintragungen neuer "
+        f"Buchreihen und Jahrgänge, …). {rueckgabe}",
+        f"Die Genehmigung bezieht sich ausschließlich auf das {schoolyear_name}. "
+        "Rücklagen und Vorhaben für spätere Schuljahre bleiben dabei unberücksichtigt. "
+        "Bitte notieren Sie sie trotzdem möglichst früh, damit sie rechtzeitig in die Planung "
+        "einfließen.",
     ]
 
 
@@ -676,16 +707,19 @@ def _hat_jahreszahlen(zeilen: list[dict]) -> bool:
 
 
 def _hinweise(subject: str, tables: dict[str, list[dict]], *, ruecklagen: bool,
-              anmerkung_angaben: tuple[str, ...]) -> list[str]:
+              anmerkung_angaben: tuple[str, ...], pruefen: bool) -> list[str]:
     """Die Erklärungen vor den Tabellen, je nachdem, was im PDF vorkommt:
-    Jahreszahlen, Anmerkungen zu Anträgen, Rücklagen (Vorgabe vom 2026-12-01)."""
+    Jahreszahlen, Anmerkungen zu Anträgen, mit Prüfauftrag Titel und Leihgebühr,
+    Rücklagen (Vorgabe vom 2026-12-01)."""
     zeilen = [*tables["leih"], *tables["kauf"]]
     hinweise: list[str] = []
     if _hat_jahreszahlen(zeilen):
         hinweise.append(JAHRESZAHLEN_HINWEIS)
     if any(zeile.get("anmerkungen") for zeile in (*zeilen, *tables.get("ausgemustert", ()))):
-        ist, angaben = _anmerkung_angaben(anmerkung_angaben)
-        hinweise.append(ANMERKUNGEN_HINWEIS.format(ist=ist, angaben=angaben))
+        verb, angaben = _anmerkung_angaben(anmerkung_angaben)
+        hinweise.append(ANMERKUNGEN_HINWEIS.format(verb=verb, angaben=angaben))
+    if pruefen:
+        hinweise.append(TITEL_HINWEIS)
     if ruecklagen:
         hinweise.append(RUECKLAGEN_HINWEIS.format(fach=escape(subject)))
     return hinweise
@@ -1338,17 +1372,10 @@ class ConfirmationBlock(Flowable):
             location = "umseitig"
         else:
             location = "auf den vorliegenden Seiten"
-        # Einzelnes Buch: Singular ("das ... Buch", "dessen"), sonst Plural
-        # ("die ... Bücher", "deren"). Die Klassenstufe(n) richten sich dabei
-        # nach den tatsächlich diesem einen Buch zugeordneten Klassenstufen,
-        # nicht nach der Bücherzahl.
-        if book_count == 1:
-            klassenstufe_word = "Klassenstufe" if grade_count == 1 else "Klassenstufen"
-            books_text = (f"das durch seine <b>ISBN</b> beschriebene Buch und dessen "
-                          f"zugeordnete <b>{klassenstufe_word}</b>")
-        else:
-            books_text = ("die durch ihre <b>ISBN</b> beschriebenen Bücher und deren "
-                          "zugeordnete <b>Klassenstufen</b>")
+        # Eine einzelne Buchreihe: Einzahl, sonst Mehrzahl. Der Jahrgang bzw. die Jahrgänge
+        # richten sich nach den Jahrgängen dieser einen Buchreihe, nicht nach
+        # der Zahl der Buchreihen.
+        books_text = buchreihen_beschreibung(book_count, grade_count, fett=True)
         intro_text = (
             f"Hiermit erkläre ich im Namen der Fachschaft {subject}, dass die {location} "
             f"aufgeführte <b>Bücherliste {subject}</b>, das heißt {books_text}, "
@@ -1362,16 +1389,16 @@ class ConfirmationBlock(Flowable):
             Paragraph(
                 "... in der vorliegenden Form <b>genehmigt</b> wird und <b>an</b> die "
                 "<b>Schüler übermittelt</b> werden kann. Mir ist bewusst, dass <b>nachträgliche "
-                "Änderungswünsche</b> unter Umständen <b>nicht</b> mehr <b>genehmigt</b> werden. "
-                "Andere Änderungen (für nachfolgende Schuljahre, Rücklagen) werden, falls "
-                "gewünscht, in Form von <b>handschriftlichen Anmerkungen</b> <b>beantragt</b>.",
+                "Änderungswünsche</b> möglicherweise <b>nicht</b> mehr <b>genehmigt</b> werden. "
+                "Falls weitere Änderungen (für spätere Schuljahre und Rücklagen) als "
+                "<b>handschriftliche Anmerkungen</b> eingetragen sind, <b>beantrage</b> ich diese.",
                 CONFIRM_STYLE,
             ),
             Paragraph(
-                "... <b>nicht</b> in der vorliegenden Form genehmigt wird und die Änderungen "
-                "durch die <b>handschriftlichen Anmerkungen</b> (Durchstreichungen, Eintragungen "
-                f"neuer Bücher, Klassen, ...) für das <b>{schoolyear_name}</b> <b>beantragt</b> "
-                "werden.",
+                "... <b>nicht</b> in der vorliegenden Form genehmigt wird und ich für das "
+                f"<b>{schoolyear_name}</b> die Änderungen durch die <b>handschriftlichen "
+                "Anmerkungen</b> (Durchstreichungen, Eintragungen neuer Buchreihen und "
+                "Jahrgänge, …) <b>beantrage</b>.",
                 CONFIRM_STYLE,
             ),
         ]
@@ -1596,7 +1623,7 @@ def subject_story(
     if art.sternchen:
         tables, erklaerungen = _sternchen(subject, tables)
     book_count = len(tables["leih"]) + len(tables["kauf"])
-    # Bei genau einem Buch entscheidet die Anzahl seiner Klassenstufen
+    # Bei genau einem Buch entscheidet die Anzahl seiner Jahrgänge
     # (Spalte "klasse", z.B. "5" oder "5, 6") über Singular/Plural.
     grade_count = None
     if book_count == 1:
@@ -1621,12 +1648,10 @@ def subject_story(
     schuljahr = escape(schoolyear_name)
     if confirmation:
         # Singular/Plural wie im ConfirmationBlock.
-        if book_count == 1:
-            klassenstufe_word = "Klassenstufe" if grade_count == 1 else "Klassenstufen"
-            books_text = f"das durch seine ISBN beschriebene Buch und dessen zugeordnete {klassenstufe_word}"
-        else:
-            books_text = "die durch ihre ISBN beschriebenen Bücher und deren zugeordnete Klassenstufen"
-        absaetze = _pruefauftrag(escape(subject), schuljahr, books_text)
+        absaetze = _pruefauftrag(
+            escape(subject), schuljahr, buchreihen_beschreibung(book_count, grade_count),
+            _rueckgabe(escape(return_by) if return_by else None,
+                       escape(return_to) if return_to else None))
         teil_stil, letzter_stil = INTRO_PART_STYLE, INTRO_CONFIRM_STYLE
     else:
         einleitung = art.einleitung.format(
@@ -1638,7 +1663,7 @@ def subject_story(
         teil_stil, letzter_stil = INTRO_ABSATZ_STYLE, INTRO_STYLE
     if art.planung:
         absaetze += _hinweise(subject, tables, ruecklagen=mit_ruecklagen,
-                              anmerkung_angaben=art.anmerkung_angaben)
+                              anmerkung_angaben=art.anmerkung_angaben, pruefen=confirmation)
     story += [Paragraph(text, teil_stil) for text in absaetze[:-1]]
     story.append(Paragraph(absaetze[-1], letzter_stil))
 

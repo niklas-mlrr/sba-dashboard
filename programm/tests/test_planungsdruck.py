@@ -21,6 +21,7 @@ from buecherlisten.core.layout import (
     FACH_LISTE,
     STIL_DURCH,
     STIL_GRAU,
+    _rueckgabe,
     _wrap_lines,
     _zelle,
     render_table,
@@ -557,7 +558,8 @@ def _pdf_text_mit(planung: Buchplanung, details: Antragsdetails) -> str:
 # ── Texte vor den Tabellen und Prüfauftrag (Vorgabe vom 2026-11-23) ──────────
 
 def _text(planung: Buchplanung, *, antraege: bool, pruefen: bool = False,
-          details: Antragsdetails = KEINE_DETAILS) -> str:
+          details: Antragsdetails = KEINE_DETAILS, rueckgabe_bis: str | None = None,
+          rueckgabe_an: str | None = None) -> str:
     """Der Text der Chemie-PDF in einer Zeile (pypdf bricht Zeilen anders um)."""
     from pypdf import PdfReader
 
@@ -565,7 +567,7 @@ def _text(planung: Buchplanung, *, antraege: bool, pruefen: bool = False,
                          fach_tabellen(planung, antraege=antraege, details=details))
     (pdf,) = erzeuge_buecherlisten_pdfs(
         daten, faecher=["Chemie"], antraege=antraege, bestaetigung=pruefen,
-        antrag_angaben=details.angaben,
+        antrag_angaben=details.angaben, rueckgabe_bis=rueckgabe_bis, rueckgabe_an=rueckgabe_an,
         zuordnungen=Zuordnungen(fkl={}, kollegium={}, aufgabenfeld={}))
     return " ".join(
         "".join(seite.extract_text() for seite in PdfReader(io.BytesIO(pdf.inhalt)).pages).split())
@@ -592,19 +594,23 @@ def test_mit_antragsinformationen_erklaert_ein_absatz_die_jahreszahlen(planung):
 
 def test_antragsdetails_haben_einen_eigenen_absatz(anmerkungs_planung):
     text = _text(anmerkungs_planung, antraege=True, details=ALLE_DETAILS)
-    assert ("Unter einer Buchreihe sind zu bereits entschiedenen Anträgen das Bearbeitungsdatum, "
-            "der Bearbeitende und, falls vorhanden, eine Begründung zur Genehmigung bzw. "
-            "Ablehnung angegeben.") in text
-    assert text.index("Unter einer Buchreihe") < text.rindex("Leihbare Buchreihen")
+    assert ("Zu bereits entschiedenen Anträgen stehen unter einer Buchreihe das "
+            "Bearbeitungsdatum, der Bearbeitende und, falls vorhanden, eine Begründung zur "
+            "Genehmigung bzw. Ablehnung.") in text
+    assert text.index("Zu bereits entschiedenen Anträgen") < text.rindex("Leihbare Buchreihen")
+    datum_und_name = _text(anmerkungs_planung, antraege=True,
+                           details=Antragsdetails(datum=True, bearbeiter=True))
+    assert ("Zu bereits entschiedenen Anträgen stehen unter einer Buchreihe das "
+            "Bearbeitungsdatum und der Bearbeitende.") in datum_und_name
     nur_datum = _text(anmerkungs_planung, antraege=True, details=Antragsdetails(datum=True))
-    assert ("Unter einer Buchreihe ist zu bereits entschiedenen Anträgen das Bearbeitungsdatum "
-            "angegeben.") in nur_datum
+    assert ("Zu bereits entschiedenen Anträgen steht unter einer Buchreihe das "
+            "Bearbeitungsdatum.") in nur_datum
     nur_grund = _text(anmerkungs_planung, antraege=True,
                       details=Antragsdetails(begruendung=True))
-    assert ("Unter einer Buchreihe ist zu bereits entschiedenen Anträgen falls vorhanden eine "
-            "Begründung zur Genehmigung bzw. Ablehnung angegeben.") in nur_grund
+    assert ("Zu bereits entschiedenen Anträgen steht unter einer Buchreihe, falls vorhanden, "
+            "eine Begründung zur Genehmigung bzw. Ablehnung.") in nur_grund
     ohne = _text(anmerkungs_planung, antraege=True)
-    assert "Unter einer Buchreihe" not in ohne
+    assert "Zu bereits entschiedenen Anträgen" not in ohne
 
 
 def test_ruecklagenhinweis_nur_mit_spalte_und_als_wunsch(planung):
@@ -625,16 +631,23 @@ def test_pruefen_hat_den_pruefauftrag_und_immer_die_ruecklagenspalte(planung):
     text = _text(planung, antraege=False, pruefen=True)
     assert "Bitte prüfen Sie als Fachkonferenzleitung Chemie im Namen der Fachschaft Chemie" in text
     assert "Folgende Buchreihen" not in text
-    assert ("Genehmigen Sie die Bücherliste anschließend, oder beantragen Sie die Änderung "
-            "durch handschriftliche Eintragungen.") in text
-    # Spätere Vorhaben: nicht Teil der Genehmigung, aber früh zu notieren.
-    assert "bezieht sich ausschließlich auf das Schuljahr 26/27" in text
-    assert "Rücklagen und Vorhaben, die erst für spätere Schuljahre gelten sollen" in text
-    assert "so früh wie möglich" in text
-    assert "im Nachhinein" in text
-    # Keine Rücklage eingetragen und trotzdem Spalte und Erklärung.
-    assert "Die Spalte Rücklagen" in text
-    assert text.index("Die Spalte Rücklagen") < text.rindex("Leihbare Buchreihen")
+    assert ("die folgende Bücherliste Chemie, das heißt die durch ihre ISBN beschriebenen "
+            "Buchreihen und deren zugeordnete Jahrgänge, für das Schuljahr 26/27.") in text
+    assert ("Genehmigen Sie die Bücherliste anschließend, oder beantragen Sie Änderungen durch "
+            "handschriftliche Eintragungen (Durchstreichungen, Eintragungen neuer Buchreihen und "
+            "Jahrgänge, …). Geben Sie die unterschriebene Bücherliste zurück.") in text
+    assert ("Die Genehmigung bezieht sich ausschließlich auf das Schuljahr 26/27. Rücklagen und "
+            "Vorhaben für spätere Schuljahre bleiben dabei unberücksichtigt. Bitte notieren Sie "
+            "sie trotzdem möglichst früh, damit sie rechtzeitig in die Planung einfließen.") in text
+    # Titel und Leihgebühr: hinter dem Prüfauftrag, vor den Rücklagen.
+    assert ("Da ein Buch durch seine ISBN eindeutig bestimmt ist, darf der Titel in der Liste "
+            "vom Originaltitel abweichen und kann auch nachträglich verändert werden, etwa um "
+            "Buchreihen für verschiedene Leistungsniveaus besser zu unterscheiden. Die "
+            "Leihgebühr dient nur der Information und ergibt sich aus dem Neupreis und der "
+            "Anzahl der Jahrgänge, für die die Buchreihe vorgesehen ist.") in text
+    assert (text.index("in die Planung einfließen") < text.index("Da ein Buch durch seine ISBN")
+            < text.index("Die Spalte Rücklagen") < text.rindex("Leihbare Buchreihen"))
+    assert "Da ein Buch" not in _text(planung, antraege=False)
     leih = text.rsplit("Leihbare Buchreihen", 1)[1].split("Selbst anzuschaffende Buchreihen")[0]
     assert "Rückl" in leih
     # Beim Kaufbuch gibt es keine Rücklage.
@@ -646,13 +659,16 @@ def test_pruefen_endet_mit_genehmigung_oder_antrag_auf_aenderungen(planung):
     text = _text(planung, antraege=False, pruefen=True)
     ende = text[text.index("Hiermit erkläre ich"):]
     assert ("im Namen der Fachschaft Chemie, dass die oben aufgeführte Bücherliste Chemie, "
-            "das heißt die durch ihre ISBN beschriebenen Bücher und deren zugeordnete "
-            "Klassenstufen, für das Schuljahr 26/27 ...") in ende
-    assert "in der vorliegenden Form genehmigt wird und an die Schüler übermittelt werden kann" in ende
-    assert "Mir ist bewusst, dass nachträgliche Änderungswünsche" in ende
-    assert "Andere Änderungen (für nachfolgende Schuljahre, Rücklagen)" in ende
-    assert ("nicht in der vorliegenden Form genehmigt wird und die Änderungen durch die "
-            "handschriftlichen Anmerkungen") in ende and "für das Schuljahr 26/27 beantragt werden" in ende
+            "das heißt die durch ihre ISBN beschriebenen Buchreihen und deren zugeordnete "
+            "Jahrgänge, für das Schuljahr 26/27 ...") in ende
+    assert ("in der vorliegenden Form genehmigt wird und an die Schüler übermittelt werden "
+            "kann. Mir ist bewusst, dass nachträgliche Änderungswünsche möglicherweise nicht "
+            "mehr genehmigt werden. Falls weitere Änderungen (für spätere Schuljahre und "
+            "Rücklagen) als handschriftliche Anmerkungen eingetragen sind, beantrage ich "
+            "diese.") in ende
+    assert ("nicht in der vorliegenden Form genehmigt wird und ich für das Schuljahr 26/27 "
+            "die Änderungen durch die handschriftlichen Anmerkungen (Durchstreichungen, "
+            "Eintragungen neuer Buchreihen und Jahrgänge, …) beantrage.") in ende
     assert "Unterschrift Fachkonferenzleitung Chemie" in ende
 
 
@@ -669,9 +685,33 @@ def test_bei_einer_buchreihe_steht_die_einzahl(eine_buchreihe):
 
 def test_bei_einem_buch_steht_der_pruefauftrag_in_der_einzahl(eine_buchreihe):
     text = _text(eine_buchreihe, antraege=False, pruefen=True)
-    assert ("die folgende Bücherliste Chemie, das heißt das durch seine ISBN beschriebene Buch "
-            "und dessen zugeordnete Klassenstufe, für das Schuljahr 26/27.") in text
+    assert ("die folgende Bücherliste Chemie, das heißt die durch ihre ISBN beschriebene "
+            "Buchreihe und deren zugeordneter Jahrgang, für das Schuljahr 26/27.") in text
     ende = text[text.index("Hiermit erkläre ich"):]
-    assert ("dass die oben aufgeführte Bücherliste Chemie, das heißt das durch seine ISBN "
-            "beschriebene Buch und dessen zugeordnete Klassenstufe, für das Schuljahr 26/27 "
+    assert ("dass die oben aufgeführte Bücherliste Chemie, das heißt die durch ihre ISBN "
+            "beschriebene Buchreihe und deren zugeordneter Jahrgang, für das Schuljahr 26/27 "
             "...") in ende
+
+
+def test_bei_einer_buchreihe_mit_mehreren_jahrgaengen_steht_die_mehrzahl_der_jahrgaenge():
+    planung = Buchplanung(schuljahr=SJ, buecher=(_buch(A, "Laufend", 5, 6),),
+                          planung=(_zeile(A, 5), _zeile(A, 6)))
+    text = _text(planung, antraege=False, pruefen=True)
+    assert "beschriebene Buchreihe und deren zugeordnete Jahrgänge, für das Schuljahr" in text
+
+
+@pytest.mark.parametrize(("bis", "an", "erwartet"), [
+    (None, None, "Geben Sie die unterschriebene Bücherliste zurück."),
+    ("08.10.2026", None, "Geben Sie die unterschriebene Bücherliste bis zum 08.10.2026 zurück."),
+    (None, "Ml", "Geben Sie die unterschriebene Bücherliste an Ml zurück."),
+    ("08.10.2026", "Ml",
+     "Geben Sie die unterschriebene Bücherliste bis zum 08.10.2026 an Ml zurück."),
+])
+def test_pruefauftrag_nennt_rueckgabedatum_und_kuerzel_soweit_vorhanden(planung, bis, an, erwartet):
+    text = _text(planung, antraege=False, pruefen=True, rueckgabe_bis=bis, rueckgabe_an=an)
+    assert f"Jahrgänge, …). {erwartet}" in text
+
+
+def test_rueckgabedatum_und_kuerzel_sind_fett():
+    assert _rueckgabe("08.10.2026", "Ml") == (
+        "Geben Sie die unterschriebene Bücherliste bis zum <b>08.10.2026</b> an <b>Ml</b> zurück.")
