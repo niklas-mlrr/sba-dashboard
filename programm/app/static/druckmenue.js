@@ -11,6 +11,15 @@
 //     die Rückgabe-Felder gesperrt, ohne "Jahreszahlen" die
 //     Häkchen unter "Antragsinformationen:" und ohne "Für doppelseitigen Druck optimieren" das
 //     Häkchen "falls nötig". Gesperrte Felder schickt der Browser nicht mit.
+//   * Offene Anträge (Vorgabe vom 2026-12-02): ein Fach, dessen Liste dieses
+//     Schuljahrs ein offener Antrag ändert, bekommt keine Bestätigung.
+//     Seite eines Fachs: "Bestätigungsaufforderung" ist gesperrt, der Grund
+//     steht dahinter (data-gesperrt). Übersicht: ist sie angehakt, sind diese
+//     Fächer abgewählt und gesperrt (data-offen am Listeneintrag) und hinter
+//     "Alle" steht, dass nur die übrigen gedruckt werden; bei "Alle" sind sie
+//     ohne Häkchen wieder dabei, sobald sie abgehakt wird. Haben alle Fächer
+//     der Planungsdatei offene Anträge, ist das Häkchen selbst gesperrt.
+//     Der Server prüft dasselbe (app/api/buecherliste.py).
 //   * Die Auswahl steht bei jedem Öffnen auf "Alle".
 //   * Wechsel auf "Individuell": die Häkchen zeigen die Gruppen der zuletzt
 //     gewählten Option. "alle" heißt alle; sonst steht in data-gruppen die
@@ -31,6 +40,8 @@
   const iservStand = document.getElementById("druck-iserv-stand");
   const bestaetigung = document.getElementById("druck-bestaetigung");
   const bestaetigungZeile = document.getElementById("druck-bestaetigung-zeile");
+  const bestaetigungHinweis = document.getElementById("druck-bestaetigung-hinweis");
+  const alleHinweis = document.getElementById("druck-alle-hinweis");
   const rueckgabeBis = document.getElementById("druck-rueckgabe-bis");
   const rueckgabeAn = document.getElementById("druck-rueckgabe-an");
   const rueckgabe = document.getElementById("druck-rueckgabe");
@@ -45,12 +56,23 @@
   const fallsNoetigZeile = document.getElementById("druck-falls-noetig-zeile");
   const starten = document.getElementById("druck-starten");
 
+  // Die Fächer der Übersicht mit ihrem Planungsstand; offene Anträge nur dort.
+  const fachEintraege = Array.from(formular.querySelectorAll("#druck-gruppenliste li"));
+  const offeneAntraege = (eintrag) => Number(eintrag.dataset.offen || 0);
+  // Fächer der Planungsdatei: nur die bekommen ohne IServ-Stand eine Bestätigung.
+  const planungsfaecher = fachEintraege.filter((li) => (li.dataset.quellen || "").split(" ").includes("planung"));
+  const alleMitAntrag = planungsfaecher.length > 0 && planungsfaecher.every((li) => offeneAntraege(li) > 0);
+  // Gilt die Bestätigung gerade - also angehakt und nicht gesperrt?
+  const bestaetigungAktiv = () => Boolean(bestaetigung) && bestaetigung.checked && !bestaetigung.disabled;
+
   function sperren() {
     if (iservStand) {
       const ohneIserv = !iservStand.checked;
-      bestaetigung.disabled = !ohneIserv;
-      bestaetigungZeile.classList.toggle("gesperrt", !ohneIserv);
-      const mitBestaetigung = ohneIserv && bestaetigung.checked;
+      const wegenAntraegen = bestaetigung.hasAttribute("data-gesperrt") || alleMitAntrag;
+      bestaetigung.disabled = !ohneIserv || wegenAntraegen;
+      bestaetigungZeile.classList.toggle("gesperrt", bestaetigung.disabled);
+      bestaetigungHinweis.hidden = !(ohneIserv && wegenAntraegen);
+      const mitBestaetigung = bestaetigungAktiv();
       for (const feld of [rueckgabeBis, rueckgabeAn]) feld.disabled = !mitBestaetigung;
       rueckgabe.classList.toggle("gesperrt", !mitBestaetigung);
       antragsinfo.disabled = !ohneIserv;
@@ -93,12 +115,25 @@
     }
     const sichtbare = () => haekchen.filter(inQuelle);
 
+    // Fällt das Fach wegen offener Anträge aus der Wahl? Nur mit Bestätigung.
+    const blockiert = (h) => bestaetigungAktiv() && offeneAntraege(h.closest("li")) > 0;
+
     function quelleAnwenden() {
+      // Bei "Alle" gehören alle dazu, die nicht blockiert sind - auch die, die
+      // vorher wegen der Bestätigung abgewählt wurden.
+      const alleGewaehlt = !individuell.checked && zuletzt.dataset.gruppen === "alle";
       for (const h of haekchen) {
         const da = inQuelle(h);
-        h.closest("li").hidden = !da;
-        h.disabled = !da || !individuell.checked;
+        const li = h.closest("li");
+        const gesperrt = blockiert(h);
+        li.hidden = !da;
+        const grund = li.querySelector(".sperrgrund");
+        if (grund) grund.hidden = !gesperrt;
+        if (gesperrt) h.checked = false;
+        else if (alleGewaehlt) h.checked = true;
+        h.disabled = !da || !individuell.checked || gesperrt;
       }
+      if (alleHinweis) alleHinweis.hidden = !sichtbare().some(blockiert);
     }
 
     auswahlPruefen = () => {
@@ -108,7 +143,8 @@
       listenText.textContent = `${angehakt} von ${liste.length}`;
       starten.disabled = liste.length === 0 || (individuell.checked && angehakt === 0);
     };
-    if (iservStand) iservStand.addEventListener("change", () => auswahlPruefen());
+    // Nach sperren(): das ist zuerst eingetragen.
+    if (iservStand) for (const feld of [iservStand, bestaetigung]) feld.addEventListener("change", () => auswahlPruefen());
 
     function listeOffen(offen) {
       liste.classList.toggle("open", offen);

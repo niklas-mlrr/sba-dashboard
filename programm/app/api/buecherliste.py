@@ -12,7 +12,7 @@ zu tun ist - kein JSON aus ``app/fehler.py``.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from typing import Any, cast
 from urllib.parse import quote
@@ -43,6 +43,7 @@ from buecherlisten.planung import (
     Aenderung,
     Buchplanung,
     aenderungsliste,
+    blockierende_antraege,
     lies_rang,
     naechster_rang,
     rang_text,
@@ -247,6 +248,19 @@ def _druck_sperre(ansicht: str, stand: Buchplanung | None) -> str | None:
     return None
 
 
+def _offene_antraege(stand: Buchplanung | None, faecher: Iterable[str]) -> dict[str, int]:
+    """Fach -> Zahl der offenen Anträge, die die Liste dieses Schuljahrs ändern.
+
+    Nur Fächer mit mindestens einem Antrag stehen darin. Solange einer offen
+    ist, gibt es für das Fach keine Bestätigungsaufforderung - dieselbe Zahl
+    nennt das Label „Antrag ausstehend“ (``blockierende_antraege``).
+    """
+    if stand is None:
+        return {}
+    return {fach: anzahl for fach in faecher
+            if (anzahl := len(blockierende_antraege(stand, fach)))}
+
+
 def _iserv_sperre(daten: Buecherlisten) -> str | None:
     """Warum "IServ-Stand benutzen" im Druckmenü gesperrt ist, sonst ``None``.
 
@@ -401,12 +415,12 @@ async def pdf_gruppe(request: Request, ansicht: str, name: str) -> Response:
     if ansicht not in _ANSICHTEN:
         return _unbekannte_ansicht(request, ansicht)
     return await _pdf(request, cast(Ansicht, ansicht), lambda alle: ([name], "split"),
-                      doppelseitig_erlaubt=False)
+                      einzeln=True)
 
 
 async def _pdf(request: Request, ansicht: Ansicht,
                auswahl: Callable[[list[str]], tuple[list[str], str]],
-               *, doppelseitig_erlaubt: bool = True) -> Response:
+               *, einzeln: bool = False) -> Response:
     """Lädt die Daten, wählt die Gruppen und liefert das PDF zum Anzeigen.
 
     ``Content-Disposition: inline`` sorgt dafür, dass der Browser das PDF im
@@ -424,6 +438,13 @@ async def _pdf(request: Request, ansicht: Ansicht,
     entschiedenen Anträgen (Vorgabe vom 2026-11-12); ohne Datei gibt es dann
     kein PDF. Ein ausgewähltes Fach, das die gedruckte Quelle nicht kennt,
     bekommt keine Liste.
+
+    ``einzeln``: die Seite einer einzelnen Gruppe, nicht die Übersicht - dort
+    gibt es kein "Doppelseitig".
+
+    Mit ``bestaetigung`` bekommt kein Fach mit offenen Anträgen eine Liste
+    (``_offene_antraege``; Vorgabe vom 2026-12-02): bei "Alle" fallen diese
+    Fächer weg, wählt jemand eines von ihnen, gibt es einen Hinweis statt des PDFs.
     """
     abfrage = request.query_params
 
@@ -451,6 +472,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
                         f"Für das {daten.schuljahr_name} sind in IServ noch keine "
                         "Bücherlisten angelegt.", 409)
     angaben: tuple[str, ...] = ()
+    gesperrt: dict[str, int] = {}
     if aus_planung:
         planung = _planung_zum_druck(request, str(daten.schuljahr_id))
         if isinstance(planung, str):
@@ -462,8 +484,23 @@ async def _pdf(request: Request, ansicht: Ansicht,
         angaben = details.angaben
         daten = replace(daten, je_fach=fach_tabellen(planung, antraege=antraege,
                                                      details=details))
+        if eins("bestaetigung"):
+            gesperrt = _offene_antraege(planung, daten.gruppen(ansicht))
 
     gewuenscht, modus = auswahl(list(daten.gruppen(ansicht)))
+    if gesperrt:
+        if not einzeln and abfrage.get(f"{_AUSWAHLFELD[ansicht]}_auswahl") != "individuell":
+            gewuenscht = [fach for fach in gewuenscht if fach not in gesperrt]
+            if not gewuenscht:
+                return _hinweis(request, "Keine Bestätigungsaufforderung",
+                                "Alle Fächer haben noch offene Anträge für dieses Schuljahr; "
+                                "die Bestätigungsaufforderung gibt es erst, wenn sie entschieden sind.",
+                                409)
+        elif (blockiert := [fach for fach in gewuenscht if fach in gesperrt]):
+            return _hinweis(request, "Keine Bestätigungsaufforderung",
+                            "Für diese Fächer sind noch Anträge für dieses Schuljahr offen: "
+                            + ", ".join(blockiert) + ". Die Bestätigungsaufforderung gibt es "
+                            "erst, wenn sie entschieden sind.", 409)
     if ansicht == "fach":
         # Ein Fach nur in IServ (bzw. nur in der Datei) braucht keine Liste.
         vorhanden = {fach.casefold() for fach in daten.gruppen(ansicht)}
@@ -486,7 +523,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
                         if unbekannt else "Es ist nichts ausgewählt.", 400)
 
     schuelerliste = ansicht == "jahrgang" and bool(eins("schuelerliste"))
-    doppelseitig = doppelseitig_erlaubt and bool(eins("doppelseitig"))
+    doppelseitig = not einzeln and bool(eins("doppelseitig"))
     nur_falls_noetig = doppelseitig and bool(eins("falls_noetig"))
     try:
         if schuelerliste:
@@ -547,6 +584,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
     )
     kontext, stand = _planungskontext(request, daten.kennung)
     druck_quellen = None
+    druck_offen: dict[str, int] = {}
     if ansicht == "fach":
         # Mit IServ-Stand stehen die Fächer aus IServ zur Wahl, ohne die der
         # Datei (druckmenue.js blendet je nach Häkchen um) - so viele, wie die
@@ -555,6 +593,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
                          "planung": list(fach_tabellen(stand, antraege=True)) if stand else []}
         druck_gruppen = sorted(set(druck_quellen["iserv"]) | set(druck_quellen["planung"]),
                                key=str.casefold)
+        druck_offen = _offene_antraege(stand, druck_quellen["planung"])
     vergleich = vergleiche_mit_iserv(
         daten, stand, _buchreihen(request) if ansicht == "fach" else None,
         abgelehnte_gelten_nicht=ansicht == "fach") if stand else None
@@ -572,6 +611,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         "gruppen": gruppen,
         "druck_gruppen": druck_gruppen,
         "druck_quellen": druck_quellen,
+        "druck_offen": druck_offen,
     })
 
 
@@ -626,5 +666,6 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
         vorhanden = {buch.isbn for buch in gefunden.buecher if buch.herkunft != NUR_ISERV}
         werte["vorschlaege"] = [buch for buch in planung["buecher"]
                                 if buch["isbn"] not in vorhanden and name not in buch["faecher"]]
+        werte["druck_offen"] = _offene_antraege(stand, (gefunden.name,))
     return _seite(request, "buecherliste_gruppe.html",
                   {**werte, "titel": gefunden.name, "gruppe": gefunden})

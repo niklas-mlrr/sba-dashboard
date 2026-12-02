@@ -25,11 +25,21 @@
   Auswahl tragen ihre Quellen (data-quellen: "iserv", "planung"); zur Wahl
   stehen nur die der gedruckten Quelle (druckmenue.js, Vorgabe vom 2026-11-10).
 
+  Bestätigungsaufforderung und offene Anträge (Vorgabe vom 2026-12-02):
+  Solange ein Fach einen offenen Antrag hat, der die Liste dieses Schuljahrs
+  ändert (druck_offen: Fach -> Anzahl), gibt es für es keine Bestätigung.
+  Auf der Seite eines Fachs ist das Häkchen dann gesperrt (data-gesperrt),
+  mit dem Grund dahinter; auf der Übersicht fallen solche Fächer aus der Wahl
+  (data-offen am Listeneintrag), hinter "Alle" steht der Hinweis, und haben
+  alle Fächer offene Anträge, ist das Häkchen gesperrt (druckmenue.js).
+
   GET, damit alle Angaben in der URL stehen und F5 im PDF-Tab ohne Rückfrage
   dasselbe PDF neu lädt (app/api/buecherliste.py).
 #}
 {% set feld = {"fach": "faecher", "verlag": "verlage", "jahrgang": "jahrgaenge"}[druck_ansicht] %}
 {% set wort = {"fach": "Fächer", "verlag": "Verlage", "jahrgang": "Jahrgänge"}[druck_ansicht] %}
+{% set offen = druck_offen or {} %}
+{% macro antraege_text(n) %}{{ "1 Antrag" if n == 1 else n ~ " Anträge" }} ausstehend{% endmacro %}
 <dialog id="druckmenue" class="iserv-modal" aria-labelledby="druckmenue-titel">
   <form id="druckformular" method="get" target="_blank"
     action="/buecherliste/{{ druck_ansicht }}/{% if druck_gruppe %}{{ druck_gruppe|urlencode }}/{% endif %}pdf">
@@ -86,7 +96,10 @@
             übernimmt sie als Vorauswahl der Häkchen.
           #}
           <div class="radio"><label><input type="radio" name="{{ feld }}_auswahl" value="alle"
-            data-gruppen="alle" checked>Alle</label></div>
+            data-gruppen="alle" checked>Alle</label>
+            {%- if druck_ansicht == "fach" %}
+            <span class="small help-inline" id="druck-alle-hinweis" hidden>nur Fächer ohne offene Anträge</span>
+            {%- endif %}</div>
           {% if druck_ansicht == "fach" %}
           <div class="radio"><label><input type="radio" name="{{ feld }}_auswahl" value="nicht_versendete"
             data-gruppen="alle" disabled
@@ -102,11 +115,15 @@
                 class="caret"></span></button>
               <ul class="dropdown-menu faecherauswahl" role="menu">
                 {% for gruppe in gruppenliste %}
-                <li{% if druck_quellen %} data-quellen="
+                <li{% if offen.get(gruppe) %} data-offen="{{ offen[gruppe] }}"{% endif %}
+                  {%- if druck_quellen %} data-quellen="
                   {%- if gruppe in druck_quellen.iserv %}iserv{% endif %}
                   {%- if gruppe in druck_quellen.iserv and gruppe in druck_quellen.planung %} {% endif %}
                   {%- if gruppe in druck_quellen.planung %}planung{% endif %}"{% endif %}><label><input type="checkbox" name="{{ feld }}" value="{{ gruppe }}" checked
-                  disabled>&nbsp;{{ gruppe }}</label></li>
+                  disabled>&nbsp;{{ gruppe }}</label>
+                  {%- if offen.get(gruppe) %}
+                  <span class="small help-inline sperrgrund" hidden>{{ antraege_text(offen[gruppe]) }}</span>
+                  {%- endif %}</li>
                 {% endfor %}
               </ul>
             </div>
@@ -132,7 +149,11 @@
         <label class="control-label spalte-beschriftung" for="druck-bestaetigung">Bestätigung:</label>
         <div class="spalte-inhalt">
           <div class="checkbox">
-            <label><input type="checkbox" name="bestaetigung" value="1" id="druck-bestaetigung">&nbsp;Bestätigungsaufforderung</label>
+            <label><input type="checkbox" name="bestaetigung" value="1" id="druck-bestaetigung"
+              {%- if druck_gruppe and offen.get(druck_gruppe) %} data-gesperrt{% endif %}>&nbsp;Bestätigungsaufforderung</label>
+            <span class="small help-inline sperrgrund" id="druck-bestaetigung-hinweis" hidden>
+              {%- if druck_gruppe %}{{ antraege_text(offen.get(druck_gruppe, 0)) if offen.get(druck_gruppe) }}
+              {%- else %}alle Fächer haben offene Anträge{% endif %}</span>
           </div>
           <p class="small help-block">Ergänzt einen Prüfauftrag und ein Bestätigungsfeld, damit die
             Fachkonferenzleitungen die Bücherliste ihres Fachs korrigieren und mit Unterschrift

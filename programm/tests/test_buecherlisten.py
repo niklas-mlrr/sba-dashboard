@@ -693,6 +693,87 @@ def test_ein_fach_nur_in_iserv_bekommt_keine_liste(
     assert erzeuger.aufrufe[-1]["faecher"] == ["Mathematik"]
 
 
+# ── Bestätigung und offene Anträge (Vorgabe vom 2026-12-02) ─────────────────
+
+def _mit_offenem_antrag(*faecher: str):
+    """Die Planungsdatei der Tests, in der jedes der ``faecher`` eine zum laufenden
+    Schuljahr beantragte, noch nicht entschiedene Einführung hat."""
+    from dataclasses import replace
+    stand = _planung("Chemie", "Deutsch", "Mathematik")
+    return replace(stand, planung=tuple(
+        replace(z, eingefuehrt_ab="2026/2027") if z.fach in faecher else z for z in stand.planung))
+
+
+def _menue(text: str) -> str:
+    return text.split('<dialog id="druckmenue"')[1].split("</dialog>")[0]
+
+
+def test_bestaetigung_eines_fachs_mit_offenem_antrag_ist_gesperrt(
+    seiten: TestClient, planungsdatei,
+):
+    _anmelden(seiten)
+    planungsdatei["planung"] = _mit_offenem_antrag("Chemie")
+    chemie = _menue(seiten.get("/buecherliste/fach/Chemie").text)
+    assert "data-gesperrt" in chemie and "1 Antrag ausstehend" in chemie
+    assert "data-gesperrt" not in _menue(seiten.get("/buecherliste/fach/Deutsch").text)
+
+
+def test_fachuebersicht_nennt_die_faecher_mit_offenen_antraegen(
+    seiten: TestClient, planungsdatei,
+):
+    _anmelden(seiten)
+    planungsdatei["planung"] = _mit_offenem_antrag("Chemie")
+    text = seiten.get("/buecherliste/fach").text
+    assert re.findall(r'<li data-offen="(\d+)" data-quellen="[^"]*"><label><input type="checkbox" '
+                      r'name="faecher" value="([^"]+)"', text) == [("1", "Chemie")]
+    assert 'id="druck-alle-hinweis"' in text and 'id="druck-bestaetigung-hinweis"' in text
+    assert "data-gesperrt" not in _menue(text)
+    assert "alle Fächer haben offene Anträge" in text
+
+
+def test_alle_ohne_faecher_mit_offenen_antraegen_bei_bestaetigung(
+    seiten: TestClient, erzeuger: _Erzeuger, planungsdatei,
+):
+    _anmelden(seiten)
+    planungsdatei["planung"] = _mit_offenem_antrag("Chemie")
+    assert _drucken(seiten, [("faecher_auswahl", "alle"), ("bestaetigung", "1")]).status_code == 200
+    assert erzeuger.aufrufe[-1]["faecher"] == ["Deutsch", "Mathematik"]
+    assert erzeuger.aufrufe[-1]["bestaetigung"] is True
+    # Ohne Bestätigung gehören sie dazu.
+    _drucken(seiten, [("faecher_auswahl", "alle")])
+    assert erzeuger.aufrufe[-1]["faecher"] == ["Chemie", "Deutsch", "Mathematik"]
+    # Mit IServ-Stand gibt es keine Bestätigung, also auch keine Sperre.
+    _drucken(seiten, [("faecher_auswahl", "alle"), ("bestaetigung", "1"), ("iserv_stand", "1")])
+    assert "Chemie" in erzeuger.aufrufe[-1]["faecher"]
+
+
+def test_bestaetigung_fuer_ein_gesperrtes_fach_gibt_einen_hinweis(
+    seiten: TestClient, erzeuger: _Erzeuger, planungsdatei,
+):
+    _anmelden(seiten)
+    planungsdatei["planung"] = _mit_offenem_antrag("Chemie")
+    for antwort in (
+        _drucken(seiten, [("bestaetigung", "1")], "/buecherliste/fach/Chemie/pdf"),
+        _drucken(seiten, [("faecher_auswahl", "individuell"), ("faecher", "Chemie"),
+                          ("faecher", "Deutsch"), ("bestaetigung", "1")]),
+    ):
+        assert antwort.status_code == 409 and "Chemie" in antwort.text
+    assert erzeuger.aufrufe == []
+    # Ohne Bestätigung druckt das Fach, und ein Fach ohne offenen Antrag auch mit.
+    assert _drucken(seiten, [], "/buecherliste/fach/Chemie/pdf").status_code == 200
+    assert _drucken(seiten, [("bestaetigung", "1")], "/buecherliste/fach/Deutsch/pdf").status_code == 200
+
+
+def test_bestaetigung_wenn_alle_faecher_offene_antraege_haben(
+    seiten: TestClient, erzeuger: _Erzeuger, planungsdatei,
+):
+    _anmelden(seiten)
+    planungsdatei["planung"] = _mit_offenem_antrag("Chemie", "Deutsch", "Mathematik")
+    antwort = _drucken(seiten, [("faecher_auswahl", "alle"), ("bestaetigung", "1")])
+    assert antwort.status_code == 409 and "Alle Fächer" in antwort.text
+    assert erzeuger.aufrufe == []
+
+
 def _druckknopf(text: str) -> str:
     return text.split('id="druck-oeffnen"')[1].split(">")[0]
 
