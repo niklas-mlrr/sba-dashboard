@@ -1692,12 +1692,18 @@ def test_ohne_abgabedatum_steht_der_text_im_kuerzel_und_der_tag_im_datum(stand):
 def test_mit_abgabedatum_steht_es_im_kuerzel_und_das_label_zaehlt_tage(stand):
     neu = _wartend(stand, abgabe=date(2026, 12, 15))
     assert neu.planungszeile(DEUTSCH, "Deutsch", 5).kuerzel == "15.12.2026"
-    assert fach_status(neu, "Deutsch", HEUTE).text == "noch 13 Tage"
-    assert fach_status(neu, "Deutsch", date(2026, 12, 14)).text == "noch 1 Tag"
-    # Am Abgabetag sind es 0 Tage, danach ist die Liste überfällig.
-    assert fach_status(neu, "Deutsch", date(2026, 12, 15)).text == "noch 0 Tage"
-    assert fach_status(neu, "Deutsch", date(2026, 12, 16)).text == "1 Tag überfällig"
-    assert fach_status(neu, "Deutsch", date(2026, 12, 20)).text == "5 Tage überfällig"
+    erwartet = {
+        date(2026, 12, 2): "Rücklauf in spätestens 13 Tagen",
+        date(2026, 12, 14): "Rücklauf in spätestens 1 Tag",
+        # Der Abgabetag zählt noch mit.
+        date(2026, 12, 15): "Rücklauf spätestens heute",
+        # Danach ist er seit heute, seit 1 Tag, seit 5 Tagen überfällig.
+        date(2026, 12, 16): "Rücklauf seit heute überfällig",
+        date(2026, 12, 17): "Rücklauf seit 1 Tag überfällig",
+        date(2026, 12, 21): "Rücklauf seit 5 Tagen überfällig",
+    }
+    for heute, text in erwartet.items():
+        assert fach_status(neu, "Deutsch", heute).text == text
 
 
 def test_warten_gilt_nie_als_bestaetigt(stand):
@@ -1751,7 +1757,7 @@ def test_warten_ueberlebt_den_excel_rundlauf(tmp_path, stand):
     zeile = gelesen.planungszeile(DEUTSCH, "Deutsch", 5)
     assert (zeile.kuerzel, zeile.datum) == ("15.12.2026", HEUTE)
     status = fach_status(gelesen, "Deutsch", HEUTE)
-    assert (status.status, status.text) == (FACH_WARTEN, "noch 13 Tage")
+    assert (status.status, status.text) == (FACH_WARTEN, "Rücklauf in spätestens 13 Tagen")
 
 
 def test_ein_datum_als_excel_zelle_im_kuerzel_gilt_als_abgabedatum(tmp_path, stand):
@@ -1766,7 +1772,7 @@ def test_ein_datum_als_excel_zelle_im_kuerzel_gilt_als_abgabedatum(tmp_path, sta
         if zeile[kopf["Fach"] - 1].value == "Deutsch":
             zeile[kopf["Fachlistenbestätigung Kürzel"] - 1].value = date(2026, 12, 20)
     wb.save(pfad)
-    assert fach_status(lies_datei(pfad), "Deutsch", HEUTE).text == "noch 18 Tage"
+    assert fach_status(lies_datei(pfad), "Deutsch", HEUTE).text == "Rücklauf in spätestens 18 Tagen"
 
 
 def test_eintragung_fuer_das_laufende_jahr_beendet_das_warten_ohne_warnung(stand):
@@ -1798,7 +1804,7 @@ def test_eintragung_fuer_kommende_jahre_laesst_das_warten_stehen(stand):
     ])
     nachher = halte_bestaetigung(neu, geaendert)
     status = fach_status(nachher, "Deutsch", HEUTE)
-    assert (status.status, status.text) == (FACH_WARTEN, "noch 13 Tage")
+    assert (status.status, status.text) == (FACH_WARTEN, "Rücklauf in spätestens 13 Tagen")
     # Die neue Zeile übernimmt Abgabedatum und Druckdatum des Fachs.
     zeile = nachher.planungszeile(DEUTSCH, "Deutsch", 6)
     assert (zeile.kuerzel, zeile.datum) == ("15.12.2026", HEUTE)

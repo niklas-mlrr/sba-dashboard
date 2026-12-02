@@ -18,7 +18,7 @@
 #}
 
 {% macro statuslabel(status) -%}
-{%- set klasse = {"bestätigt": "label-success", "Warten auf Rückmeldung": "label-gelb",
+{%- set klasse = {"bestätigt": "label-success", "Warten auf Rückmeldung": "label-warning",
                   "Antrag ausstehend": "label-danger", "offen": "label-status",
                   "geplant": "label-info", "läuft aus": "label-warning",
                   "ausgemustert": "label-danger", "im Einsatz": "label-success",
@@ -28,12 +28,12 @@
 
 {#
   Der Stand einer Fachliste als Label: offen (grau), „2 Anträge ausstehend“
-  (rot), bestätigt (grün), Warten auf Rückmeldung (gelb; „noch 5 Tage“, wenn
+  (rot), bestätigt (grün), Warten auf Rückmeldung (gelb; „Rücklauf in spätestens 5 Tagen“, wenn
   ein Abgabedatum feststeht). Ohne Datei ist jede Liste offen.
 #}
 {% macro fachlabel(stand) -%}
 {%- if stand -%}
-<span class="label {{ {'bestätigt': 'label-success', 'Antrag ausstehend': 'label-danger', 'Warten auf Rückmeldung': 'label-gelb'}.get(stand.status, 'label-status') }}"
+<span class="label {{ {'bestätigt': 'label-success', 'Antrag ausstehend': 'label-danger', 'Warten auf Rückmeldung': 'label-warning'}.get(stand.status, 'label-status') }}"
   {%- if stand.status == "Warten auf Rückmeldung" %} title="Warten auf Rückmeldung{% if stand.abgabe %} bis {{ stand.abgabe.strftime('%d.%m.%Y') }}{% endif %}"{% endif %}>{{ stand.text }}</span>
 {%- else -%}
 <span class="label label-status">offen</span>

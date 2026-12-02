@@ -2577,9 +2577,9 @@ def test_die_seiten_zeigen_den_stand_mit_den_tagen(
 ) -> None:
     _gesendet(einstellungen, ["Deutsch"], date.today())
     text = seiten.get("/buecherliste/fach/Deutsch").text
-    assert 'label-gelb"' in text and ">noch 0 Tage</span>" in text
+    assert 'label-warning"' in text and ">Rücklauf spätestens heute</span>" in text
     assert ">Warten zurücknehmen</button>" in text and ">Liste bestätigen</button>" in text
-    assert ">noch 0 Tage</span>" in seiten.get("/buecherliste/fach").text
+    assert ">Rücklauf spätestens heute</span>" in seiten.get("/buecherliste/fach").text
     # Ohne Abgabedatum steht der Text selbst da.
     _gesendet(einstellungen, ["Deutsch"], None)
     assert ">Warten auf Rückmeldung</span>" in seiten.get("/buecherliste/fach/Deutsch").text

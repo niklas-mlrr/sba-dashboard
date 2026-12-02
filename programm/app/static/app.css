@@ -647,13 +647,14 @@ td.frisch {
   vertical-align: baseline;
   border-radius: .25em;
 }
+/* Die Farben der IServ-Labels (bootstrap.min.css der Ausleihe, 2026-12-02):
+   grün "Veröffentlicht", gelb "Bedarf"/"Nachbestellungen", rot "Nicht
+   veröffentlicht", grau "Anmeldung z. Z. nicht möglich"; Schrift immer weiß. */
 .label-default { background-color: #777; }
 .label-success { background-color: #5cb85c; }
 .label-danger { background-color: #d9534f; }
 .label-warning { background-color: #f0ad4e; }
 .label-info { background-color: #5bc0de; }
-/* "Warten auf Rückmeldung" (Vorgabe vom 2026-12-02): gelb, nicht das Orange von label-warning. */
-.label-gelb { background-color: #f4d03f; color: #333; }
 /* "offen" und alles, was noch keinen eigenen Ton hat. */
 .label-status { background-color: #777; }
 .klein { font-size: 85%; }

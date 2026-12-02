@@ -644,13 +644,27 @@ class Fachstatus:
 
     @property
     def wartetext(self) -> str:
-        """„Warten auf Rückmeldung“, mit Abgabedatum „noch N Tage“ bzw. „N Tage überfällig“."""
+        """Der Text im Label bei „Warten auf Rückmeldung“ (Vorgabe vom 2026-12-02).
+
+        Ohne Abgabedatum „Warten auf Rückmeldung“. Mit Abgabedatum zählt der
+        Abgabetag noch mit: 0 Tage heißt „spätestens heute“, danach ist der
+        Rücklauf seit heute (1 Tag drüber), seit 1 Tag (2 Tage drüber) usw.
+        überfällig.
+        """
         if self.tage is None:
             return FACH_WARTEN
-        wort = "Tag" if abs(self.tage) == 1 else "Tage"
-        if self.tage >= 0:
-            return f"noch {self.tage} {wort}"
-        return f"{-self.tage} {wort} überfällig"
+        if self.tage == 0:
+            return "Rücklauf spätestens heute"
+        if self.tage > 0:
+            return f"Rücklauf in spätestens {_tage(self.tage)}"
+        seit = -self.tage - 1
+        return "Rücklauf seit heute überfällig" if seit == 0 \
+            else f"Rücklauf seit {_tage(seit)} überfällig"
+
+
+def _tage(anzahl: int) -> str:
+    """„1 Tag“, sonst „N Tagen“ - hinter „in spätestens“ und „seit“ steht der Dativ."""
+    return f"{anzahl} Tag" if anzahl == 1 else f"{anzahl} Tagen"
 
 
 def fach_status(stand: Buchplanung, fach: str, heute: date | None = None) -> Fachstatus:
