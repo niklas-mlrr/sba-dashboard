@@ -870,3 +870,130 @@ def test_buchreihe_jahrgaenge(roh, erwartet):
 def test_isbn_zahl(isbn, erwartet):
     """Wie ``sortierIsbn`` in static/sortieren.js (Entscheidung 2026-11-04)."""
     assert isbn_zahl(isbn) == erwartet
+
+
+# ── Gesendet: Warten auf Rückmeldung (Vorgabe vom 2026-12-02) ───────────────
+
+@pytest.fixture()
+def gesendet(monkeypatch):
+    """Ersetzt das Schreiben; merkt sich, was gesetzt werden sollte."""
+    from app import buchplanung as planungsdomaene
+    aufrufe: list[dict] = []
+
+    def schreibe(einstellungen, **angaben):
+        aufrufe.append(angaben)
+        return None, list(angaben["faecher"]), {}
+
+    monkeypatch.setattr(planungsdomaene, "schreibe_gesendet", schreibe)
+    return aufrufe
+
+
+def test_gesendet_setzt_die_gedruckten_faecher_mit_dem_abgabedatum(
+    seiten: TestClient, erzeuger: _Erzeuger, gesendet,
+):
+    from datetime import date
+    _anmelden(seiten)
+    antwort = _drucken(seiten, [
+        ("faecher_auswahl", "individuell"), ("faecher", "Mathematik"), ("faecher", "Chemie"),
+        ("bestaetigung", "1"), ("rueckgabe_bis", "2026-12-15"), ("gesendet", "1")])
+    assert antwort.status_code == 200
+    # Das PDF nennt das Datum deutsch, die Datei bekommt ein Datum.
+    assert erzeuger.aufrufe[-1]["rueckgabe_bis"] == "15.12.2026"
+    (aufruf,) = gesendet
+    assert aufruf["faecher"] == ["Chemie", "Mathematik"]
+    assert aufruf["abgabe"] == date(2026, 12, 15) and aufruf["schuljahr"] == "2026/2027"
+
+
+def test_gesendet_ohne_bestaetigung_kennt_kein_abgabedatum(
+    seiten: TestClient, erzeuger: _Erzeuger, gesendet,
+):
+    _anmelden(seiten)
+    _drucken(seiten, [("faecher_auswahl", "alle"), ("rueckgabe_bis", "2026-12-15"),
+                      ("gesendet", "1")])
+    assert gesendet[0]["abgabe"] is None
+
+
+def test_ohne_gesendet_wird_nichts_geschrieben(seiten: TestClient, erzeuger: _Erzeuger, gesendet):
+    _anmelden(seiten)
+    _drucken(seiten, [("faecher_auswahl", "alle"), ("bestaetigung", "1"),
+                      ("rueckgabe_bis", "2026-12-15")])
+    # Mit IServ-Stand gibt es das Warten nicht.
+    _drucken(seiten, [("faecher_auswahl", "alle"), ("iserv_stand", "1"), ("gesendet", "1")])
+    assert gesendet == []
+
+
+def test_gesendet_einzelnes_fach(seiten: TestClient, erzeuger: _Erzeuger, gesendet):
+    _anmelden(seiten)
+    _drucken(seiten, [("gesendet", "1")], "/buecherliste/fach/Chemie/pdf")
+    assert gesendet[0]["faecher"] == ["Chemie"]
+
+
+def test_ein_unlesbares_abgabedatum_gibt_einen_hinweis_statt_pdf(
+    seiten: TestClient, erzeuger: _Erzeuger, gesendet,
+):
+    _anmelden(seiten)
+    antwort = _drucken(seiten, [("faecher_auswahl", "alle"), ("bestaetigung", "1"),
+                                ("rueckgabe_bis", "Freitag"), ("gesendet", "1")])
+    assert antwort.status_code == 400 and "kein Datum" in antwort.text
+    assert erzeuger.aufrufe == [] and gesendet == []
+
+
+def test_gesendet_nur_aus_der_eigenen_seite(seiten: TestClient, erzeuger: _Erzeuger, gesendet):
+    """Ein GET mit Schreibwirkung: eine fremde Seite darf es nicht auslösen."""
+    from urllib.parse import urlencode
+    _anmelden(seiten)
+    adresse = "/buecherliste/fach/pdf?" + urlencode([("faecher_auswahl", "alle"), ("gesendet", "1")])
+    fremd = seiten.get(adresse, headers={"Sec-Fetch-Site": "cross-site"})
+    assert fremd.status_code == 403
+    assert gesendet == []
+    for eigene in ("same-origin", "none"):
+        assert seiten.get(adresse, headers={"Sec-Fetch-Site": eigene}).status_code == 200
+    assert len(gesendet) == 2
+
+
+def test_gescheitertes_pdf_setzt_nichts(seiten: TestClient, erzeuger: _Erzeuger, gesendet, monkeypatch):
+    from app.api import buecherliste
+
+    def kaputt(daten, **optionen):
+        raise RuntimeError("kein Platz")
+
+    monkeypatch.setattr(buecherliste, "erzeuge_buecherlisten_pdfs", kaputt)
+    _anmelden(seiten)
+    assert _drucken(seiten, [("faecher_auswahl", "alle"), ("gesendet", "1")]).status_code == 500
+    assert gesendet == []
+
+
+def test_scheitert_das_speichern_gibt_es_einen_hinweis_statt_pdf(
+    seiten: TestClient, erzeuger: _Erzeuger, monkeypatch,
+):
+    from app import buchplanung as planungsdomaene
+
+    def kaputt(einstellungen, **angaben):
+        raise OSError("Die Datei ist gerade in Excel geöffnet.")
+
+    monkeypatch.setattr(planungsdomaene, "schreibe_gesendet", kaputt)
+    _anmelden(seiten)
+    antwort = _drucken(seiten, [("faecher_auswahl", "alle"), ("gesendet", "1")])
+    assert antwort.status_code == 500
+    assert "nicht gespeichert" in antwort.text and "in Excel geöffnet" in antwort.text
+
+
+def test_nicht_versendete_sind_die_faecher_im_stand_offen(
+    seiten: TestClient, planungsdatei,
+):
+    from datetime import date
+
+    from buecherlisten.planung import bestaetige_fach, sende_faecher
+    _anmelden(seiten)
+    stand = _mit_offenem_antrag("Mathematik")
+    stand, _ = bestaetige_fach(stand, fach="Chemie", kuerzel="ABC", datum=date(2026, 12, 1))
+    stand, _, _ = sende_faecher(stand, faecher=["Deutsch"], abgabe=None, heute=date(2026, 12, 2))
+    planungsdatei["planung"] = stand
+    text = seiten.get("/buecherliste/fach").text
+    option = _menue(text).split('value="nicht_versendete"')[1].split("</label>")[0]
+    # Chemie ist bestätigt, Deutsch wartet, Mathematik hat einen offenen Antrag.
+    assert "data-gruppen='[]'" in option
+    planungsdatei["planung"] = _planung("Chemie", "Deutsch", "Mathematik")
+    option = _menue(seiten.get("/buecherliste/fach").text).split('value="nicht_versendete"')[1] \
+        .split("</label>")[0]
+    assert 'data-gruppen=\'["Chemie", "Deutsch", "Mathematik"]\'' in option

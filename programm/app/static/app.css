@@ -652,6 +652,8 @@ td.frisch {
 .label-danger { background-color: #d9534f; }
 .label-warning { background-color: #f0ad4e; }
 .label-info { background-color: #5bc0de; }
+/* "Warten auf Rückmeldung" (Vorgabe vom 2026-12-02): gelb, nicht das Orange von label-warning. */
+.label-gelb { background-color: #f4d03f; color: #333; }
 /* "offen" und alles, was noch keinen eigenen Ton hat. */
 .label-status { background-color: #777; }
 .klein { font-size: 85%; }

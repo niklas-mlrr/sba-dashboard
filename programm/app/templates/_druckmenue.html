@@ -89,11 +89,11 @@
         <label class="control-label spalte-beschriftung">{{ wort }}:</label>
         <div class="spalte-inhalt">
           {#
-            "nicht versendete": Fächer, deren aktuelle Bücherliste noch nicht
-            gedruckt ist. Gesperrt, bis "Gesendet" einen Stand je Fach
-            speichert (Vorgabe vom 2026-11-06). Dann bekommt die Option ihre
-            Namen in data-gruppen, wie früher "nicht bestätigte": "Individuell"
-            übernimmt sie als Vorauswahl der Häkchen.
+            "nicht versendete": Fächer ohne Bestätigung, ohne offenen Antrag
+            und ohne Warten auf Rückmeldung (druck_nicht_versendet, Vorgabe vom
+            2026-11-06 und 2026-12-02). Die Option trägt ihre Namen in
+            data-gruppen: "Individuell" übernimmt sie als Vorauswahl der
+            Häkchen.
           #}
           <div class="radio"><label><input type="radio" name="{{ feld }}_auswahl" value="alle"
             data-gruppen="alle" checked>Alle</label>
@@ -102,8 +102,7 @@
             {%- endif %}</div>
           {% if druck_ansicht == "fach" %}
           <div class="radio"><label><input type="radio" name="{{ feld }}_auswahl" value="nicht_versendete"
-            data-gruppen="alle" disabled
-            title="Folgt mit dem Stand „Gesendet“">nicht versendete</label></div>
+            data-gruppen='{{ (druck_nicht_versendet or []) | tojson }}'>nicht versendete</label></div>
           {% endif %}
           <div class="radio radio-mit-auswahl">
             <label><input type="radio" name="{{ feld }}_auswahl" value="individuell"
@@ -166,7 +165,7 @@
         <div class="spalte-inhalt">
           <div class="eingabezeile">
             <span class="eingabe-vor">bis</span>
-            <input type="text" class="form-control" name="rueckgabe_bis" id="druck-rueckgabe-bis"
+            <input type="date" class="form-control" name="rueckgabe_bis" id="druck-rueckgabe-bis"
               autocomplete="off" disabled>
             <span class="eingabe-nach">späteste Rückgabe</span>
           </div>
@@ -180,19 +179,20 @@
       </div>
 
       {#
-        "Gesendet" setzt den Status der gedruckten Fächer auf "Warten auf
-        Rückmeldung". Was der Status ist, steht noch aus (Vorgabe vom
-        2026-11-06); bis dahin ist das Häkchen gesperrt und wird nicht gesendet.
+        "Gesendet" setzt die gedruckten Fächer auf "Warten auf Rückmeldung"
+        (Vorgabe vom 2026-12-02): mit dem Tag des Drucks und, falls oben ein
+        Abgabedatum steht, diesem. Wie die Bestätigung nur ohne IServ-Stand
+        (druckmenue.js).
       #}
-      <div class="form-group gesperrt">
+      <div class="form-group" id="druck-gesendet-zeile">
         <label class="control-label spalte-beschriftung" for="druck-gesendet">Gesendet:</label>
         <div class="spalte-inhalt">
           <div class="checkbox">
-            <label><input type="checkbox" name="gesendet" value="1" id="druck-gesendet" disabled
-              title="Folgt, sobald der Status „Warten auf Rückmeldung“ beschrieben ist">&nbsp;Fach auf „Warten auf Rückmeldung“ setzen</label>
+            <label><input type="checkbox" name="gesendet" value="1" id="druck-gesendet">&nbsp;Fach auf „Warten auf Rückmeldung“ setzen</label>
           </div>
-          <p class="small help-block">Setzt den Status für gedruckte Fächer auf „Warten auf
-            Rückmeldung“.</p>
+          <p class="small help-block">Setzt den Status der gedruckten Fächer auf „Warten auf
+            Rückmeldung“, mit dem Abgabedatum von oben, falls vorhanden. Bestätigte Fächer und
+            Fächer mit offenen Anträgen bleiben, wie sie sind.</p>
         </div>
       </div>
 

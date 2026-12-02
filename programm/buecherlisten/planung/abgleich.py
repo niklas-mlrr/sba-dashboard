@@ -35,6 +35,8 @@ from .modelle import (
     ART_EINFUEHRUNG,
     FACH_AUSSTEHEND,
     FACH_BESTAETIGT,
+    FACH_OFFEN,
+    FACH_WARTEN,
     OHNE_FACH,
     RUECKLAGE_GEWUENSCHT,
     RUECKLAGE_STATUS,
@@ -48,8 +50,11 @@ from .modelle import (
     blockierende_antraege,
     fach_bestaetigung,
     fach_status,
+    fach_wartemarke,
+    ist_wartemarke,
     schuljahr_zahl,
     verfallsgruende,
+    wartemarke,
     zeilen_des_fachs,
     zeitfolge,
 )
@@ -792,6 +797,13 @@ def bestaetige_fach(
     if fach not in stand.faecher:
         raise UngueltigeEingabe(f"„{fach}“ kommt in dieser Datei als Fach nicht vor.")
     if kuerzel.strip():
+        if ist_wartemarke(kuerzel):
+            # Sonst gälte die Liste danach als „Warten auf Rückmeldung“ statt als bestätigt.
+            raise UngueltigeEingabe(
+                "Das ist kein Kürzel: ein Datum und der Text „Warten auf Rückmeldung“ "
+                "stehen für den Stand „Warten auf Rückmeldung“. Bitte das Kürzel der "
+                "Fachkonferenzleitung eintragen."
+            )
         if datum is None:
             raise UngueltigeEingabe("Bitte das Datum der Bestätigung eintragen.")
         ausstehend = fach_status(stand, fach)
@@ -816,35 +828,75 @@ def _mit_bestaetigung(stand: Buchplanung, fach: str, kuerzel: str,
 def halte_bestaetigung(vorher: Buchplanung, nachher: Buchplanung) -> Buchplanung:
     """Sorgt nach jeder Eintragung dafür, dass jede Fachliste ganz oder gar nicht bestätigt ist.
 
-    Für jedes Fach, das ``vorher`` bestätigt war:
+    Für jedes Fach, das ``vorher`` bestätigt war oder auf Rückmeldung wartete
+    (Vorgabe vom 2026-12-02):
 
     * Ändert die Eintragung die Liste dieses Schuljahrs
       (:func:`~buecherlisten.planung.modelle.verfallsgruende`) oder steht danach
-      ein Antrag aus, der das Bestätigen aufhält, verfällt die Bestätigung -
-      in **allen** Zeilen des Fachs.
+      ein Antrag aus, der das Bestätigen aufhält, verfällt der Stand -
+      in **allen** Zeilen des Fachs. Was nur spätere Schuljahre betrifft, auch
+      ein neuer Antrag dafür, ändert daran nichts.
     * Sonst übernimmt jede Zeile, die es vorher nicht gab (ein Jahrgang ab
       2028/2029, ein Buch für später), Kürzel und Datum des Fachs. Eine Zeile,
       die es gab und deren Kürzel gelöscht wurde, bleibt leer: das ist das
       Zurückziehen.
 
-    Ein Fach, das vorher nicht bestätigt war, bleibt, wie die Eintragung es
-    hinterlässt.
+    Ein Fach, das vorher weder bestätigt war noch wartete, bleibt, wie die
+    Eintragung es hinterlässt. Das Warten verfällt ohne Rückfrage; nur vor dem
+    Verfall einer Bestätigung fragt die Seite nach
+    (``app/buchplanung.py::_aendere``).
     """
     for fach in nachher.faecher:
-        if fach_status(vorher, fach).status != FACH_BESTAETIGT:
+        status = fach_status(vorher, fach).status
+        if status not in (FACH_BESTAETIGT, FACH_WARTEN):
             continue
         if verfallsgruende(vorher, nachher, fach) or blockierende_antraege(nachher, fach):
             nachher, _ = _mit_bestaetigung(nachher, fach, "", None)
             continue
-        kuerzel, datum = fach_bestaetigung(vorher, fach)
+        if status == FACH_BESTAETIGT:
+            kuerzel, datum = fach_bestaetigung(vorher, fach)
+        else:
+            kuerzel, datum = fach_wartemarke(vorher, fach)
         bekannt = {z.schluessel for z in zeilen_des_fachs(vorher, fach)}
         neu = {z.schluessel for z in zeilen_des_fachs(nachher, fach)
-               if z.schluessel not in bekannt and not z.bestaetigt}
+               if z.schluessel not in bekannt and not z.kuerzel}
         if neu and kuerzel:
             nachher = _ersetzt(nachher, planung=tuple(
                 replace(z, kuerzel=kuerzel, datum=datum) if z.schluessel in neu else z
                 for z in nachher.planung))
     return nachher
+
+
+def sende_faecher(
+    stand: Buchplanung, *, faecher: Sequence[str], abgabe: date | None, heute: date,
+) -> tuple[Buchplanung, list[str], dict[str, str]]:
+    """Setzt Fächer auf „Warten auf Rückmeldung“ - ihre Listen sind gedruckt (Vorgabe vom 2026-12-02).
+
+    Gespeichert wie eine Bestätigung, in allen Zeilen des Fachs: im Datum der
+    Tag des Drucks (``heute``), im Kürzel das Abgabedatum oder, ohne eines,
+    „Warten auf Rückmeldung“. Ein Fach, das schon wartet, bekommt die neuen
+    Werte.
+
+    Unverändert bleibt ein Fach, das bestätigt ist (der Druck soll keine
+    Bestätigung überschreiben), eines mit offenem Antrag (seine Liste ändert
+    sich noch) und eines, das die Datei nicht kennt. Zurück kommen der neue
+    Stand, die gesetzten Fächer und je übersprungenem Fach der Grund.
+    """
+    gesetzt: list[str] = []
+    uebersprungen: dict[str, str] = {}
+    for fach in dict.fromkeys(faecher):
+        if fach not in stand.faecher:
+            uebersprungen[fach] = "kommt in der Planungsdatei nicht vor"
+            continue
+        status = fach_status(stand, fach)
+        if status.status == FACH_BESTAETIGT:
+            uebersprungen[fach] = "ist bestätigt"
+        elif status.status == FACH_AUSSTEHEND:
+            uebersprungen[fach] = status.text
+        elif status.status in (FACH_OFFEN, FACH_WARTEN):
+            stand, _ = _mit_bestaetigung(stand, fach, wartemarke(abgabe), heute)
+            gesetzt.append(fach)
+    return stand, gesetzt, uebersprungen
 
 
 def entscheide_antrag(

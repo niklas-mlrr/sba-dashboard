@@ -6,8 +6,9 @@
 // übersprungen.
 //
 // Regeln, die hier und nirgends sonst stehen:
-//   * Mit "IServ-Stand benutzen" sind Bestätigung, Rückgabe und Anträge
-//     gesperrt: sie gibt es nur ohne. Ohne "Bestätigungsaufforderung" sind
+//   * Mit "IServ-Stand benutzen" sind Bestätigung, Rückgabe, Gesendet und
+//     Anträge gesperrt: sie gibt es nur ohne. "Gesendet" schreibt in die Datei
+//     und steht deshalb bei jedem Öffnen des Menüs wieder auf aus. Ohne "Bestätigungsaufforderung" sind
 //     die Rückgabe-Felder gesperrt, ohne "Jahreszahlen" die
 //     Häkchen unter "Antragsinformationen:" und ohne "Für doppelseitigen Druck optimieren" das
 //     Häkchen "falls nötig". Gesperrte Felder schickt der Browser nicht mit.
@@ -26,7 +27,7 @@
 //     Liste der Namen (JSON), die der Server ausgerechnet hat. Eine solche
 //     Option schaltet selbst auf "Individuell": nur so steht die fertige
 //     Auswahl in der PDF-URL, und F5 im PDF-Tab zeigt dieselben Fächer.
-//     "nicht versendete" ist noch gesperrt (Stand "Gesendet" fehlt).
+//     "nicht versendete" bringt die Fächer im Stand "offen" mit (data-gruppen).
 //   * Fächer: mit "IServ-Stand benutzen" stehen nur die aus IServ zur Wahl,
 //     ohne nur die der Planungsdatei (data-quellen am Listeneintrag). Die
 //     übrigen sind ausgeblendet und gesperrt, also nicht in der PDF-URL, und
@@ -45,6 +46,8 @@
   const rueckgabeBis = document.getElementById("druck-rueckgabe-bis");
   const rueckgabeAn = document.getElementById("druck-rueckgabe-an");
   const rueckgabe = document.getElementById("druck-rueckgabe");
+  const gesendet = document.getElementById("druck-gesendet");
+  const gesendetZeile = document.getElementById("druck-gesendet-zeile");
   const antraege = document.getElementById("druck-antraege");
   const antragsinfo = document.getElementById("druck-antragsinfo");
   const antragDetails = ["datum", "bearbeiter", "begruendung"].map((name) => ({
@@ -75,6 +78,9 @@
       const mitBestaetigung = bestaetigungAktiv();
       for (const feld of [rueckgabeBis, rueckgabeAn]) feld.disabled = !mitBestaetigung;
       rueckgabe.classList.toggle("gesperrt", !mitBestaetigung);
+      // Wie die Bestätigung: der Stand gehört zur Planungsliste, nicht zu IServ.
+      gesendet.disabled = !ohneIserv;
+      gesendetZeile.classList.toggle("gesperrt", !ohneIserv);
       antragsinfo.disabled = !ohneIserv;
       antraege.classList.toggle("gesperrt", !ohneIserv);
       const mitAntraegen = ohneIserv && antragsinfo.checked;
@@ -200,6 +206,7 @@
   }
 
   oeffnen.addEventListener("click", () => {
+    if (gesendet) gesendet.checked = false;
     auswahlZuruecksetzen();
     sperren();
     auswahlPruefen();

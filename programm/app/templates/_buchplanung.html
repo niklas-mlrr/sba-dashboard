@@ -18,8 +18,8 @@
 #}
 
 {% macro statuslabel(status) -%}
-{%- set klasse = {"bestätigt": "label-success",
-                  "Antrag ausstehend": "label-warning", "offen": "label-status",
+{%- set klasse = {"bestätigt": "label-success", "Warten auf Rückmeldung": "label-gelb",
+                  "Antrag ausstehend": "label-danger", "offen": "label-status",
                   "geplant": "label-info", "läuft aus": "label-warning",
                   "ausgemustert": "label-danger", "im Einsatz": "label-success",
                   "genehmigt": "label-success", "abgelehnt": "label-danger"}.get(status, "label-status") -%}
@@ -28,11 +28,13 @@
 
 {#
   Der Stand einer Fachliste als Label: offen (grau), „2 Anträge ausstehend“
-  (orange), bestätigt (grün). Ohne Datei ist jede Liste offen.
+  (rot), bestätigt (grün), Warten auf Rückmeldung (gelb; „noch 5 Tage“, wenn
+  ein Abgabedatum feststeht). Ohne Datei ist jede Liste offen.
 #}
 {% macro fachlabel(stand) -%}
 {%- if stand -%}
-<span class="label {{ {'bestätigt': 'label-success', 'Antrag ausstehend': 'label-warning'}.get(stand.status, 'label-status') }}">{{ stand.text }}</span>
+<span class="label {{ {'bestätigt': 'label-success', 'Antrag ausstehend': 'label-danger', 'Warten auf Rückmeldung': 'label-gelb'}.get(stand.status, 'label-status') }}"
+  {%- if stand.status == "Warten auf Rückmeldung" %} title="Warten auf Rückmeldung{% if stand.abgabe %} bis {{ stand.abgabe.strftime('%d.%m.%Y') }}{% endif %}"{% endif %}>{{ stand.text }}</span>
 {%- else -%}
 <span class="label label-status">offen</span>
 {%- endif -%}
@@ -53,6 +55,10 @@
 <button type="button" class="btn btn-default" data-planung="menue-oeffnen"
   data-menue="zurueckziehen-menue">Bestätigung zurückziehen</button>
   {% else %}
+    {% if stand and stand.status == "Warten auf Rückmeldung" %}
+<button type="button" class="btn btn-default" data-planung="menue-oeffnen"
+  data-menue="warten-beenden-menue">Warten zurücknehmen</button>
+    {% endif %}
 <button type="button" class="btn btn-default" data-planung="menue-oeffnen"
   data-menue="bestaetigen-menue"
   {%- if stand and stand.status == "Antrag ausstehend" %} disabled
@@ -110,6 +116,23 @@
     <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>
     <button type="button" class="btn btn-default" data-planung="abbrechen">Abbrechen</button>
     <button type="button" class="btn btn-primary" data-planung="zurueckziehen">Zurückziehen</button>
+  </div>
+</dialog>
+<dialog id="warten-beenden-menue" class="iserv-modal" aria-labelledby="warten-beenden-titel"
+  data-fach="{{ fach }}" data-vorher='{{ planung.fachstand(fach) | tojson }}'>
+  <div class="modal-header">
+    <h3 class="modal-title" id="warten-beenden-titel">Warten auf Rückmeldung zurücknehmen</h3>
+  </div>
+  <div class="modal-body">
+    <p>Die Bücherliste {{ fach }} wartet auf Rückmeldung
+      {%- if stand and stand.gesendet %} seit {{ stand.gesendet.strftime("%d.%m.%Y") }}{% endif %}
+      {%- if stand and stand.abgabe %}, Abgabe bis {{ stand.abgabe.strftime("%d.%m.%Y") }}{% endif %}.</p>
+    <p class="small help-block">Danach ist die Bücherliste {{ fach }} wieder offen.</p>
+  </div>
+  <div class="modal-footer">
+    <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>
+    <button type="button" class="btn btn-default" data-planung="abbrechen">Abbrechen</button>
+    <button type="button" class="btn btn-primary" data-planung="zurueckziehen">Zurücknehmen</button>
   </div>
 </dialog>
 {% endmacro %}

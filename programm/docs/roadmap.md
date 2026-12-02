@@ -27,7 +27,7 @@ Druckmenü hakt die Fächer ohne Freigabe an. Offen bleibt daneben nur noch
 (Stand, Fächer, Reihenfolge, Bestätigung, Rückgabe, Gesendet, Anträge,
 Doppelseitig). „nicht bestätigte" und „veränderte" sind darin durch **„nicht
 versendete"** ersetzt, das wie „Gesendet" („Fach auf Warten auf Rückmeldung
-setzen") noch gesperrt ist, bis der Status beschrieben und gespeichert wird.
+setzen") bis zum 2026-12-02 gesperrt war; seitdem gibt es den Stand (unten).
 Die Antrags-Häkchen werden schon mitgeschickt; „Antragsinformationen“ wirkt
 seit 2026-11-10 (unten), Bearbeitungsdatum, Bearbeitender und Begründung seit
 2026-11-12: Jede Buchreihe trägt dann in ihrer Zeile, unter den Zellen und
@@ -36,6 +36,13 @@ nach dem Vorjahr, Einführung ab diesem Schuljahr) eine Anmerkung „Jahrgang
 <Jahrgang> <Einführung/Ausmusterung> <ESJ/ASJ> <genehmigt/abgelehnt> am <Datum> durch
 <Signatur> Begründung: <Text>“, bündig untereinander, nur mit dem
 Angehakten (``app/planungsdruck.py``).
+
+**Erledigt am 2026-12-02: „Gesendet" und der Stand „Warten auf Rückmeldung".**
+„Gesendet" im Druckmenü der Fächer (nur ohne IServ-Stand) setzt die gedruckten
+Fächer nach dem Erzeugen des PDFs auf „Warten auf Rückmeldung“; „nicht
+versendete" sind die Fächer im Stand „offen". Gespeichert wie eine Bestätigung,
+in denselben zwei Spalten (Regeln in `buecherlisten/planung/README.md`). Das
+Feld „Rückgabe bis" ist ein Datumsfeld.
 
 **Erledigt am 2026-11-10: „IServ-Stand benutzen" im PDF der Fächer.** Die
 Fächer kommen aus den IServ-Bücherlisten, ohne die Korrekturen der Buchplanung

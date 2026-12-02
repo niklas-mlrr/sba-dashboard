@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
 # ── Status eines Fachs ───────────────────────────────────────────────────────
 #
@@ -48,6 +48,14 @@ from datetime import date
 FACH_OFFEN = "offen"
 FACH_AUSSTEHEND = "Antrag ausstehend"
 FACH_BESTAETIGT = "bestätigt"
+# Die Liste ist gedruckt und an die Fachkonferenzleitung gegangen
+# (Vorgabe vom 2026-12-02). Gespeichert wie eine Bestätigung - in denselben
+# zwei Spalten -, aber erkennbar: ``datum`` ist der Tag des Drucks, ``kuerzel``
+# das Abgabedatum (``dd.mm.yyyy``) oder, ohne eines, :data:`WARTEN_TEXT`.
+# Ein echtes Kürzel ist nie ein Datum (:func:`ist_wartemarke`), deshalb lässt
+# sich das eine nicht mit dem anderen verwechseln.
+FACH_WARTEN = "Warten auf Rückmeldung"
+WARTEN_TEXT = FACH_WARTEN
 
 # ── Status einer Planungszeile ───────────────────────────────────────────────
 
@@ -105,6 +113,9 @@ LEGENDE: tuple[tuple[str, str], ...] = (
      "über eine Einführung zu diesem oder eine Ausmusterung nach dem vorigen Schuljahr "
      "ist noch nicht entschieden - so lange lässt sich die Liste nicht bestätigen"),
     (FACH_BESTAETIGT, "die Fachkonferenzleitung hat die Liste dieses Fachs bestätigt"),
+    (FACH_WARTEN,
+     "die Liste ist gedruckt und an die Fachkonferenzleitung gegangen; im Kürzel steht das "
+     "Abgabedatum (oder der Text), im Datum der Tag des Drucks"),
     (PLANUNG_GEPLANT, "wird hier erst in einem späteren Schuljahr eingeführt"),
     (PLANUNG_IM_EINSATZ, "wird hier geführt"),
     (PLANUNG_LAEUFT_AUS, "wird nach dem angegebenen Schuljahr ausgemustert"),
@@ -262,6 +273,36 @@ class Antragsentscheidung:
         return ergebnis if ergebnis in ANTRAG_ERGEBNISSE else ANTRAG_OFFEN
 
 
+_DATUMSFORMEN = ("%d.%m.%Y", "%Y-%m-%d", "%d.%m.%y")
+
+
+def lies_datum(text: str) -> date | None:
+    """Ein Datum als ``dd.mm.yyyy``, ``yyyy-mm-dd`` oder ``dd.mm.yy`` - sonst ``None``."""
+    text = text.strip()
+    for form in _DATUMSFORMEN:
+        try:
+            return datetime.strptime(text, form).date()
+        except ValueError:
+            continue
+    return None
+
+
+def ist_wartemarke(kuerzel: str) -> bool:
+    """Ist das, was im Kürzel steht, die Marke „Warten auf Rückmeldung“?
+
+    Ja bei dem Text selbst und bei einem Datum (dem Abgabedatum). Kein Kürzel
+    einer Fachkonferenzleitung ist je beides - darauf beruht, dass sich
+    Warten und Bestätigung trennen lassen.
+    """
+    text = kuerzel.strip()
+    return bool(text) and (text.casefold() == WARTEN_TEXT.casefold() or lies_datum(text) is not None)
+
+
+def wartemarke(abgabe: date | None) -> str:
+    """Was bei „Warten auf Rückmeldung“ im Kürzel steht."""
+    return abgabe.strftime("%d.%m.%Y") if abgabe else WARTEN_TEXT
+
+
 @dataclass(frozen=True)
 class Planungszeile:
     """Ein Buch in **einem** Fach und **einem** Jahrgang.
@@ -334,7 +375,13 @@ class Planungszeile:
 
     @property
     def bestaetigt(self) -> bool:
-        return bool(self.kuerzel)
+        """Trägt ein echtes Kürzel - das Warten auf Rückmeldung zählt nicht."""
+        return bool(self.kuerzel) and not ist_wartemarke(self.kuerzel)
+
+    @property
+    def wartet(self) -> bool:
+        """Trägt die Marke „Warten auf Rückmeldung“ (:func:`ist_wartemarke`)."""
+        return ist_wartemarke(self.kuerzel)
 
 
 @dataclass(frozen=True)
@@ -571,29 +618,49 @@ def blockierende_antraege(stand: Buchplanung, fach: str) -> tuple[tuple[Planungs
 
 @dataclass(frozen=True)
 class Fachstatus:
-    """Der Stand der Bestätigung einer Fachliste - einer von drei.
+    """Der Stand einer Fachliste - einer von vier.
 
     ``ausstehend`` zählt die Anträge, die das Bestätigen aufhalten
     (:func:`blockierende_antraege`); ``text`` ist das, was im Label steht.
+    Bei „Warten auf Rückmeldung“ ist ``abgabe`` das Abgabedatum (``None``
+    ohne), ``gesendet`` der Tag des Drucks und ``tage`` die Zahl der Tage bis
+    zur Abgabe (am Abgabetag 0, danach negativ).
     """
 
     status: str
     ausstehend: int = 0
+    abgabe: date | None = None
+    gesendet: date | None = None
+    tage: int | None = None
 
     @property
     def text(self) -> str:
+        if self.status == FACH_WARTEN:
+            return self.wartetext
         if self.status != FACH_AUSSTEHEND:
             return self.status
         return ("1 Antrag ausstehend" if self.ausstehend == 1
                 else f"{self.ausstehend} Anträge ausstehend")
 
+    @property
+    def wartetext(self) -> str:
+        """„Warten auf Rückmeldung“, mit Abgabedatum „noch N Tage“ bzw. „N Tage überfällig“."""
+        if self.tage is None:
+            return FACH_WARTEN
+        wort = "Tag" if abs(self.tage) == 1 else "Tage"
+        if self.tage >= 0:
+            return f"noch {self.tage} {wort}"
+        return f"{-self.tage} {wort} überfällig"
 
-def fach_status(stand: Buchplanung, fach: str) -> Fachstatus:
+
+def fach_status(stand: Buchplanung, fach: str, heute: date | None = None) -> Fachstatus:
     """Wie weit die Fachliste ist, aus ihren Zeilen gerechnet.
 
     * Antrag ausstehend - ein Antrag, der die Liste dieses Schuljahrs ändert,
       ist noch offen. Das geht vor: bestätigen lässt sich die Liste so nicht.
     * bestätigt - jede Zeile des Fachs trägt ein Kürzel.
+    * Warten auf Rückmeldung - jede Zeile trägt die Wartemarke
+      (:func:`ist_wartemarke`); ``heute`` rechnet die Tage bis zur Abgabe.
     * offen - sonst, auch wenn nur einige Zeilen eines tragen (etwa nach einem
       Abgleich, der ein Buch aus IServ mitgebracht hat).
     """
@@ -603,6 +670,12 @@ def fach_status(stand: Buchplanung, fach: str) -> Fachstatus:
     zeilen = zeilen_des_fachs(stand, fach)
     if zeilen and all(zeile.bestaetigt for zeile in zeilen):
         return Fachstatus(FACH_BESTAETIGT)
+    if zeilen and all(zeile.wartet for zeile in zeilen):
+        abgaben = [d for zeile in zeilen if (d := lies_datum(zeile.kuerzel)) is not None]
+        abgabe = min(abgaben) if abgaben else None
+        gesendet = max((zeile.datum for zeile in zeilen if zeile.datum), default=None)
+        tage = (abgabe - (heute or date.today())).days if abgabe else None
+        return Fachstatus(FACH_WARTEN, abgabe=abgabe, gesendet=gesendet, tage=tage)
     return Fachstatus(FACH_OFFEN)
 
 
@@ -671,6 +744,20 @@ def fach_bestaetigung(stand: Buchplanung, fach: str) -> tuple[str, date | None]:
         next(iter(kuerzel)) if len(kuerzel) == 1 else "",
         next(iter(daten)) if len(daten) == 1 else None,
     )
+
+
+def fach_wartemarke(stand: Buchplanung, fach: str) -> tuple[str, date | None]:
+    """Kürzel (Abgabedatum oder Text) und Druckdatum der Zeilen, die auf Rückmeldung warten.
+
+    Das Gegenstück zu :func:`fach_bestaetigung`: Wer ein Buch nachträglich in
+    ein wartendes Fach bekommt, übernimmt es.
+    """
+    zeilen = [zeile for zeile in zeilen_des_fachs(stand, fach) if zeile.wartet]
+    if not zeilen:
+        return "", None
+    abgaben = [d for zeile in zeilen if (d := lies_datum(zeile.kuerzel)) is not None]
+    gesendet = max((zeile.datum for zeile in zeilen if zeile.datum), default=None)
+    return wartemarke(min(abgaben) if abgaben else None), gesendet
 
 
 def planungs_status(zeile: Planungszeile | None, schuljahr: str) -> str:

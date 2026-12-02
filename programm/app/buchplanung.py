@@ -50,6 +50,7 @@ from buecherlisten.planung import (
     lies_mappe,
     neue_mappe,
     schreibe_mappe,
+    sende_faecher,
     setze_buchplanung,
     setze_buchreihe,
     setze_planung,
@@ -268,6 +269,31 @@ def schreibe_fachbestaetigung(
     eintrag = None if vorher is None else Eintrag(
         vorher=vorher, stand_von=lambda stand: fach_stand(stand, fach))
     return _aendere(einstellungen, schuljahr, mtime, aenderung, eintrag=eintrag), gezaehlt
+
+
+def schreibe_gesendet(
+    einstellungen: Einstellungen, *, schuljahr: str, faecher: Sequence[str],
+    abgabe: date | None, heute: date | None = None,
+) -> tuple[Stand, list[str], dict[str, str]]:
+    """Setzt gedruckte Fächer auf „Warten auf Rückmeldung“ (Vorgabe vom 2026-12-02).
+
+    Läuft nach dem Erzeugen des PDFs und ändert keinen Eintrag, den ein Menü
+    gesehen hätte - deshalb ohne ``mtime`` (wie „+ Buch hinzufügen“). Zurück
+    kommen die gesetzten Fächer und, je übersprungenem, der Grund
+    (:func:`~buecherlisten.planung.sende_faecher`).
+    """
+    ergebnis: list[tuple[list[str], dict[str, str]]] = []
+
+    def aenderung(stand: Buchplanung) -> Buchplanung:
+        neu, gesetzt, uebersprungen = sende_faecher(
+            stand, faecher=faecher, abgabe=abgabe, heute=heute or date.today())
+        ergebnis.append((gesetzt, uebersprungen))
+        return neu
+
+    stand = _aendere(einstellungen, schuljahr, None, aenderung,
+                     eintrag=Eintrag(vorher=None, stand_von=lambda _stand: None))
+    gesetzt, uebersprungen = ergebnis[-1]
+    return stand, gesetzt, uebersprungen
 
 
 def schreibe_planung(

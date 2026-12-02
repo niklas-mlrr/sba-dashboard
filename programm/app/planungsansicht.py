@@ -221,5 +221,7 @@ def _faecher(planung: Buchplanung) -> dict[str, dict[str, Any]]:
         faecher[fach] = {
             "status": status.status, "text": status.text, "ausstehend": status.ausstehend,
             "kuerzel": kuerzel, "datum": datum,
+            # Nur bei „Warten auf Rückmeldung“: Abgabedatum und Tag des Drucks.
+            "abgabe": status.abgabe, "gesendet": status.gesendet,
         }
     return faecher

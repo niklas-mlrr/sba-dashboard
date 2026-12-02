@@ -143,19 +143,54 @@ Die Paare kommen aus den Bücherlisten selbst (`collect_entries` in
 Band, der in Jahrgang 7 zu Mathematik und in Jahrgang 8 zu Informatik gehört,
 hat zwei Zeilen, nicht vier.
 
-## Eine Fachliste ist ganz oder gar nicht bestätigt
+## Eine Fachliste ist ganz oder gar nicht bestätigt (oder wartet)
 
 Kürzel und Datum der Fachkonferenzleitung sind zwei Spalten auf
 `Fächer & Jahrgang`. Gesetzt und gelöscht werden sie aber immer für **alle**
 Zeilen des Fachs (Entscheidung 2026-10-30): „Liste bestätigen" schreibt sie in
 jede Zeile, „Bestätigung zurückziehen" löscht sie überall. Eine Liste kennt
-genau drei Stände (`fach_status`):
+genau vier Stände (`fach_status`):
 
 | Stand | wann |
 |-------|------|
 | `Antrag ausstehend` | ein Antrag auf Einführung **zum** laufenden oder Ausmusterung **nach dem** vorigen Schuljahr ist noch offen (`blockierende_antraege`) — angezeigt als „1 Antrag ausstehend" / „N Anträge ausstehend" |
-| `bestätigt` | sonst, wenn jede Zeile des Fachs ein Kürzel trägt |
+| `bestätigt` | sonst, wenn jede Zeile des Fachs ein echtes Kürzel trägt |
+| `Warten auf Rückmeldung` | sonst, wenn jede Zeile die Wartemarke trägt (siehe unten) — angezeigt als „Warten auf Rückmeldung", mit Abgabedatum als „noch N Tage" (am Abgabetag „noch 0 Tage"), danach „N Tage überfällig" |
 | `offen` | sonst |
+
+### Warten auf Rückmeldung (seit 2026-12-02)
+
+„Gesendet“ im Druckmenü der Fächer (nur ohne IServ-Stand) setzt die gedruckten
+Fächer auf diesen Stand (`sende_faecher`), nachdem das PDF erzeugt ist. Er ist
+**wie eine Bestätigung gespeichert**, in denselben zwei Spalten und in jeder
+Zeile des Fachs - nur mit anderem Inhalt:
+
+| Spalte | Bestätigung | Warten auf Rückmeldung |
+|--------|-------------|------------------------|
+| `Fachlistenbestätigung Datum` | Tag der Bestätigung | Tag des Drucks |
+| `Fachlistenbestätigung Kürzel` | Kürzel der Fachkonferenzleitung | Abgabedatum (`dd.mm.yyyy`), sonst der Text „Warten auf Rückmeldung“ |
+
+Erkannt wird das Warten an der **Wartemarke** (`ist_wartemarke`): der Text oder
+ein Datum im Kürzel. Ein Kürzel ist nie beides, deshalb zählt
+`Planungszeile.bestaetigt` nur ein echtes Kürzel, und **die Bestätigung kann
+das Warten nicht auslösen**: `bestaetige_fach` weist ein Kürzel ab, das wie die
+Marke aussieht. Das Abgabedatum gibt es nur mit „Bestätigungsaufforderung“ und
+Rückgabe „bis“ (ein Datumsfeld).
+
+* **Beendet** wird es durch „Liste bestätigen“, „Warten zurücknehmen“ (leeres
+  Kürzel, wie das Zurückziehen), einen neuen Druck mit „Gesendet“ (überschreibt
+  Datum und Abgabe) und **ohne Warnung** durch jede Eintragung, die die Liste
+  dieses Schuljahrs ändert (`verfallsgruende`) oder danach einen Antrag zum
+  laufenden Schuljahr offen lässt (`blockierende_antraege`) - dieselbe Regel
+  wie bei der Bestätigung, nur ohne Rückfrage. Was nur kommende Jahre betrifft,
+  auch ein dafür offener Antrag, lässt es stehen; eine neue Zeile übernimmt
+  Marke und Druckdatum des Fachs.
+* **Unverändert** lässt „Gesendet“ ein bestätigtes Fach und eines mit offenem
+  Antrag zum laufenden Schuljahr. „nicht versendete“ im Druckmenü sind die
+  Fächer im Stand `offen`: nicht bestätigt, ohne offenen Antrag, nicht wartend.
+* Die PDF-Route schreibt, ein **GET mit Schreibwirkung**, nur bei `gesendet=1`
+  und nur, wenn `Sec-Fetch-Site` `same-origin` oder `none` ist; F5 im PDF-Tab
+  zählt als neuer Druck.
 
 Solange ein Antrag aussteht, lehnt `bestaetige_fach` ab. Ein abgelehnter Antrag
 ist entschieden und hält nichts auf; eine spätere Einführung (2027/2028) auch

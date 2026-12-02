@@ -120,6 +120,8 @@ def _als_dict(stand: Buchplanung) -> dict[str, Any]:
             "ausstehend": status.ausstehend,
             "kuerzel": kuerzel,
             "datum": datum.isoformat() if datum else None,
+            "abgabe": status.abgabe.isoformat() if status.abgabe else None,
+            "gesendet": status.gesendet.isoformat() if status.gesendet else None,
         })
 
     return {

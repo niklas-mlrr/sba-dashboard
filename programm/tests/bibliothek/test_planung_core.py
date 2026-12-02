@@ -24,6 +24,7 @@ from buecherlisten.planung import (
     FACH_AUSSTEHEND,
     FACH_BESTAETIGT,
     FACH_OFFEN,
+    FACH_WARTEN,
     PLANUNG_AUSGEMUSTERT,
     PLANUNG_GEPLANT,
     PLANUNG_LAEUFT_AUS,
@@ -45,9 +46,11 @@ from buecherlisten.planung import (
     bestaetige_fach,
     entscheide_antrag,
     ersetze_isbn,
+    fach_bestaetigung,
     fach_status,
     fuege_buch_hinzu,
     halte_bestaetigung,
+    ist_wartemarke,
     lade_schnappschuss,
     lies_datei,
     lies_rang,
@@ -57,6 +60,7 @@ from buecherlisten.planung import (
     rang_text,
     reichweite,
     schreibe_datei,
+    sende_faecher,
     setze_buchplanung,
     setze_buchreihe,
     setze_planung,
@@ -1654,3 +1658,151 @@ def test_eine_vertippte_isbn_wird_korrigiert_und_alles_zieht_mit(stand):
     assert zeile.antrag_einfuehrung.status == ANTRAG_GENEHMIGT
     # Dieselbe ISBN, nur anders geschrieben, ändert nichts.
     assert ersetze_isbn(stand, alt=DEUTSCH, neu="978-3-06-000000-5") is stand
+
+
+# ── Warten auf Rückmeldung (Vorgabe vom 2026-12-02) ─────────────────────────
+
+HEUTE = date(2026, 12, 2)
+
+
+def _wartend(stand, abgabe=None, fach="Deutsch"):
+    neu, gesetzt, uebersprungen = sende_faecher(stand, faecher=[fach], abgabe=abgabe, heute=HEUTE)
+    assert gesetzt == [fach] and uebersprungen == {}
+    return neu
+
+
+@pytest.mark.parametrize("text, ist", [
+    ("Warten auf Rückmeldung", True), ("warten auf rückmeldung", True),
+    ("15.12.2026", True), ("2026-12-15", True), ("15.12.26", True),
+    ("ABC", False), ("Mü", False), ("", False), ("  ", False),
+])
+def test_wartemarke_erkennt_datum_und_text_aber_kein_kuerzel(text, ist):
+    assert ist_wartemarke(text) is ist
+
+
+def test_ohne_abgabedatum_steht_der_text_im_kuerzel_und_der_tag_im_datum(stand):
+    neu = _wartend(stand)
+    zeile = neu.planungszeile(DEUTSCH, "Deutsch", 5)
+    assert (zeile.kuerzel, zeile.datum) == ("Warten auf Rückmeldung", HEUTE)
+    status = fach_status(neu, "Deutsch", HEUTE)
+    assert (status.status, status.text) == (FACH_WARTEN, "Warten auf Rückmeldung")
+    assert (status.abgabe, status.gesendet, status.tage) == (None, HEUTE, None)
+
+
+def test_mit_abgabedatum_steht_es_im_kuerzel_und_das_label_zaehlt_tage(stand):
+    neu = _wartend(stand, abgabe=date(2026, 12, 15))
+    assert neu.planungszeile(DEUTSCH, "Deutsch", 5).kuerzel == "15.12.2026"
+    assert fach_status(neu, "Deutsch", HEUTE).text == "noch 13 Tage"
+    assert fach_status(neu, "Deutsch", date(2026, 12, 14)).text == "noch 1 Tag"
+    # Am Abgabetag sind es 0 Tage, danach ist die Liste überfällig.
+    assert fach_status(neu, "Deutsch", date(2026, 12, 15)).text == "noch 0 Tage"
+    assert fach_status(neu, "Deutsch", date(2026, 12, 16)).text == "1 Tag überfällig"
+    assert fach_status(neu, "Deutsch", date(2026, 12, 20)).text == "5 Tage überfällig"
+
+
+def test_warten_gilt_nie_als_bestaetigt(stand):
+    neu = _wartend(stand, abgabe=date(2026, 12, 15))
+    assert not any(z.bestaetigt for z in neu.planung_des_fachs("Deutsch"))
+    assert all(z.wartet for z in neu.planung_des_fachs("Deutsch"))
+    assert fach_bestaetigung(neu, "Deutsch") == ("", None)
+
+
+@pytest.mark.parametrize("kuerzel", ["15.12.2026", "Warten auf Rückmeldung"])
+def test_die_bestaetigung_kann_das_warten_nicht_ausloesen(stand, kuerzel):
+    with pytest.raises(UngueltigeEingabe, match="kein Kürzel"):
+        bestaetige_fach(stand, fach="Deutsch", kuerzel=kuerzel, datum=date(2026, 12, 2))
+
+
+def test_bestaetigen_loest_das_warten_ab_und_zurueckziehen_macht_das_fach_offen(stand):
+    neu = _wartend(stand, abgabe=date(2026, 12, 15))
+    bestaetigt, _ = bestaetige_fach(neu, fach="Deutsch", kuerzel="ABC", datum=HEUTE)
+    assert fach_status(bestaetigt, "Deutsch").status == FACH_BESTAETIGT
+    zurueck, _ = bestaetige_fach(neu, fach="Deutsch", kuerzel="", datum=None)
+    assert fach_status(zurueck, "Deutsch").status == FACH_OFFEN
+
+
+def test_ein_neuer_druck_ueberschreibt_die_werte(stand):
+    neu = _wartend(stand, abgabe=date(2026, 12, 15))
+    wieder, gesetzt, _ = sende_faecher(neu, faecher=["Deutsch"], abgabe=None,
+                                       heute=date(2026, 12, 9))
+    assert gesetzt == ["Deutsch"]
+    zeile = wieder.planungszeile(DEUTSCH, "Deutsch", 5)
+    assert (zeile.kuerzel, zeile.datum) == ("Warten auf Rückmeldung", date(2026, 12, 9))
+
+
+def test_gesendet_laesst_bestaetigte_und_offene_antraege_in_ruhe(stand):
+    bestaetigt, _ = bestaetige_fach(stand, fach="Deutsch", kuerzel="ABC", datum=HEUTE)
+    mit_antrag = setze_buchplanung(bestaetigt, isbn=ALT, fach="Chemie", zeilen=[
+        Jahrgangseingabe(jahrgang=9, eingefuehrt_ab="2026/2027", leihbar=True)])
+    neu, gesetzt, uebersprungen = sende_faecher(
+        mit_antrag, faecher=["Deutsch", "Chemie", "Latein", "Unbekannt"], abgabe=None, heute=HEUTE)
+    assert gesetzt == ["Latein"]
+    assert uebersprungen == {
+        "Deutsch": "ist bestätigt", "Chemie": "1 Antrag ausstehend",
+        "Unbekannt": "kommt in der Planungsdatei nicht vor"}
+    assert fach_status(neu, "Deutsch").status == FACH_BESTAETIGT
+
+
+def test_warten_ueberlebt_den_excel_rundlauf(tmp_path, stand):
+    neu = _wartend(stand, abgabe=date(2026, 12, 15))
+    pfad = tmp_path / "Buchplanung.xlsx"
+    schreibe_datei(pfad, neu)
+    gelesen = lies_datei(pfad)
+    zeile = gelesen.planungszeile(DEUTSCH, "Deutsch", 5)
+    assert (zeile.kuerzel, zeile.datum) == ("15.12.2026", HEUTE)
+    status = fach_status(gelesen, "Deutsch", HEUTE)
+    assert (status.status, status.text) == (FACH_WARTEN, "noch 13 Tage")
+
+
+def test_ein_datum_als_excel_zelle_im_kuerzel_gilt_als_abgabedatum(tmp_path, stand):
+    """Wer in Excel das Kürzel als Datum tippt, bekommt eine Datumszelle."""
+    import openpyxl
+    pfad = tmp_path / "Buchplanung.xlsx"
+    schreibe_datei(pfad, _wartend(stand))
+    wb = openpyxl.load_workbook(pfad)
+    blatt = wb["Fächer & Jahrgang"]
+    kopf = {zelle.value: zelle.column for zelle in blatt[1]}
+    for zeile in blatt.iter_rows(min_row=2):
+        if zeile[kopf["Fach"] - 1].value == "Deutsch":
+            zeile[kopf["Fachlistenbestätigung Kürzel"] - 1].value = date(2026, 12, 20)
+    wb.save(pfad)
+    assert fach_status(lies_datei(pfad), "Deutsch", HEUTE).text == "noch 18 Tage"
+
+
+def test_eintragung_fuer_das_laufende_jahr_beendet_das_warten_ohne_warnung(stand):
+    neu = _wartend(stand, abgabe=date(2026, 12, 15))
+    geaendert = setze_buchplanung(neu, isbn=DEUTSCH, fach="Deutsch", zeilen=[
+        Jahrgangseingabe(jahrgang=5, eingefuehrt_ab="2028/2029")])
+    nachher = halte_bestaetigung(neu, geaendert)
+    assert fach_status(nachher, "Deutsch").status == FACH_OFFEN
+    assert all(z.kuerzel == "" and z.datum is None for z in nachher.planung_des_fachs("Deutsch"))
+
+
+def test_ein_neuer_offener_antrag_fuer_das_laufende_jahr_beendet_das_warten(stand):
+    neu = _wartend(stand, abgabe=date(2026, 12, 15))
+    geaendert = fuege_buch_hinzu(
+        neu, isbn=TERRA, fach="Deutsch", buchreihe=Buchreiheneingabe(
+            titel="Terra 5/6", verlag="Klett", neupreis=25.0, leihgebuehr=5.0),
+        zeilen=[Jahrgangseingabe(jahrgang=7, eingefuehrt_ab="2026/2027", leihbar=True, neu=True)])
+    nachher = halte_bestaetigung(neu, geaendert)
+    assert fach_status(nachher, "Deutsch").text == "1 Antrag ausstehend"
+    assert not any(z.kuerzel for z in nachher.planung_des_fachs("Deutsch"))
+
+
+def test_eintragung_fuer_kommende_jahre_laesst_das_warten_stehen(stand):
+    """Ein Antrag für 2028/2029 ist offen, betrifft aber die Liste dieses Jahres nicht."""
+    neu = _wartend(stand, abgabe=date(2026, 12, 15))
+    geaendert = setze_buchplanung(neu, isbn=DEUTSCH, fach="Deutsch", zeilen=[
+        Jahrgangseingabe(jahrgang=5, ausgemustert_nach="2029/2030"),
+        Jahrgangseingabe(jahrgang=6, eingefuehrt_ab="2028/2029", neu=True),
+    ])
+    nachher = halte_bestaetigung(neu, geaendert)
+    status = fach_status(nachher, "Deutsch", HEUTE)
+    assert (status.status, status.text) == (FACH_WARTEN, "noch 13 Tage")
+    # Die neue Zeile übernimmt Abgabedatum und Druckdatum des Fachs.
+    zeile = nachher.planungszeile(DEUTSCH, "Deutsch", 6)
+    assert (zeile.kuerzel, zeile.datum) == ("15.12.2026", HEUTE)
+    # Eine Bemerkung ändert ebenfalls nichts.
+    bemerkt = halte_bestaetigung(neu, setze_buchplanung(neu, isbn=DEUTSCH, fach="Deutsch", zeilen=[
+        Jahrgangseingabe(jahrgang=5, bemerkung="prüfen")]))
+    assert fach_status(bemerkt, "Deutsch").status == FACH_WARTEN

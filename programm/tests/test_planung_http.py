@@ -814,7 +814,7 @@ def test_druckmenue_der_faecher_folgt_der_vorgabe_vom_2026_11_06(
 ) -> None:
     """Felder und Reihenfolge: Stand, Fächer, Reihenfolge, Bestätigung, Rückgabe,
     Gesendet, Anträge, Doppelseitig; "nicht versendete" ersetzt die alten
-    Optionen und ist gesperrt, bis es den Stand "Gesendet" gibt."""
+    Optionen und bringt seit dem 2026-12-02 die Fächer im Stand "offen" mit."""
     text = seiten.get("/buecherliste/fach").text
     menue = text.split('<dialog id="druckmenue"')[1].split("</dialog>")[0]
     folge = ["Stand:", "Fächer:", "Reihenfolge:", "Bestätigung:", "Rückgabe:", "Gesendet:",
@@ -841,8 +841,12 @@ def test_druckmenue_der_faecher_folgt_der_vorgabe_vom_2026_11_06(
     assert 'value="nicht_versendete"' in menue
     assert "nicht_bestaetigte" not in menue and "veraenderte" not in menue
     nicht_versendete = menue.split('value="nicht_versendete"')[1].split("</label>")[0]
-    assert "disabled" in nicht_versendete
-    assert 'name="gesendet"' in menue and "disabled" in menue.split('name="gesendet"')[1].split(">")[0]
+    assert "disabled" not in nicht_versendete
+    assert "data-gruppen='[" in nicht_versendete
+    # "Gesendet" ist nutzbar; das Datum der Rückgabe kommt aus einem Datumsfeld.
+    assert 'name="gesendet"' in menue
+    assert "disabled" not in menue.split('name="gesendet"')[1].split(">")[0]
+    assert 'type="date" class="form-control" name="rueckgabe_bis"' in menue
     # Die Fächer im Dropdown stehen alphabetisch.
     liste = menue.split('class="dropdown-menu faecherauswahl"')[1].split("</ul>")[0]
     namen = [teil.split("&nbsp;")[1].split("<")[0] for teil in liste.split('value="')[1:]]
@@ -2228,7 +2232,7 @@ def test_liste_mit_offenem_antrag_laesst_sich_nicht_bestaetigen(
     assert antwort.status_code == 400
     assert "1 Antrag ausstehend" in antwort.json()["fehler"]
     # Übersicht und Kopf zeigen den Stand; der Knopf ist grau und sagt warum.
-    assert '<span class="label label-warning">1 Antrag ausstehend</span>' in seiten.get(
+    assert '<span class="label label-danger">1 Antrag ausstehend</span>' in seiten.get(
         "/buecherliste/fach").text
     text = seiten.get("/buecherliste/fach/Deutsch").text
     knopf = text.split('data-menue="bestaetigen-menue"')[1].split("</button>")[0]
@@ -2533,3 +2537,103 @@ def test_eine_verkehrte_zeile_aus_excel_wird_beim_laden_gemeldet() -> None:
     meldung = planungskontext(stand, schuljahr="2026/2027", mtime=1.0)["fehler"]
     assert meldung is not None
     assert "„Deutsch 7“ in Deutsch, Jahrgang 8 (ab 2028/2029, nach 2027/2028)" in meldung
+
+
+# ── Warten auf Rückmeldung (Vorgabe vom 2026-12-02) ─────────────────────────
+
+
+def _gesendet(einstellungen: Einstellungen, faecher: list[str], abgabe: date | None) -> None:
+    from app import buchplanung as domaene
+    domaene.schreibe_gesendet(einstellungen, schuljahr="2026/2027", faecher=faecher,
+                              abgabe=abgabe)
+
+
+def _fach_stand(antwort_json: dict, fach: str) -> dict:
+    return next(f for f in antwort_json["planung"]["faecher"] if f["fach"] == fach)
+
+
+def test_gesendet_steht_wie_eine_bestaetigung_in_der_datei(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    _gesendet(einstellungen, ["Deutsch", "Latein"], date.today())
+    blatt = openpyxl.load_workbook(_datei(einstellungen))["Fächer & Jahrgang"]
+    kopf = {zelle.value: zelle.column - 1 for zelle in blatt[1]}
+    zeilen = [[z.value for z in zeile] for zeile in blatt.iter_rows(min_row=2)]
+    for fach in ("Deutsch", "Latein"):
+        werte = {(z[kopf["Fachlistenbestätigung Kürzel"]], z[kopf["Fachlistenbestätigung Datum"]])
+                 for z in zeilen if z[kopf["Fach"]] == fach}
+        # Kürzel: das Abgabedatum; Datum: der Tag des Drucks.
+        assert len(werte) == 1
+        (kuerzel, datum), = werte
+        assert kuerzel == date.today().strftime("%d.%m.%Y")
+        assert datum is not None and datum.date() == date.today()
+    # Andere Fächer bleiben unberührt.
+    assert {z[kopf["Fachlistenbestätigung Kürzel"]] for z in zeilen
+            if z[kopf["Fach"]] == "Erdkunde"} == {None}
+
+
+def test_die_seiten_zeigen_den_stand_mit_den_tagen(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    _gesendet(einstellungen, ["Deutsch"], date.today())
+    text = seiten.get("/buecherliste/fach/Deutsch").text
+    assert 'label-gelb"' in text and ">noch 0 Tage</span>" in text
+    assert ">Warten zurücknehmen</button>" in text and ">Liste bestätigen</button>" in text
+    assert ">noch 0 Tage</span>" in seiten.get("/buecherliste/fach").text
+    # Ohne Abgabedatum steht der Text selbst da.
+    _gesendet(einstellungen, ["Deutsch"], None)
+    assert ">Warten auf Rückmeldung</span>" in seiten.get("/buecherliste/fach/Deutsch").text
+
+
+def test_warten_zuruecknehmen_und_bestaetigen_ueber_die_api(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    _gesendet(einstellungen, ["Deutsch"], None)
+    # Ein Datum oder der Text als „Kürzel“ würde wieder das Warten setzen: abgewiesen.
+    for kuerzel in ("15.12.2026", "Warten auf Rückmeldung"):
+        antwort = seiten.post("/api/buchplanung/fach", json={
+            "schuljahr": "2026/2027", "fach": "Deutsch", "kuerzel": kuerzel,
+            "datum": "2026-12-02", "mtime": None, "vorher": {"fach": {"kuerzel": "", "datum": None}}})
+        assert antwort.status_code == 400 and "kein Kürzel" in antwort.json()["fehler"]
+    antwort = seiten.post("/api/buchplanung/fach", json={
+        "schuljahr": "2026/2027", "fach": "Deutsch", "kuerzel": "ABC", "datum": "2026-12-02",
+        "vorher": {"fach": {"kuerzel": "", "datum": None}}})
+    assert antwort.status_code == 200, antwort.text
+    assert _fach_stand(antwort.json(), "Deutsch")["status"] == "bestätigt"
+
+    _gesendet(einstellungen, ["Latein"], None)
+    antwort = seiten.post("/api/buchplanung/fach", json={
+        "schuljahr": "2026/2027", "fach": "Latein", "kuerzel": "", "datum": None,
+        "vorher": {"fach": {"kuerzel": "", "datum": None}}})
+    assert antwort.status_code == 200, antwort.text
+    assert _fach_stand(antwort.json(), "Latein")["status"] == "offen"
+
+
+def test_eine_eintragung_fuer_das_laufende_jahr_beendet_das_warten_ohne_warnung(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    _gesendet(einstellungen, ["Deutsch"], date.today())
+    antwort = seiten.post("/api/buchplanung/buch", json={
+        "schuljahr": "2026/2027", "isbn": DEUTSCH, "fach": "Deutsch",
+        "zeilen": [{"jahrgang": 5, "ausgemustert_nach": "2025/2026"}],
+        "mtime": _mtime(einstellungen)})
+    assert antwort.status_code == 200, antwort.text
+    # Keine Warnung wie bei der Bestätigung: der Stand ist einfach weg.
+    assert "warnung" not in antwort.json()
+    assert _fach_stand(antwort.json(), "Deutsch")["status"] == "Antrag ausstehend"
+
+
+def test_eine_eintragung_fuer_spaeter_laesst_das_warten_stehen(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    _gesendet(einstellungen, ["Deutsch"], date.today())
+    antwort = seiten.post("/api/buchplanung/buch", json={
+        "schuljahr": "2026/2027", "isbn": DEUTSCH, "fach": "Deutsch",
+        "zeilen": [{"jahrgang": 5, "ausgemustert_nach": "2029/2030"}],
+        "mtime": _mtime(einstellungen)})
+    assert antwort.status_code == 200, antwort.text
+    assert _fach_stand(antwort.json(), "Deutsch")["status"] == "Warten auf Rückmeldung"
+
+
+def _mtime(einstellungen: Einstellungen) -> float:
+    return _datei(einstellungen).stat().st_mtime

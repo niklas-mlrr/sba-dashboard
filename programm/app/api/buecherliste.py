@@ -36,6 +36,7 @@ from buecherlisten.planung import (
     ANTRAG_OFFEN,
     ART_AUSMUSTERUNG,
     ART_EINFUEHRUNG,
+    FACH_OFFEN,
     NUR_ISERV,
     OHNE_VERLAG,
     RANG_JAHRGANG,
@@ -44,6 +45,8 @@ from buecherlisten.planung import (
     Buchplanung,
     aenderungsliste,
     blockierende_antraege,
+    fach_status,
+    lies_datum,
     lies_rang,
     naechster_rang,
     rang_text,
@@ -261,6 +264,18 @@ def _offene_antraege(stand: Buchplanung | None, faecher: Iterable[str]) -> dict[
             if (anzahl := len(blockierende_antraege(stand, fach)))}
 
 
+def _nicht_versendete(stand: Buchplanung | None) -> list[str]:
+    """Die Fächer der Planungsdatei, die noch niemand bekommen hat (Vorgabe vom 2026-12-02).
+
+    Nicht bestätigt, ohne offenen Antrag und nicht im Warten auf Rückmeldung -
+    also der Stand „offen“. Das Druckmenü hakt sie bei „nicht versendete“ an.
+    """
+    if stand is None:
+        return []
+    return sorted((fach for fach in stand.faecher
+                   if fach_status(stand, fach).status == FACH_OFFEN), key=str.casefold)
+
+
 def _iserv_sperre(daten: Buecherlisten) -> str | None:
     """Warum "IServ-Stand benutzen" im Druckmenü gesperrt ist, sonst ``None``.
 
@@ -442,6 +457,15 @@ async def _pdf(request: Request, ansicht: Ansicht,
     ``einzeln``: die Seite einer einzelnen Gruppe, nicht die Übersicht - dort
     gibt es kein "Doppelseitig".
 
+    ``gesendet`` (nur Fach, ohne IServ-Stand; Vorgabe vom 2026-12-02) setzt die
+    gedruckten Fächer danach auf „Warten auf Rückmeldung“: mit dem Tag des
+    Drucks und, mit ``bestaetigung``, dem Datum aus ``rueckgabe_bis`` (ein Datum
+    ``yyyy-mm-dd`` wie aus dem Feld des Menüs). Geschrieben wird erst, wenn das
+    PDF fertig ist, und nur auf eine Anfrage der Seite selbst
+    (``Sec-Fetch-Site``): das ist ein GET mit Schreibwirkung. Bestätigte Fächer
+    und Fächer mit offenen Anträgen bleiben unverändert
+    (:func:`~buecherlisten.planung.sende_faecher`).
+
     Mit ``bestaetigung`` bekommt kein Fach mit offenen Anträgen eine Liste
     (``_offene_antraege``; Vorgabe vom 2026-12-02): bei "Alle" fallen diese
     Fächer weg, wählt jemand eines von ihnen, gibt es einen Hinweis statt des PDFs.
@@ -454,6 +478,22 @@ async def _pdf(request: Request, ansicht: Ansicht,
     iserv_stand = ansicht == "fach" and bool(eins("iserv_stand"))
     aus_planung = ansicht == "fach" and not iserv_stand
     antraege = aus_planung and bool(eins("antragsinfo"))
+    # Das Abgabedatum kommt als yyyy-mm-dd aus dem Datumsfeld und steht im PDF
+    # als dd.mm.yyyy; ein alter Link mit freiem Text bleibt, wie er ist.
+    bis_text = eins("rueckgabe_bis")
+    abgabe = lies_datum(bis_text) if bis_text else None
+    rueckgabe_bis = abgabe.strftime("%d.%m.%Y") if abgabe else bis_text
+    gesendet = aus_planung and bool(eins("gesendet"))
+    if gesendet:
+        herkunft = request.headers.get("sec-fetch-site", "same-origin")
+        if herkunft not in {"same-origin", "none"}:
+            return _hinweis(request, "Nicht gesendet",
+                            "Der Stand „Warten auf Rückmeldung“ lässt sich nur aus dem "
+                            "Druckmenü dieser Seite setzen.", 403)
+        if eins("bestaetigung") and bis_text and abgabe is None:
+            return _hinweis(request, "Abgabedatum nicht lesbar",
+                            f"„{bis_text}“ ist kein Datum. Bitte das Abgabedatum im "
+                            "Druckmenü mit dem Datumsfeld wählen.", 400)
     try:
         client = request.app.state.anmeldung.client()
     except (NichtAngemeldet, Abgelaufen) as exc:
@@ -549,7 +589,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
                     iserv_stand=iserv_stand,
                     antraege=antraege,
                     antrag_angaben=angaben,
-                    rueckgabe_bis=eins("rueckgabe_bis") or None,
+                    rueckgabe_bis=rueckgabe_bis or None,
                     rueckgabe_an=eins("rueckgabe_an") or None,
                     doppelseitig=doppelseitig,
                     nur_falls_noetig=nur_falls_noetig,
@@ -558,6 +598,17 @@ async def _pdf(request: Request, ansicht: Ansicht,
     except Exception as exc:  # noqa: BLE001
         return _hinweis(request, "PDF nicht erzeugt",
                         f"Beim Erzeugen des PDFs ist ein Fehler aufgetreten: {exc}", 500)
+
+    if gesendet:
+        # Erst jetzt, wo das PDF steht: ein gescheiterter Druck setzt nichts.
+        try:
+            await run_in_threadpool(lambda: planungsdomaene.schreibe_gesendet(
+                aktuelle_einstellungen(request), schuljahr=str(daten.schuljahr_id),
+                faecher=gruppen, abgabe=abgabe if eins("bestaetigung") else None))
+        except Exception as exc:  # noqa: BLE001 - jeder Fehler wird zur Seite
+            return _hinweis(request, "Stand nicht gespeichert",
+                            "Das PDF ist erzeugt, aber „Warten auf Rückmeldung“ konnte nicht "
+                            f"gespeichert werden: {exc} Bitte noch einmal drucken.", 500)
 
     return Response(
         pdf.inhalt,
@@ -585,6 +636,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
     kontext, stand = _planungskontext(request, daten.kennung)
     druck_quellen = None
     druck_offen: dict[str, int] = {}
+    druck_nicht_versendet: list[str] = []
     if ansicht == "fach":
         # Mit IServ-Stand stehen die Fächer aus IServ zur Wahl, ohne die der
         # Datei (druckmenue.js blendet je nach Häkchen um) - so viele, wie die
@@ -594,6 +646,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         druck_gruppen = sorted(set(druck_quellen["iserv"]) | set(druck_quellen["planung"]),
                                key=str.casefold)
         druck_offen = _offene_antraege(stand, druck_quellen["planung"])
+        druck_nicht_versendet = _nicht_versendete(stand)
     vergleich = vergleiche_mit_iserv(
         daten, stand, _buchreihen(request) if ansicht == "fach" else None,
         abgelehnte_gelten_nicht=ansicht == "fach") if stand else None
@@ -612,6 +665,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         "druck_gruppen": druck_gruppen,
         "druck_quellen": druck_quellen,
         "druck_offen": druck_offen,
+        "druck_nicht_versendet": druck_nicht_versendet,
     })
 
 
