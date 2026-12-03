@@ -647,19 +647,21 @@ class Fachstatus:
         """Der Text im Label bei „Warten auf Rückmeldung“ (Vorgabe vom 2026-12-02).
 
         Ohne Abgabedatum „Warten auf Rückmeldung“. Mit Abgabedatum zählt der
-        Abgabetag noch mit: 0 Tage heißt „spätestens heute“, danach ist der
-        Rücklauf seit heute (1 Tag drüber), seit 1 Tag (2 Tage drüber) usw.
-        überfällig.
+        Abgabetag noch mit: 0 Tage heißt „spätestens heute“, 1 Tag „spätestens morgen“, danach ist der
+        Rücklauf seit heute (1 Tag drüber), seit 2 Tagen (2 Tage drüber) usw.
+        überfällig - die Zahl ist die der Tage über dem Abgabetag.
         """
         if self.tage is None:
             return FACH_WARTEN
         if self.tage == 0:
             return "Rücklauf spätestens heute"
+        if self.tage == 1:
+            return "Rücklauf spätestens morgen"
         if self.tage > 0:
             return f"Rücklauf in spätestens {_tage(self.tage)}"
-        seit = -self.tage - 1
-        return "Rücklauf seit heute überfällig" if seit == 0 \
-            else f"Rücklauf seit {_tage(seit)} überfällig"
+        if self.tage == -1:
+            return "Rücklauf seit heute überfällig"
+        return f"Rücklauf seit {_tage(-self.tage)} überfällig"
 
 
 def _tage(anzahl: int) -> str:

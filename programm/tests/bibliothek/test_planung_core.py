@@ -1694,13 +1694,13 @@ def test_mit_abgabedatum_steht_es_im_kuerzel_und_das_label_zaehlt_tage(stand):
     assert neu.planungszeile(DEUTSCH, "Deutsch", 5).kuerzel == "15.12.2026"
     erwartet = {
         date(2026, 12, 2): "Rücklauf in spätestens 13 Tagen",
-        date(2026, 12, 14): "Rücklauf in spätestens 1 Tag",
+        date(2026, 12, 14): "Rücklauf spätestens morgen",
         # Der Abgabetag zählt noch mit.
         date(2026, 12, 15): "Rücklauf spätestens heute",
-        # Danach ist er seit heute, seit 1 Tag, seit 5 Tagen überfällig.
+        # Danach ist er seit heute (1 Tag drüber), dann seit N Tagen überfällig.
         date(2026, 12, 16): "Rücklauf seit heute überfällig",
-        date(2026, 12, 17): "Rücklauf seit 1 Tag überfällig",
-        date(2026, 12, 21): "Rücklauf seit 5 Tagen überfällig",
+        date(2026, 12, 17): "Rücklauf seit 2 Tagen überfällig",
+        date(2026, 12, 20): "Rücklauf seit 5 Tagen überfällig",
     }
     for heute, text in erwartet.items():
         assert fach_status(neu, "Deutsch", heute).text == text

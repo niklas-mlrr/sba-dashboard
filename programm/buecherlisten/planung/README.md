@@ -155,7 +155,7 @@ genau vier Stände (`fach_status`):
 |-------|------|
 | `Antrag ausstehend` | ein Antrag auf Einführung **zum** laufenden oder Ausmusterung **nach dem** vorigen Schuljahr ist noch offen (`blockierende_antraege`) — angezeigt als „1 Antrag ausstehend" / „N Anträge ausstehend" |
 | `bestätigt` | sonst, wenn jede Zeile des Fachs ein echtes Kürzel trägt |
-| `Warten auf Rückmeldung` | sonst, wenn jede Zeile die Wartemarke trägt (siehe unten) — angezeigt als „Warten auf Rückmeldung", mit Abgabedatum als „Rücklauf in spätestens N Tagen" (0: „Rücklauf spätestens heute", 1: „… in spätestens 1 Tag"), danach „Rücklauf seit heute überfällig", „… seit 1 Tag …", „… seit N Tagen überfällig" (gelb wie das Label „Bedarf" in IServ) |
+| `Warten auf Rückmeldung` | sonst, wenn jede Zeile die Wartemarke trägt (siehe unten) — angezeigt als „Warten auf Rückmeldung", mit Abgabedatum als „Rücklauf in spätestens N Tagen" (0: „Rücklauf spätestens heute", 1: „Rücklauf spätestens morgen"), danach „Rücklauf seit heute überfällig" (1 Tag drüber), „… seit N Tagen überfällig" (N = Tage über dem Abgabetag) (gelb wie das Label „Bedarf" in IServ) |
 | `offen` | sonst |
 
 ### Warten auf Rückmeldung (seit 2026-12-02)
