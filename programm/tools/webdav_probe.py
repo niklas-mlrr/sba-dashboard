@@ -200,6 +200,21 @@ def _test_mappe(text: str) -> bytes:
     return puffer.getvalue()
 
 
+def _versionsmerkmale(dav: Dav, pfad: str) -> tuple[str | None, str, str | None]:
+    """(ETag, woher es kommt, Änderungszeit) - erst PROPFIND, dann HEAD-Kopf.
+
+    HEAD lädt nichts herunter; es liefert nur die Kopfzeilen, die ein GET
+    hätte.
+    """
+    _, e = dav.propfind(pfad, "0")
+    etag = e[0].etag if e else None
+    zeit = e[0].geaendert if e else None
+    if etag:
+        return etag, "per PROPFIND", zeit
+    kopf = dav.anfrage("HEAD", pfad).headers
+    return kopf.get("ETag"), "nur im HEAD-Kopf", zeit or kopf.get("Last-Modified")
+
+
 def _ms(start: float) -> str:
     return f"{(time.monotonic() - start) * 1000:.0f} ms"
 
@@ -267,9 +282,13 @@ def phase_lesen(dav: Dav, ordner: str, bericht: Bericht) -> bool:
               and not e.name.startswith(("~$", ".~lock."))]
     for e in mappen:
         groesse = f"{e.groesse / 1024:.0f} KB" if e.groesse is not None else "Größe ?"
-        bericht.notiere(f"Mappe {e.name}", OK if e.etag else WARNUNG,
-                        f"{groesse}, geändert {e.geaendert or '?'}, "
-                        f"ETag {'vorhanden' if e.etag else 'FEHLT'}")
+        if e.etag:
+            etag_text = "ETag per PROPFIND"
+        else:
+            etag, quelle, _ = _versionsmerkmale(dav, ordner.rstrip("/") + "/" + e.name)
+            etag_text = f"ETag {quelle}" if etag else "ETag FEHLT (auch im HEAD-Kopf)"
+        bericht.notiere(f"Mappe {e.name}", OK if "FEHLT" not in etag_text else WARNUNG,
+                        f"{groesse}, geändert {e.geaendert or '?'}, {etag_text}")
         if e.sperr_besitzer:
             bericht.notiere(f"Mappe {e.name}", INFO,
                             "WebDAV-Sperre aktiv, Besitzer: " + "; ".join(e.sperr_besitzer))
@@ -333,12 +352,15 @@ def phase_schreiben(dav: Dav, testordner: str, bericht: Bericht) -> None:
         bericht.notiere("openpyxl aus dem Speicher", OK if formel == "=1+1" else FEHLER,
                         f"Formel nach Rundreise: {formel!r}")
 
-        # ETag und bedingte Anfragen
-        _, e = dav.propfind(datei, "0")
-        etag_a = e[0].etag if e else None
-        bericht.notiere("ETag", OK if etag_a else FEHLER,
-                        f"per PROPFIND: {etag_a!r}" if etag_a else
-                        "Server liefert kein ETag - fremde Änderungen nur über die Zeit erkennbar")
+        # ETag und bedingte Anfragen. Manche Server nennen das ETag nur im
+        # Kopf von GET/HEAD, nicht per PROPFIND - beides zählt.
+        etag_a, quelle, _ = _versionsmerkmale(dav, datei)
+        bericht.notiere("ETag", OK if etag_a else WARNUNG,
+                        f"{quelle}: {etag_a!r}" if etag_a else
+                        "weder per PROPFIND noch im GET/HEAD-Kopf - fremde Änderungen nur "
+                        "über die Änderungszeit erkennbar (siehe If-Unmodified-Since)")
+        if not etag_a:
+            bericht.notiere("If-Match", UEBERSPRUNGEN, "ohne ETag nicht prüfbar")
         if etag_a:
             antwort = dav.anfrage("GET", datei, headers={"If-None-Match": etag_a})
             bericht.notiere("If-None-Match", OK if antwort.status_code == 304 else WARNUNG,
@@ -350,8 +372,7 @@ def phase_schreiben(dav: Dav, testordner: str, bericht: Bericht) -> None:
             inhalt_b = _test_mappe("Fassung B, absichtlich länger als A")
             antwort = dav.anfrage("PUT", datei, data=inhalt_b, headers={"If-Match": etag_a})
             ok_b = antwort.status_code in (200, 201, 204)
-            _, e = dav.propfind(datei, "0")
-            etag_b = e[0].etag if e else None
+            etag_b, _, _ = _versionsmerkmale(dav, datei)
             bericht.notiere("If-Match passend", OK if ok_b and etag_b != etag_a else FEHLER,
                             f"HTTP {antwort.status_code}, ETag danach "
                             f"{'neu' if etag_b != etag_a else 'UNVERÄNDERT'}")
@@ -366,6 +387,32 @@ def phase_schreiben(dav: Dav, testordner: str, bericht: Bericht) -> None:
                                 f"HTTP {antwort.status_code} statt 412 - der Server ignoriert "
                                 "If-Match und würde eine fremde Änderung überschreiben")
                 dav.anfrage("PUT", datei, data=inhalt_b)
+
+        # Rückfall ohne ETag: die Änderungszeit als Versionsmerkmal, wie heute
+        # beim Netzlaufwerk. Trägt nur, wenn der Server If-Unmodified-Since
+        # beim PUT auswertet.
+        _, _, stand_zeit = _versionsmerkmale(dav, datei)
+        if not stand_zeit:
+            bericht.notiere("If-Unmodified-Since", UEBERSPRUNGEN,
+                            "Server nennt keine Änderungszeit")
+        else:
+            time.sleep(1.1)
+            antwort = dav.anfrage("PUT", datei, data=_test_mappe("Fassung E, Zeitprobe eins"),
+                                  headers={"If-Unmodified-Since": stand_zeit})
+            passend = antwort.status_code
+            time.sleep(1.1)
+            antwort = dav.anfrage("PUT", datei,
+                                  data=_test_mappe("Fassung F, Zeitprobe zwei, länger"),
+                                  headers={"If-Unmodified-Since": stand_zeit})
+            veraltet = antwort.status_code
+            if passend in (200, 201, 204) and veraltet == 412:
+                bericht.notiere("If-Unmodified-Since", OK,
+                                f"passend HTTP {passend}, veraltet HTTP 412 - Änderungszeit "
+                                "taugt als Schutz vor dem Überschreiben")
+            else:
+                bericht.notiere("If-Unmodified-Since", FEHLER if veraltet != 412 else WARNUNG,
+                                f"passend HTTP {passend}, veraltet HTTP {veraltet} (erwartet 2xx "
+                                "und 412) - der Server prüft die Änderungszeit beim PUT nicht")
 
         # Atomar ersetzen: Nachbardatei + MOVE
         tmp = t + ".probe.xlsx.tmp"
