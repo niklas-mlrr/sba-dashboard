@@ -8,6 +8,51 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## WebDAV statt Netzlaufwerk (2026-12-03) — in Prüfung, noch nichts gebaut
+
+Idee: Das Dashboard liest und schreibt die Mappen direkt über das WebDAV von
+IServ, damit vor allem zu Hause kein Netzlaufwerk eingerichtet werden muss.
+Ablauf später: Domain angeben, anmelden (dieselbe Anmeldung wie für den
+Abruf), im Ordnerbrowser `Files` oder `Groups` und darunter einen Ordner wählen
+(nicht `Groups` selbst, dort darf niemand anlegen). Die Unterordner
+(`backups/`, Planung, Mehrjahresbände) findet bzw. legt das Programm darunter an.
+
+Gemessen mit [`tools/webdav_probe.py`](../tools/webdav_probe.py) am IServ der
+Schule, Ordner `Files`:
+
+- WebDAV ist an, Zwei-Faktor stört nicht. DAV-Klassen `1, 3, extended-mkcol, 2`;
+  PUT, MOVE, COPY, LOCK/UNLOCK vorhanden. Eine Anfrage dauert etwa 150–280 ms,
+  die Mappen sind 22–27 KB groß - Neuladen bei jeder Anfrage ist unkritisch.
+- **Kein ETag**, weder per PROPFIND noch im GET/HEAD-Kopf. Ersatz, der
+  funktioniert: `getlastmodified` plus `If-Unmodified-Since` beim PUT (veraltet:
+  HTTP 412). Sekundengenau - zwei Schreiber in derselben Sekunde fängt erst der
+  LOCK ab.
+- Atomar speichern geht als PUT in eine Nachbardatei plus `MOVE` mit
+  `Overwrite: T`; Backups per `COPY`. Umlaute kommen als NFC zurück.
+- LOCK ist exklusiv und wird durchgesetzt (PUT ohne Token: 423). Das Token muss
+  beim MOVE als getaggte If-Liste (`<url> (<token>)`) mitgehen, sonst prüft der
+  Server es auch an der Nachbardatei. Lokal (wsgidav) hob der MOVE die eigene
+  Sperre auf - am IServ noch nicht gemessen.
+- **Excel über ein Windows-Netzlaufwerk geöffnet:** Excel setzt eine
+  WebDAV-Sperre, `lockdiscovery` nennt den IServ-Benutzer als Besitzer; LOCK,
+  PUT und MOVE des Skripts bekommen 423. Die `~$`-Datei ist per WebDAV sichtbar,
+  der Name darin aber mit `_benutzer_aus_sperrdatei` nicht lesbar. „Geöffnet
+  von …" käme also aus der WebDAV-Sperre.
+
+Offen, bevor ein Umbauplan geschrieben wird:
+
+1. Dasselbe vom **Schulrechner** (Schullaufwerk, SMB) und vom **Mac** (`smb://`
+   und `https://…/webdav/`), mit `--beobachten` (bleibt eine Sperre nach dem
+   Schließen liegen?) und `--excel-test`.
+2. Übersicht der Gruppenordner (Skript ohne `--ordner`).
+3. Datenschutz: Mappen mit personenbezogenen Zahlen auf Privatgeräten - mit der
+   Schule zu klären.
+
+Der Umbau selbst wäre eine Schicht „Ablage" mit zwei Umsetzungen (Pfad wie
+heute, WebDAV), über die alles läuft, was heute einen `Path` anfasst: Mappe,
+Sperrdatei, Backups, Sidecar-Cache, Planungs- und Mehrjahresbände-Datei,
+Suche nach der Mappe des Jahres. Tests gegen `wsgidav` in der CI.
+
 ## Die Buchplanung (2026-09-19) — gebaut
 
 Neu sind das Paket `buecherlisten/planung/`, die fünf Routen unter `/api/buchplanung`
