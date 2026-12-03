@@ -26,12 +26,19 @@ Zwei Phasen:
    ``~$``-Datei sieht und ob Sperren und Überschreiben blockiert werden.
    Beschrieben wird nur diese eine Datei, und zwar mit ihrem eigenen,
    unveränderten Inhalt; der Name muss "test" enthalten.
+4. **Statt Phase 2: Beobachten** (``--beobachten [SEKUNDEN]``) - rein lesend.
+   Meldet, sobald eine Mappe im Ordner geöffnet oder geschlossen wird und von
+   wem (WebDAV-Sperre, ``~$``-Datei, ``.~lock``-Datei).
+
+Phase 1 zeigt bei jeder Mappe, ob und von wem sie gerade geöffnet ist.
+``--notiz`` hält im Bericht fest, wie die Datei geöffnet wurde.
 
 Das Passwort wird abgefragt, nie gespeichert und nie ausgegeben.
 
     uv run python tools/webdav_probe.py --domain schule.de --ordner "Groups/schulbuchausleihe"
     uv run python tools/webdav_probe.py --domain schule.de --ordner "..." --nur-lesen
     uv run python tools/webdav_probe.py --domain schule.de --ordner Files --excel-test WebDAV-Test.xlsx
+    uv run python tools/webdav_probe.py --domain schule.de --ordner Files --beobachten
 """
 from __future__ import annotations
 
@@ -82,8 +89,9 @@ _LOCKINFO = (
 
 
 class Bericht:
-    def __init__(self) -> None:
+    def __init__(self, notiz: str | None = None) -> None:
         self.zeilen: list[tuple[str, str, str]] = []
+        self.notiz = notiz
 
     def notiere(self, bereich: str, stand: str, text: str) -> None:
         self.zeilen.append((bereich, stand, text))
@@ -96,7 +104,10 @@ class Bericht:
     def als_text(self) -> str:
         breite = max((len(b) for b, _, _ in self.zeilen), default=10)
         kopf = ["SBA Dashboard - WebDAV-Prüfung",
-                f"erstellt: {datetime.now().isoformat(timespec='seconds')}", ""]
+                f"erstellt: {datetime.now().isoformat(timespec='seconds')}"]
+        if self.notiz:
+            kopf.append(f"Aufbau:   {self.notiz}")
+        kopf.append("")
         koerper = [f"[{s:^12}] {b:<{breite}}  {t}" for b, s, t in self.zeilen]
         schluss = ["", "FEHLER gefunden." if self.hat_fehler else "Kein harter Fehler gefunden."]
         return "\n".join(kopf + koerper + schluss) + "\n"
@@ -168,6 +179,9 @@ def _lies_multistatus(roh: bytes) -> list[Eintrag]:
             for aktiv in sperren.iter(f"{D}activelock"):
                 owner = aktiv.find(f"{D}owner")
                 text = " ".join(owner.itertext()).strip() if owner is not None else ""
+                # Die Restzeit (<d:timeout>) bleibt bewusst draußen: sie zählt
+                # herunter, und --beobachten meldete sonst jede Sekunde eine
+                # "Änderung".
                 besitzer.append(text or "(ohne Angabe)")
         etag_el = props.get(f"{D}getetag")
         mod_el = props.get(f"{D}getlastmodified")
@@ -192,6 +206,48 @@ def _benutzer_aus_lockdatei(name: str, roh: bytes) -> str | None:
     if len(felder) >= 4:
         return f"{felder[0] or felder[1]} auf {felder[2]} seit {felder[3]}"
     return None
+
+
+def _lockdatei_text(dav: Dav, ordner: str, name: str) -> str:
+    """Wer laut Office-Sperrdatei ``name`` offen hat - oder warum das nicht lesbar ist.
+
+    Ist der Name nicht lesbar, steht der Anfang der Datei als Hex im Bericht:
+    daran lässt sich das Format später nachrüsten, statt es zu raten.
+    """
+    try:
+        roh = dav.anfrage("GET", f"{ordner}/{name}").content[:4096]
+    except requests.RequestException as exc:
+        return f"nicht lesbar: {exc}"
+    wer = _benutzer_aus_lockdatei(name, roh)
+    if wer:
+        return wer
+    if not roh:
+        return "Name nicht lesbar (Datei leer)"
+    if not any(roh):
+        return f"Name nicht lesbar ({len(roh)} Byte, nur Nullbytes)"
+    return f"Name nicht lesbar ({len(roh)} Byte, Anfang: {roh[:80].hex(' ')})"
+
+
+def wer_hat_offen(dav: Dav, ordner: str, mappe: Eintrag,
+                  namen: dict[str, Eintrag]) -> list[str]:
+    """Alle Hinweise darauf, dass ``mappe`` gerade geöffnet ist - leer, wenn keiner.
+
+    Drei Quellen, weil jede nur einen Teil der Fälle sieht: die WebDAV-Sperre
+    (Excel über ein WebDAV-Laufwerk, evtl. auch über SMB, wenn IServ das
+    übersetzt), die ``~$``-Datei von Excel und die ``.~lock.…#``-Datei von
+    LibreOffice.
+    """
+    hinweise = [f"WebDAV-Sperre von {b}" for b in mappe.sperr_besitzer]
+    for lockname, art in ((f"~${mappe.name}", "Excel-Sperrdatei"),
+                          (f".~lock.{mappe.name}#", "LibreOffice-Sperrdatei")):
+        if lockname in namen:
+            hinweise.append(f"{art}: {_lockdatei_text(dav, ordner, lockname)}")
+    return hinweise
+
+
+def _mappen(eintraege: list[Eintrag]) -> list[Eintrag]:
+    return [e for e in eintraege if not e.ist_ordner and e.name.lower().endswith(".xlsx")
+            and not e.name.startswith(("~$", ".~lock.", "._"))]
 
 
 def _test_mappe(text: str) -> bytes:
@@ -284,8 +340,8 @@ def phase_lesen(dav: Dav, ordner: str, bericht: Bericht) -> bool:
     if unterordner:
         bericht.notiere("Unterordner", INFO, ", ".join(sorted(unterordner)))
 
-    mappen = [e for e in dateien if e.name.lower().endswith(".xlsx")
-              and not e.name.startswith(("~$", ".~lock."))]
+    namen = {e.name: e for e in inhalt}
+    mappen = _mappen(inhalt)
     for e in mappen:
         groesse = f"{e.groesse / 1024:.0f} KB" if e.groesse is not None else "Größe ?"
         if e.etag:
@@ -295,27 +351,54 @@ def phase_lesen(dav: Dav, ordner: str, bericht: Bericht) -> bool:
             etag_text = f"ETag {quelle}" if etag else "ETag FEHLT (auch im HEAD-Kopf)"
         bericht.notiere(f"Mappe {e.name}", OK if "FEHLT" not in etag_text else WARNUNG,
                         f"{groesse}, geändert {e.geaendert or '?'}, {etag_text}")
-        if e.sperr_besitzer:
-            bericht.notiere(f"Mappe {e.name}", INFO,
-                            "WebDAV-Sperre aktiv, Besitzer: " + "; ".join(e.sperr_besitzer))
+        hinweise = wer_hat_offen(dav, ordner.rstrip("/"), e, namen)
+        bericht.notiere(f"Mappe {e.name}", INFO,
+                        "GEÖFFNET - " + "; ".join(hinweise) if hinweise else "nicht geöffnet")
     if not mappen:
         bericht.notiere("Mappen", INFO, "keine .xlsx direkt in diesem Ordner")
 
-    sperrdateien = [e for e in dateien if e.name.startswith(("~$", ".~lock."))]
-    for e in sperrdateien:
-        # Sperrdateien sind winzig (< 200 Byte) und enthalten nur den Namen.
-        try:
-            roh = dav.anfrage("GET", ordner.rstrip("/") + "/" + e.name).content[:4096]
-            wer = _benutzer_aus_lockdatei(e.name, roh)
-        except requests.RequestException as exc:
-            wer = f"nicht lesbar: {exc}"
-        bericht.notiere("Office-Sperrdatei", INFO,
-                        f"{e.name} (geändert {e.geaendert or '?'}): {wer or 'Name nicht lesbar'}")
-    if not sperrdateien:
-        bericht.notiere("Office-Sperrdatei", INFO,
-                        "keine ~$/.~lock-Datei - gerade hat niemand eine Mappe über das "
-                        "Netzlaufwerk in Excel/LibreOffice offen (oder sie ist unsichtbar)")
+    # Sperrdateien ohne zugehörige Mappe (z. B. nach einem Absturz liegen geblieben)
+    zugeordnet = {p + m.name + s for m in mappen for p, s in (("~$", ""), (".~lock.", "#"))}
+    for e in inhalt:
+        if e.name.startswith(("~$", ".~lock.")) and e.name not in zugeordnet:
+            bericht.notiere("Verwaiste Sperrdatei", INFO,
+                            f"{e.name} (geändert {e.geaendert or '?'}): "
+                            f"{_lockdatei_text(dav, ordner.rstrip('/'), e.name)}")
     return True
+
+
+# --- Beobachten: wer öffnet und schließt wann? -----------------------------
+
+def beobachten(dav: Dav, ordner: str, abstand: float, bericht: Bericht) -> None:
+    """Fragt alle ``abstand`` Sekunden nach und meldet nur Änderungen.
+
+    Rein lesend. Zeigt, wie schnell ein Öffnen oder Schließen in Excel bei
+    WebDAV ankommt und ob eine Sperre nach dem Schließen liegen bleibt.
+    Ende mit Strg+C.
+    """
+    print(f"\nBeobachte {ordner!r} alle {abstand:g} s - Ende mit Strg+C\n")
+    vorher: dict[str, str] = {}
+    try:
+        while True:
+            antwort, eintraege = dav.propfind(ordner + "/", "1")
+            if antwort.status_code != 207:
+                bericht.notiere("Beobachten", FEHLER, f"PROPFIND HTTP {antwort.status_code}")
+                return
+            inhalt = eintraege[1:]
+            namen = {e.name: e for e in inhalt}
+            jetzt: dict[str, str] = {}
+            for m in _mappen(inhalt):
+                hinweise = wer_hat_offen(dav, ordner, m, namen)
+                jetzt[m.name] = "GEÖFFNET - " + "; ".join(hinweise) if hinweise else "nicht geöffnet"
+            uhr = datetime.now().strftime("%H:%M:%S")
+            for name in sorted(set(vorher) | set(jetzt)):
+                neu = jetzt.get(name, "Datei verschwunden")
+                if vorher.get(name) != neu:
+                    bericht.notiere(f"{uhr} {name}", INFO, neu)
+            vorher = jetzt
+            time.sleep(abstand)
+    except KeyboardInterrupt:
+        print("\nBeobachten beendet.")
 
 
 # --- Phase 2: schreiben, nur im Testordner --------------------------------
@@ -533,22 +616,15 @@ def phase_excel(dav: Dav, ordner: str, name: str, bericht: Bericht) -> None:
     if name not in namen:
         bericht.notiere("Excel-Test", FEHLER, f"{pfad!r} gibt es nicht - erst die Testkopie anlegen")
         return
-    office = f"~${name}"
-    if office in namen:
-        roh = dav.anfrage("GET", f"{ordner}/{office}").content[:4096]
-        wer = _benutzer_aus_lockdatei(office, roh)
-        bericht.notiere("Excel-Sperrdatei", OK,
-                        f"{office} per WebDAV sichtbar, Benutzer: {wer or 'nicht lesbar'}")
+    hinweise = wer_hat_offen(dav, ordner, namen[name], namen)
+    if hinweise:
+        bericht.notiere("Geöffnet?", OK, "GEÖFFNET - " + "; ".join(hinweise))
     else:
-        andere = [n for n in namen if n.startswith(("~$", ".~lock."))]
-        bericht.notiere("Excel-Sperrdatei", WARNUNG,
-                        f"{office} per WebDAV NICHT sichtbar"
-                        + (f" (andere Sperrdateien: {andere})" if andere else "")
-                        + " - ist die Datei wirklich in Excel über das Netzlaufwerk offen?")
-    besitzer = namen[name].sperr_besitzer
-    bericht.notiere("WebDAV-Sperre durch Excel", INFO,
-                    f"ja, Besitzer {besitzer!r}" if besitzer else
-                    "keine - Excel über SMB setzt keine WebDAV-Sperre")
+        bericht.notiere("Geöffnet?", WARNUNG,
+                        "WebDAV sieht weder Sperre noch Sperrdatei - ist die Datei wirklich "
+                        "in Excel offen? Falls ja: dieser Weg ist für WebDAV unsichtbar")
+    bericht.notiere("WebDAV-Sperre", INFO,
+                    "ja" if namen[name].sperr_besitzer else "keine")
 
     try:
         # 2. Lesen, während Excel offen hat
@@ -641,8 +717,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--excel-test", metavar="DATEINAME",
                         help="statt Phase 2: Excel-Test an dieser Testkopie im --ordner "
                              "(Name muss 'test' enthalten; vorher in Excel öffnen)")
+    parser.add_argument("--beobachten", type=float, nargs="?", const=5.0, metavar="SEKUNDEN",
+                        help="statt Phase 2: nur lesend beobachten, wer Mappen öffnet und "
+                             "schließt (Standard alle 5 s, Ende mit Strg+C)")
+    parser.add_argument("--notiz", help="steht im Bericht, z. B. 'Schulrechner, Excel über SMB'")
     parser.add_argument("--datei", type=Path, help="Bericht zusätzlich in diese Datei")
     args = parser.parse_args(argv)
+    if args.beobachten is not None and args.excel_test:
+        parser.error("--beobachten und --excel-test nicht zusammen")
+    if args.beobachten is not None and args.beobachten < 1:
+        parser.error("--beobachten: mindestens 1 Sekunde")
     if args.excel_test and ("test" not in args.excel_test.lower()
                             or not args.excel_test.lower().endswith(".xlsx")
                             or "/" in args.excel_test):
@@ -667,11 +751,13 @@ def main(argv: list[str] | None = None) -> int:
     dav = Dav(basis, benutzer, passwort)
     del passwort
 
-    bericht = Bericht()
+    bericht = Bericht(args.notiz)
     print("\nPhase 1 - nur lesen")
     weiter = phase_lesen(dav, ordner, bericht)
 
-    if weiter and args.excel_test and not args.nur_lesen:
+    if weiter and args.beobachten is not None:
+        beobachten(dav, ordner, args.beobachten, bericht)
+    elif weiter and args.excel_test and not args.nur_lesen:
         print(f"\nExcel-Test: liest, sperrt und überschreibt (mit identischem Inhalt) NUR\n"
               f"  {dav.url(ordner + '/' + args.excel_test)}\n"
               f"Die Datei muss jetzt über das Netzlaufwerk in Excel geöffnet sein.")
