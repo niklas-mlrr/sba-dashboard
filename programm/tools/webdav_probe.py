@@ -21,11 +21,17 @@ Zwei Phasen:
    If-Match, MOVE, COPY, LOCK/UNLOCK und Umlaute an eigenen Testdateien und
    löscht genau diesen Ordner am Ende wieder. Dateien außerhalb des
    Testordners werden nie geschrieben, verschoben oder gelöscht.
+3. **Statt Phase 2: Excel-Test** (``--excel-test NAME``) - an einer Testkopie,
+   die gerade über das Netzlaufwerk in Excel offen ist. Misst, ob WebDAV die
+   ``~$``-Datei sieht und ob Sperren und Überschreiben blockiert werden.
+   Beschrieben wird nur diese eine Datei, und zwar mit ihrem eigenen,
+   unveränderten Inhalt; der Name muss "test" enthalten.
 
 Das Passwort wird abgefragt, nie gespeichert und nie ausgegeben.
 
     uv run python tools/webdav_probe.py --domain schule.de --ordner "Groups/schulbuchausleihe"
     uv run python tools/webdav_probe.py --domain schule.de --ordner "..." --nur-lesen
+    uv run python tools/webdav_probe.py --domain schule.de --ordner Files --excel-test WebDAV-Test.xlsx
 """
 from __future__ import annotations
 
@@ -507,6 +513,120 @@ def _aufraeumen(dav: Dav, testordner: str, bericht: Bericht) -> None:
                     f"{'entfernt' if weg else f'NOCH DA - bitte {testordner} von Hand löschen'}")
 
 
+# --- Excel-Test: an einer Testkopie, die gerade in Excel offen ist ---------
+
+def phase_excel(dav: Dav, ordner: str, name: str, bericht: Bericht) -> None:
+    """Was sieht und darf WebDAV, während Excel die Datei über SMB offen hat?
+
+    Geschrieben wird nur ``name`` - eine Testkopie, die der Aufrufer selbst
+    angelegt hat (der Name muss "test" enthalten). Geschrieben werden dabei
+    genau die Bytes, die vorher heruntergeladen wurden: der Inhalt bleibt
+    gleich, nur die Frage "wird das Schreiben blockiert?" wird beantwortet.
+    """
+    pfad = f"{ordner}/{name}"
+    tmp = f"{ordner}/.{name}.webdav-probe.tmp"
+    sperr_token: str | None = None
+
+    # 1. Sieht WebDAV, dass Excel die Datei offen hat?
+    _, eintraege = dav.propfind(ordner + "/", "1")
+    namen = {e.name: e for e in eintraege[1:]}
+    if name not in namen:
+        bericht.notiere("Excel-Test", FEHLER, f"{pfad!r} gibt es nicht - erst die Testkopie anlegen")
+        return
+    office = f"~${name}"
+    if office in namen:
+        roh = dav.anfrage("GET", f"{ordner}/{office}").content[:4096]
+        wer = _benutzer_aus_lockdatei(office, roh)
+        bericht.notiere("Excel-Sperrdatei", OK,
+                        f"{office} per WebDAV sichtbar, Benutzer: {wer or 'nicht lesbar'}")
+    else:
+        andere = [n for n in namen if n.startswith(("~$", ".~lock."))]
+        bericht.notiere("Excel-Sperrdatei", WARNUNG,
+                        f"{office} per WebDAV NICHT sichtbar"
+                        + (f" (andere Sperrdateien: {andere})" if andere else "")
+                        + " - ist die Datei wirklich in Excel über das Netzlaufwerk offen?")
+    besitzer = namen[name].sperr_besitzer
+    bericht.notiere("WebDAV-Sperre durch Excel", INFO,
+                    f"ja, Besitzer {besitzer!r}" if besitzer else
+                    "keine - Excel über SMB setzt keine WebDAV-Sperre")
+
+    try:
+        # 2. Lesen, während Excel offen hat
+        antwort = dav.anfrage("GET", pfad)
+        if antwort.status_code != 200:
+            bericht.notiere("GET bei offener Datei", FEHLER, f"HTTP {antwort.status_code}")
+            return
+        inhalt = antwort.content
+        bericht.notiere("GET bei offener Datei", OK, f"HTTP 200, {len(inhalt)} Byte")
+
+        # 3. Sperren, während Excel offen hat
+        antwort = dav.anfrage("LOCK", pfad, data=_LOCKINFO.encode(), headers={
+            "Timeout": "Second-300", "Content-Type": "application/xml; charset=utf-8"})
+        token = antwort.headers.get("Lock-Token", "").strip()
+        if antwort.status_code in (200, 201) and token:
+            sperr_token = token
+            bericht.notiere("LOCK bei offener Datei", WARNUNG,
+                            "HTTP 200 - WebDAV sperrt, obwohl Excel die Datei offen hat")
+        else:
+            bericht.notiere("LOCK bei offener Datei", OK,
+                            f"HTTP {antwort.status_code} - WebDAV verweigert die Sperre")
+
+        # 4. Hält eine WebDAV-Sperre Excel vom Speichern ab? Das kann nur ein
+        # Mensch beobachten - deshalb eine Anleitung, keine Messzeile. Vor dem
+        # MOVE, denn der kann die Sperre aufheben.
+        if sperr_token:
+            print("\n  Die WebDAV-Sperre wird jetzt gehalten. Bitte in Excel eine Zelle der\n"
+                  "  Testkopie ändern und speichern. Notiere, was passiert (Speichern klappt /\n"
+                  "  Fehlermeldung / Hinweis 'Datei wurde geändert').")
+            input("  Danach Enter drücken: ")
+            bericht.notiere("Excel speichert trotz Sperre?", INFO,
+                            "Beobachtung bitte aus Excel mitteilen")
+            antwort = dav.anfrage("GET", pfad)
+            if antwort.status_code == 200:
+                inhalt = antwort.content  # falls Excel gespeichert hat: dessen Fassung behalten
+
+        # 5. Überschreiben (gleiche Bytes), direkt und über Nachbardatei + MOVE
+        # Getaggte If-Liste: das Token gilt nur für die Zieldatei. Ungetaggt
+        # ("(<token>)") prüfte der Server es beim MOVE auch an der Nachbardatei
+        # und lehnte mit 412 ab - ein Messfehler, keine Blockade durch Excel.
+        kopf = {"If": f"<{dav.url(pfad)}> ({sperr_token})"} if sperr_token else {}
+        antwort = dav.anfrage("PUT", pfad, data=inhalt, headers=kopf)
+        if antwort.status_code in (200, 201, 204):
+            bericht.notiere("PUT bei offener Datei", WARNUNG,
+                            f"HTTP {antwort.status_code} - Schreiben wird NICHT blockiert; das "
+                            "Dashboard muss vorher selbst auf die ~$-Datei prüfen")
+        else:
+            bericht.notiere("PUT bei offener Datei", OK,
+                            f"HTTP {antwort.status_code} - Schreiben wird blockiert")
+        dav.anfrage("PUT", tmp, data=inhalt)
+        antwort = dav.anfrage("MOVE", tmp, headers={**kopf, "Destination": dav.url(pfad),
+                                                    "Overwrite": "T"})
+        if antwort.status_code in (201, 204):
+            bericht.notiere("MOVE bei offener Datei", WARNUNG,
+                            f"HTTP {antwort.status_code} - Ersetzen wird NICHT blockiert")
+        else:
+            bericht.notiere("MOVE bei offener Datei", OK,
+                            f"HTTP {antwort.status_code} - Ersetzen wird blockiert")
+        if sperr_token:
+            _, e = dav.propfind(pfad, "0")
+            if e and not e[0].sperr_besitzer:
+                bericht.notiere("Sperre nach MOVE", WARNUNG,
+                                "aufgehoben - das Ersetzen per MOVE löscht die eigene Sperre; "
+                                "das Dashboard muss danach neu sperren")
+                sperr_token = None
+            elif e:
+                bericht.notiere("Sperre nach MOVE", OK, "besteht weiter")
+    except requests.RequestException as exc:
+        bericht.notiere("Excel-Test", FEHLER, f"abgebrochen: {exc}")
+    finally:
+        if sperr_token:
+            antwort = dav.anfrage("UNLOCK", pfad, headers={"Lock-Token": sperr_token})
+            bericht.notiere("UNLOCK", OK if antwort.status_code in (200, 204) else FEHLER,
+                            f"HTTP {antwort.status_code}")
+        if dav.anfrage("PROPFIND", tmp, headers={"Depth": "0"}).status_code != 404:
+            dav.anfrage("DELETE", tmp)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0] if __doc__ else None)
     parser.add_argument("--domain", help="IServ-Domain, z. B. schule.de")
@@ -518,8 +638,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--benutzer", help="IServ-Benutzername (sonst wird gefragt)")
     parser.add_argument("--nur-lesen", action="store_true",
                         help="nur Phase 1, nichts anlegen")
+    parser.add_argument("--excel-test", metavar="DATEINAME",
+                        help="statt Phase 2: Excel-Test an dieser Testkopie im --ordner "
+                             "(Name muss 'test' enthalten; vorher in Excel öffnen)")
     parser.add_argument("--datei", type=Path, help="Bericht zusätzlich in diese Datei")
     args = parser.parse_args(argv)
+    if args.excel_test and ("test" not in args.excel_test.lower()
+                            or not args.excel_test.lower().endswith(".xlsx")
+                            or "/" in args.excel_test):
+        parser.error("--excel-test: nur ein Dateiname (ohne Ordner), der 'test' enthält und "
+                     "auf .xlsx endet - damit nie eine echte Mappe beschrieben wird")
 
     if args.basis_url:
         basis = args.basis_url
@@ -543,7 +671,16 @@ def main(argv: list[str] | None = None) -> int:
     print("\nPhase 1 - nur lesen")
     weiter = phase_lesen(dav, ordner, bericht)
 
-    if weiter and not args.nur_lesen:
+    if weiter and args.excel_test and not args.nur_lesen:
+        print(f"\nExcel-Test: liest, sperrt und überschreibt (mit identischem Inhalt) NUR\n"
+              f"  {dav.url(ordner + '/' + args.excel_test)}\n"
+              f"Die Datei muss jetzt über das Netzlaufwerk in Excel geöffnet sein.")
+        if input("Excel-Test ausführen? [j/N] ").strip().lower() in ("j", "ja"):
+            print("\nExcel-Test")
+            phase_excel(dav, ordner, args.excel_test, bericht)
+        else:
+            bericht.notiere("Excel-Test", UEBERSPRUNGEN, "nicht bestätigt")
+    elif weiter and not args.nur_lesen:
         testordner = f"{ordner}/{TESTORDNER_PRAEFIX}{datetime.now():%Y%m%d-%H%M%S}/"
         print(f"\nPhase 2 würde NUR diesen neuen Ordner anlegen und am Ende löschen:\n"
               f"  {dav.url(testordner)}\n"
