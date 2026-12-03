@@ -39,6 +39,7 @@ Das Passwort wird abgefragt, nie gespeichert und nie ausgegeben.
     uv run python tools/webdav_probe.py --domain schule.de --ordner "..." --nur-lesen
     uv run python tools/webdav_probe.py --domain schule.de --ordner Files --excel-test WebDAV-Test.xlsx
     uv run python tools/webdav_probe.py --domain schule.de --ordner Files --beobachten
+    uv run python tools/webdav_probe.py --domain schule.de          # nur Ordnerübersicht
 """
 from __future__ import annotations
 
@@ -365,6 +366,39 @@ def phase_lesen(dav: Dav, ordner: str, bericht: Bericht) -> bool:
                             f"{e.name} (geändert {e.geaendert or '?'}): "
                             f"{_lockdatei_text(dav, ordner.rstrip('/'), e.name)}")
     return True
+
+
+# --- Ordnerübersicht: was sieht man nach der Anmeldung? --------------------
+
+def uebersicht(dav: Dav, bericht: Bericht) -> None:
+    """Oberste Ebene (bei IServ: Files, Groups) und je eine Ebene darunter.
+
+    So würde später der Ordnerbrowser im Dashboard beginnen. Rein lesend;
+    zwei Ebenen reichen, um die eigenen Gruppenordner zu sehen.
+    """
+    start = time.monotonic()
+    antwort, eintraege = dav.propfind("/", "1")
+    if antwort.status_code == 401:
+        bericht.notiere("Anmeldung", FEHLER, "abgelehnt (HTTP 401)")
+        return
+    if antwort.status_code != 207:
+        bericht.notiere("Übersicht", FEHLER, f"PROPFIND auf die Basis gab HTTP {antwort.status_code}")
+        return
+    bericht.notiere("Anmeldung", OK, f"klappt ({_ms(start)})")
+    oben = [e for e in eintraege[1:] if e.ist_ordner]
+    dateien = [e.name for e in eintraege[1:] if not e.ist_ordner]
+    bericht.notiere("Oberste Ebene", INFO, ", ".join(e.name for e in oben) or "(keine Ordner)")
+    if dateien:
+        bericht.notiere("Oberste Ebene", INFO, "Dateien: " + ", ".join(dateien))
+    for e in oben:
+        start = time.monotonic()
+        antwort, darunter = dav.propfind(e.name + "/", "1")
+        if antwort.status_code != 207:
+            bericht.notiere(e.name, WARNUNG, f"nicht lesbar (HTTP {antwort.status_code})")
+            continue
+        unter = sorted(x.name for x in darunter[1:] if x.ist_ordner)
+        bericht.notiere(e.name, INFO, f"{len(unter)} Ordner ({_ms(start)}): "
+                        + (", ".join(unter) or "-"))
 
 
 # --- Beobachten: wer öffnet und schließt wann? -----------------------------
@@ -709,8 +743,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--basis-url",
                         help="statt --domain: volle WebDAV-Basis-URL (Standard "
                              "https://<domain>/webdav/; http nur für localhost)")
-    parser.add_argument("--ordner", required=True,
-                        help="Ordner relativ zur Basis, z. B. 'Groups/schulbuchausleihe'")
+    parser.add_argument("--ordner", default="",
+                        help="Ordner relativ zur Basis, z. B. 'Groups/schulbuchausleihe'. "
+                             "Ohne: nur Übersicht der Ordner (Files, Groups und darunter)")
     parser.add_argument("--benutzer", help="IServ-Benutzername (sonst wird gefragt)")
     parser.add_argument("--nur-lesen", action="store_true",
                         help="nur Phase 1, nichts anlegen")
@@ -743,8 +778,8 @@ def main(argv: list[str] | None = None) -> int:
     if teile.scheme != "https" and teile.hostname not in ("localhost", "127.0.0.1"):
         parser.error("Nur https - das Passwort ginge sonst im Klartext übers Netz.")
     ordner = args.ordner.strip().strip("/")
-    if not ordner:
-        parser.error("--ordner darf nicht leer sein")
+    if not ordner and (args.excel_test or args.beobachten is not None):
+        parser.error("--excel-test und --beobachten brauchen --ordner")
 
     benutzer = args.benutzer or input("IServ-Benutzername: ").strip()
     passwort = getpass.getpass("Passwort (wird nicht angezeigt, nicht gespeichert): ")
@@ -752,6 +787,15 @@ def main(argv: list[str] | None = None) -> int:
     del passwort
 
     bericht = Bericht(args.notiz)
+    if not ordner:
+        print("\nOrdnerübersicht - nur lesen")
+        uebersicht(dav, bericht)
+        print("\n" + bericht.als_text())
+        if args.datei:
+            args.datei.write_text(bericht.als_text(), encoding="utf-8")
+            print(f"Bericht gespeichert: {args.datei}")
+        return 1 if bericht.hat_fehler else 0
+
     print("\nPhase 1 - nur lesen")
     weiter = phase_lesen(dav, ordner, bericht)
 
