@@ -161,12 +161,24 @@ nur in der anderen Quelle keine Liste.
 Überschriften heißen „Leihbare Buchreihen“ und „Selbst anzuschaffende
 Buchreihen“, die Leertexte entsprechend („Keine leihbaren Buchreihen …“).
 
-**Offen: „Schuljahr noch nicht angelegt"** (Vorgabe vom 2026-11-10). Das
-Druckmenü gilt für das ausgewählte Schuljahr. Ist es in IServ noch nicht
-angelegt, wird „IServ-Stand benutzen" gesperrt, mit „(Schuljahr noch nicht
-angelegt)" dahinter. Das kommt mit der Auswahl des Schuljahrs (unten, „eine
-Datei je Schuljahr"): bis dahin ist das ausgewählte immer das laufende
-IServ-Schuljahr, das es also immer gibt.
+**Erledigt am 2026-12-04: „Schuljahr noch nicht angelegt"** (Vorgabe vom
+2026-11-10). Das Druckmenü gilt für das ausgewählte Schuljahr. Ist es in IServ
+noch nicht angelegt, ist „IServ-Stand benutzen" gesperrt, mit „(Schuljahr noch
+nicht angelegt)" dahinter; Verlag und Jahrgang lassen sich dann nicht drucken.
+
+**Erledigt am 2026-12-04: Schuljahr-Reiter und drei Wege, die Planungsdatei
+anzulegen.** Rechts neben „Bestand“ öffnet der Reiter „Schuljahr“ sofort das
+Menü „Schuljahr wechseln“ wie in IServ, mit dem nächsten Schuljahr obenauf
+(„noch nicht in IServ“); die Wahl gilt bis zum nächsten Start und vorerst nur
+für die Bücherlisten. Ohne Datei bietet „Planungsdatei anlegen“ die Kopie der
+Vorjahresdatei oder die Bücherlisten dieses bzw. des vorigen Schuljahrs aus
+IServ, mit Rückblick, seit wann jedes Buch im Jahrgang steht, und der Frage
+nach Fach je Jahrgang (Planungs-README, „Die Datei anlegen“). Ersetzt den Knopf
+„Aus IServ aktualisieren“.
+
+**Offen: das Schuljahr auch für Bestand und Mehrjahresbände** (Vorgabe vom
+2026-12-04: „später für alles“). Bis dahin arbeiten beide mit dem laufenden
+IServ-Schuljahr.
 
 **Offen: die Fach-Aliase.** Dasselbe Thema wie bei den Mehrjahresbänden, aber
 unkritischer: die Buchplanung übernimmt die IServ-Fachnamen unverändert, ein
@@ -184,26 +196,22 @@ steht dort nur zum Lesen (grau hinterlegt). Die Korrektur steht auf
 unverändert. Seit 2026-09-25 steht der IServ-Wert nicht mehr als Kommentar an
 der Zelle; die Abweichung zeigt der Live-Vergleich auf den Seiten.
 
-**Offen: Korrekturen ins nächste Schuljahr mitnehmen.** Die Datei gilt je
-Schuljahr. Legt der erste Abgleich eines neuen Schuljahrs seine Datei an,
-fehlen darin die Korrekturen des Vorjahrs, und das Buch steht wieder so da, wie
-IServ es führt. Naheliegend wäre, beim Anlegen Titel, Verlag, Preise und
-leihbar (je Zeile auf „Fächer & Jahrgang“) aus der Datei des Vorjahrs zu übernehmen - welche
-davon geändert waren, weiß die Datei ohne Kommentar nicht mehr. Ebenfalls offen: das
-Kommandozeilen-Skript `buecherlisten/generate_booklists.py` kennt die
-Korrekturen nicht.
+**Teils erledigt am 2026-12-04: Korrekturen ins nächste Schuljahr mitnehmen.**
+Als Kopie der Vorjahresdatei angelegt, bringt die neue Datei Titel, Verlag,
+Preise und leihbar des Vorjahrs mit. Aus IServ angelegt, gelten weiter die
+Werte aus IServ. Offen: das Kommandozeilen-Skript
+`buecherlisten/generate_booklists.py` kennt die Korrekturen nicht.
 
-**Offen: eine Datei je Schuljahr, ausgewähltes Schuljahr** (Entscheidung
-2026-11-05). Die Fach-Ansicht rechnet gegen „das ausgewählte Schuljahr“, das
-vorerst immer das laufende ist. Wählbar wird es, wenn es je Schuljahr genau
-eine Datei gibt. Beim Anlegen der nächsten werden **abgelehnte Anträge nicht
-mitgenommen** - außer ein Buch wird in einem Fach in einem Jahrgang
-ausgemustert (etwa Mathe 9) und läuft anderswo weiter (Mathe 10, Physik 9 und
-10): dann muss die neue Datei wissen, dass es in Mathe 9 ausgemustert ist.
-IServ ordnet Fächern nur Buchreihen zu, nicht Jahrgängen; ohne diese
-Erinnerung stünde es wieder auf der Mathe-Liste, und die Fachschaft wunderte
-sich. Damit erledigt sich auch, dass eine längst vergangene abgelehnte
-Einführung in jedem späteren Schuljahr grau dasteht.
+**Erledigt am 2026-12-04: eine Datei je Schuljahr, ausgewähltes Schuljahr**
+(Entscheidung 2026-11-05). Die Fach-Ansicht rechnet gegen das Schuljahr des
+Reiters „Schuljahr“. Beim Anlegen als Kopie entscheidet ein Häkchen, ob
+**abgelehnte Anträge mitgenommen** werden; ohne sie steht eine längst
+vergangene abgelehnte Einführung nicht mehr in jedem späteren Schuljahr grau
+da. Die alte Zeile eines Buchs, das in einem Fach und Jahrgang ausgemustert
+wurde (etwa Mathe 9) und anderswo weiterläuft (Mathe 10, Physik 9 und 10),
+bleibt in jedem Fall: IServ ordnet Fächern nur Buchreihen zu, nicht
+Jahrgängen, und ohne diese Erinnerung stünde das Buch wieder auf der
+Mathe-Liste.
 
 **Offen: zusammengehörige Anträge mit ablehnen** (Entscheidung 2026-11-05).
 Wird eine Einführung abgelehnt, ist ihre Ausmusterung gegenstandslos; wird

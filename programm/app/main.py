@@ -30,6 +30,7 @@ from . import fehler
 from .api import ROUTER
 from .frische import KeinZwischenspeicherMiddleware
 from .refresh import ClientFabrik, RefreshManager
+from .schuljahr import Auswahl
 from .settings import Einstellungen
 from .sicherheit import HerkunftMiddleware, erlaubte_hosts
 from .sitzung import Anmeldung
@@ -60,6 +61,12 @@ def create_app(
     # Fenster melden sich unabhängig voneinander an. Einsetzbar, damit Tests das
     # Zeitschloss mit einer eigenen Zeitquelle prüfen können.
     application.state.anmeldung = anmeldung or Anmeldung()
+    # Das Schuljahr der Bücherlisten (Reiter „Schuljahr“) - nur für diese
+    # Programmsitzung; nach dem Start gilt das laufende in IServ.
+    application.state.schuljahr = Auswahl()
+    # Was beim Anlegen einer Planungsdatei aus IServ geholt wurde, bis die
+    # Auswahl der Fächer zurückkommt (app/buchplanung.py, ``Anlegen``).
+    application.state.anlegen = {}
 
     # Reihenfolge: Starlette baut den Stapel so, dass die ZULETZT hinzugefügte
     # Middleware AUSSEN liegt. Die Host-Prüfung soll ganz außen stehen - sie ist

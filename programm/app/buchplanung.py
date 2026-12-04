@@ -7,6 +7,9 @@ eingetragen wird in den Bücherlisten-Seiten. Dieses Modul verbindet beides:
 
 * **Wo die Datei liegt** - im Ordner der Bestandsmappe, je Schuljahr eine
   eigene (``app/settings.py``, ``buchplanung_pfad``).
+* **Anlegen** - auf einem von drei Wegen (Vorgabe vom 2026-12-04): als Kopie
+  der Vorjahresdatei, aus den Bücherlisten dieses Schuljahrs oder aus denen
+  des Vorjahrs (``buecherlisten/planung/anlegen.py``).
 * **Abgleichen** - beide Schuljahre aus IServ holen, mit dem Eingetragenen
   zusammenführen und schreiben.
 * **Eintragen** - Fachbestätigung, Planung, Rücklage, Anträge; jedes Mal mit
@@ -23,32 +26,42 @@ gerade nicht läuft.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from buecherlisten.core.daten import UnbekanntesSchuljahr
+from buecherlisten.core.daten import UnbekanntesSchuljahr, vorjahr_kennung
 from buecherlisten.planung import (
     FACH_BESTAETIGT,
+    WEG_ISERV,
     Buchplanung,
     Buchreiheneingabe,
+    Jahresstand,
     Jahrgangseingabe,
+    Kandidat,
     MappeUnlesbar,
     Ruecklageneingabe,
     UnbekanntesBuch,
+    UngueltigeAuswahl,
     UngueltigeEingabe,
     bestaetige_fach,
     entscheide_antrag,
     ersetze_isbn,
     fach_status,
+    frueheste_kennungen,
     fuege_buch_hinzu,
     halte_bestaetigung,
+    jahresstand,
+    kandidaten,
+    kopiere_vorjahr,
     lade_schnappschuss,
+    lade_verlauf,
     lies_datei,
     lies_mappe,
     neue_mappe,
+    plane_aus_iserv,
     schreibe_mappe,
     sende_faecher,
     setze_buchplanung,
@@ -154,6 +167,116 @@ def gleiche_ab(
     return Stand(planung=stand, pfad=pfad, zustand=Dateizustand.von(pfad))
 
 
+# ── Anlegen ──────────────────────────────────────────────────────────────────
+
+
+def pruefe_ohne_datei(einstellungen: Einstellungen, schuljahr: str) -> Path:
+    """Der Pfad der neuen Datei - oder ein Fehler, wenn es sie schon gibt.
+
+    Vor dem Holen aus IServ gerufen: wer eine Datei hat, soll nicht erst ein
+    Dutzend Anfragen und die Frage nach Fach und Jahrgang abwarten müssen.
+    """
+    pfad = _pfad(einstellungen, schuljahr)
+    if pfad.exists():
+        raise UngueltigeAenderung(
+            f"Für {schuljahr} gibt es schon eine Planungsdatei ({pfad.name}). "
+            "Angelegt wird nur, wo noch keine ist."
+        )
+    return pfad
+
+
+def _neue_datei(einstellungen: Einstellungen, stand: Buchplanung) -> Stand:
+    """Schreibt eine neue Planungsdatei - nie über eine, die es schon gibt."""
+    pfad = pruefe_ohne_datei(einstellungen, stand.schuljahr)
+    stand = verbinde_fortlaufende(stand)
+    pfad.parent.mkdir(parents=True, exist_ok=True)
+    wb = neue_mappe()
+    schreibe_mappe(wb, stand)
+    wb.save(str(pfad))
+    return Stand(planung=stand, pfad=pfad, zustand=Dateizustand.von(pfad))
+
+
+def lege_als_kopie_an(einstellungen: Einstellungen, schuljahr: str, *,
+                      abgelehnte_mitnehmen: bool, heute: date | None = None) -> Stand:
+    """Weg 1: die Datei des Vorjahrs, ohne was vor zwei Jahren ganz ausgemustert wurde."""
+    try:
+        vorjahr = vorjahr_kennung(schuljahr)
+    except UnbekanntesSchuljahr as exc:
+        raise UngueltigeAenderung(str(exc)) from exc
+    alt = lies(einstellungen, vorjahr)
+    if alt is None:
+        raise UngueltigeAenderung(
+            f"Für das Vorjahr {vorjahr} gibt es keine Planungsdatei, die sich kopieren ließe."
+        )
+    return _neue_datei(einstellungen, kopiere_vorjahr(
+        alt.planung, schuljahr=schuljahr, abgelehnte_mitnehmen=abgelehnte_mitnehmen,
+        heute=heute or date.today()))
+
+
+@dataclass(frozen=True)
+class Vorschau:
+    """Was für die Wege 2 und 3 aus IServ geholt wurde - bis die Auswahl kommt.
+
+    ``kandidaten`` sind alle Bücher der neuen Datei; gefragt wird nach denen
+    mit ``braucht_auswahl``.
+    """
+
+    schuljahr: str
+    weg: str
+    verlauf: tuple[Jahresstand, ...]
+    kandidaten: tuple[Kandidat, ...]
+    vorjahresplanung: Buchplanung | None
+
+    @property
+    def fragen(self) -> tuple[Kandidat, ...]:
+        return tuple(k for k in self.kandidaten if k.braucht_auswahl)
+
+
+def lade_vorschau(client: AusleiheClient, einstellungen: Einstellungen, schuljahr: str,
+                  weg: str, bekannte: Sequence[str] = ()) -> Vorschau:
+    """Weg 2 und 3, erster Teil: die Bücherlisten und der Rückblick aus IServ.
+
+    Weg 2 (``iserv``) nimmt die Listen von ``schuljahr`` selbst, Weg 3 die
+    des Vorjahrs. ``bekannte`` sind die Kennungen, die IServ kennt - bis zum
+    ältesten wird zurückgeschaut (:func:`lade_verlauf`).
+    """
+    try:
+        basis = schuljahr if weg == WEG_ISERV else vorjahr_kennung(schuljahr)
+        vorjahr = vorjahr_kennung(schuljahr)
+    except UnbekanntesSchuljahr as exc:
+        raise UngueltigeAenderung(str(exc)) from exc
+    verlauf = lade_verlauf(lambda kennung: jahresstand(client, kennung),
+                           frueheste_kennungen(basis, bekannte))
+    if not verlauf:
+        raise UngueltigeAenderung(
+            f"In IServ gibt es für {basis} keine Bücherlisten, aus denen die Datei "
+            "entstehen könnte."
+        )
+    try:
+        vorher = lies(einstellungen, vorjahr)
+    except MappeUnlesbar:
+        vorher = None
+    vorjahresplanung = vorher.planung if vorher else None
+    return Vorschau(schuljahr=schuljahr, weg=weg, verlauf=verlauf,
+                    kandidaten=kandidaten(verlauf, mit_ausmusterungen=weg == WEG_ISERV,
+                                          vorjahresplanung=vorjahresplanung),
+                    vorjahresplanung=vorjahresplanung)
+
+
+def lege_aus_iserv_an(einstellungen: Einstellungen, vorschau: Vorschau,
+                      auswahl: Mapping[str, Sequence[tuple[str, int]]],
+                      heute: date | None = None) -> Stand:
+    """Weg 2 und 3, zweiter Teil: mit der Auswahl von Fach und Jahrgang schreiben."""
+    try:
+        stand = plane_aus_iserv(
+            vorschau.verlauf, schuljahr=vorschau.schuljahr,
+            mit_ausmusterungen=vorschau.weg == WEG_ISERV, auswahl=auswahl,
+            heute=heute or date.today(), vorjahresplanung=vorschau.vorjahresplanung)
+    except UngueltigeAuswahl as exc:
+        raise UngueltigeAenderung(str(exc)) from exc
+    return _neue_datei(einstellungen, stand)
+
+
 @dataclass(frozen=True)
 class Eintrag:
     """Der Eintrag, den ein Menü ändert - so, wie es ihn beim Öffnen gesehen hat.
@@ -215,7 +338,7 @@ def _aendere(
     if not pfad.is_file():
         raise ExcelFehlt(
             "Für dieses Schuljahr gibt es noch keine Buchplanungs-Datei. Bitte zuerst "
-            "„Aus IServ aktualisieren“."
+            "die Planungsdatei anlegen."
         )
     erwartet = validiere_mtime(mtime) if eintrag is None else None
 

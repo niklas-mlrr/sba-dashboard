@@ -23,10 +23,13 @@ from starlette.responses import Response
 
 from buecherlisten.core.daten import (
     Ansicht,
+    Buecherdaten,
     Korrekturen,
     fmt_price,
     format_isbn,
+    hole_schulanschrift,
     lade_buecherdaten,
+    vorjahr_kennung,
     waehle_gruppen,
 )
 from buecherlisten.core.erzeugen import erzeuge_buecherlisten_pdfs, erzeuge_schuelerlisten_pdfs
@@ -67,10 +70,13 @@ from ..buecherlisten import (
     gruppen_nach_verlag_aus_datei,
     lade_buecherlisten,
     liste_aus_datei,
+    listen_aus_datei,
+    ohne_vergleich,
     vergleiche_mit_iserv,
 )
 from ..planungsansicht import leerer_kontext, planungskontext
 from ..planungsdruck import Antragsdetails, fach_tabellen
+from ..schuljahr import Auswahl, Schuljahr, kurzname
 from ..sitzung import Abgelaufen, NichtAngemeldet
 from .gemeinsam import aktuelle_einstellungen, vorlagen
 
@@ -113,7 +119,22 @@ def _korrekturen(request: Request) -> Callable[[str], Korrekturen | None]:
     return laden
 
 
+def _auswahl(request: Request) -> Auswahl:
+    auswahl: Auswahl = request.app.state.schuljahr
+    return auswahl
+
+
+def _schuljahr_id(request: Request, client: Any, schuljahr: Schuljahr) -> str | None:
+    """Die Kennung für einen Abruf aus IServ - ``None`` für das laufende Schuljahr."""
+    return None if schuljahr.kennung == _auswahl(request).laufendes(client) else schuljahr.kennung
+
+
 def _laden(request: Request) -> Buecherlisten | Response:
+    """Die Bücherlisten des ausgewählten Schuljahrs (Reiter „Schuljahr“).
+
+    Hat IServ das Schuljahr noch nicht angelegt, kommen keine Listen, nur
+    Name und Kennung: die Seiten zeigen dann die Planungsdatei allein.
+    """
     try:
         client = request.app.state.anmeldung.client()
     except (NichtAngemeldet, Abgelaufen) as exc:
@@ -123,14 +144,36 @@ def _laden(request: Request) -> Buecherlisten | Response:
             "danach diese Seite neu laden.", 401,
         )
     try:
+        schuljahr = _auswahl(request).ausgewaehltes(client)
+        if not schuljahr.in_iserv:
+            return Buecherlisten(schuljahr=schuljahr.name, listen=(),
+                                 kennung=schuljahr.kennung, in_iserv=False)
         # Ohne Korrekturen: die Seiten zeigen die Datei, und IServ ist das,
         # womit sie verglichen wird.
-        return lade_buecherlisten(client)
+        return lade_buecherlisten(client,
+                                  schuljahr_id=_schuljahr_id(request, client, schuljahr))
     except Exception as exc:  # noqa: BLE001 - jeder Netz- oder API-Fehler wird zur Seite
         return _hinweis(
             request, "IServ nicht erreichbar",
             f"Die Bücherlisten konnten nicht geladen werden: {exc}", 502,
         )
+
+
+def _vergleich(request: Request, daten: Buecherlisten, stand: Buchplanung | None,
+               ansicht: str) -> Vergleich | None:
+    """Die Datei mit IServ verglichen - ohne Vergleich, wo IServ das Schuljahr nicht kennt."""
+    if stand is None:
+        return None
+    if not daten.in_iserv:
+        return ohne_vergleich(stand, abgelehnte_gelten_nicht=ansicht == "fach")
+    return vergleiche_mit_iserv(
+        daten, stand, _buchreihen(request) if ansicht == "fach" else None,
+        abgelehnte_gelten_nicht=ansicht == "fach")
+
+
+def _listen(daten: Buecherlisten, stand: Buchplanung | None) -> tuple:
+    """Die Jahrgangslisten der Seite: aus IServ, sonst je Jahrgang der Datei."""
+    return daten.listen if daten.in_iserv else listen_aus_datei(stand)
 
 
 def _abweichungen_zur_buchreihe(buch: Buch, serie: Any) -> tuple[tuple[str, Any], ...]:
@@ -240,14 +283,34 @@ def _planung_zum_druck(request: Request, schuljahr: str) -> Buchplanung | str:
     return stand.planung
 
 
-def _druck_sperre(ansicht: str, stand: Buchplanung | None) -> str | None:
+def _anlegen(request: Request, kennung: str, name: str, in_iserv: bool) -> dict[str, Any] | None:
+    """Was das Menü „Planungsdatei anlegen“ braucht (``_buchplanung.html``, ``anlegemenue``).
+
+    ``kopie``: gibt es die Datei des Vorjahrs? ``in_iserv``: gibt es das
+    Schuljahr in IServ - sonst lässt es sich nicht aus seinen Listen anlegen.
+    """
+    try:
+        vorjahr = vorjahr_kennung(kennung)
+        pfad = aktuelle_einstellungen(request).buchplanung_pfad(vorjahr)
+    except Exception:  # noqa: BLE001 - ohne lesbares Schuljahr oder Ordner kein Menü
+        return None
+    return {"schuljahr": kennung, "name": name, "vorjahr": vorjahr,
+            "vorjahr_name": kurzname(vorjahr), "kopie": bool(pfad and pfad.is_file()),
+            "in_iserv": in_iserv}
+
+
+def _druck_sperre(ansicht: str, stand: Buchplanung | None, in_iserv: bool = True) -> str | None:
     """Warum sich das Druckmenü nicht öffnen lässt, sonst ``None``.
 
     Ohne „IServ-Stand benutzen“ druckt das Fach nur die Planungsdatei; ohne
-    sie ist das Menü der Fächer gesperrt (Vorgabe vom 2026-11-10).
+    sie ist das Menü der Fächer gesperrt (Vorgabe vom 2026-11-10). Verlag und
+    Jahrgang drucken IServ - für ein Schuljahr, das es dort noch nicht gibt,
+    nicht.
     """
     if ansicht == "fach" and stand is None:
         return "Drucken braucht die Planungsdatei dieses Schuljahrs"
+    if ansicht != "fach" and not in_iserv:
+        return "Schuljahr noch nicht in IServ"
     return None
 
 
@@ -282,6 +345,8 @@ def _iserv_sperre(daten: Buecherlisten) -> str | None:
     Gezählt werden die Listen mit Jahrgang - nur aus ihnen baut das PDF die
     Fächer (``buecherlisten.core.daten.hole_jahrgangslisten``).
     """
+    if not daten.in_iserv:
+        return "Schuljahr noch nicht angelegt"
     if not any(liste.jahrgang is not None for liste in daten.listen):
         return "Bücherlisten noch nicht angelegt"
     return None
@@ -314,11 +379,11 @@ def aenderungen(request: Request, sortierung: str = "") -> Response:
             401,
         )
     try:
-        aktuell = client.schoolyears.get_current()
+        schuljahr = _auswahl(request).ausgewaehltes(client)
     except Exception as exc:  # noqa: BLE001 - jeder Netz- oder API-Fehler wird zur Seite
         return _hinweis(request, "IServ nicht erreichbar",
-                        f"Das laufende Schuljahr konnte nicht geladen werden: {exc}", 502)
-    kennung = str(aktuell["id"])
+                        f"Das Schuljahr konnte nicht geladen werden: {exc}", 502)
+    kennung = schuljahr.kennung
     planung, stand = _planungskontext(request, kennung)
     abschnitte = aenderungsliste(stand, rang) if stand else ()
     # Kommt ein Buch ganz neu, geht es ganz weg? Die Kästen sind dann kräftiger.
@@ -380,7 +445,9 @@ def aenderungen(request: Request, sortierung: str = "") -> Response:
         for art in (ART_EINFUEHRUNG, ART_AUSMUSTERUNG)
     })
     return _seite(request, "buecherliste_aenderungen.html", {
-        "planung": planung, "schuljahr": aktuell.get("name") or kennung,
+        "planung": planung, "schuljahr": schuljahr.name,
+        "anlegen": None if stand else _anlegen(request, kennung, schuljahr.name,
+                                               schuljahr.in_iserv),
         "eintraege": eintraege, "tabelle": tabelle, "koepfe": koepfe, "zaehler": zaehler,
     })
 
@@ -500,9 +567,25 @@ async def _pdf(request: Request, ansicht: Ansicht,
         return _hinweis(request, "Nicht angemeldet",
                         f"{exc} Danach diese Seite neu laden.", 401)
     try:
+        schuljahr = await run_in_threadpool(lambda: _auswahl(request).ausgewaehltes(client))
+        if not schuljahr.in_iserv and not aus_planung:
+            # Das Menü sperrt das dann schon; das hier fängt alte Links ab.
+            return _hinweis(request, "Schuljahr noch nicht in IServ",
+                            f"Das {schuljahr.name} gibt es in IServ noch nicht; gedruckt "
+                            "werden kann nur die Fachliste aus der Planungsdatei.", 409)
         korrekturen = None if ansicht == "fach" else _korrekturen(request)
-        daten = await run_in_threadpool(
-            lambda: lade_buecherdaten(client, korrekturen=korrekturen))
+        if schuljahr.in_iserv:
+            # Das laufende Schuljahr ohne Kennung: so fragt der Kern IServ
+            # nach dem laufenden statt nach einem bestimmten.
+            kennung = _schuljahr_id(request, client, schuljahr)
+            zusatz = {"schuljahr": kennung} if kennung else {}
+            daten = await run_in_threadpool(
+                lambda: lade_buecherdaten(client, korrekturen=korrekturen, **zusatz))
+        else:
+            schule_name, schule_ort = await run_in_threadpool(
+                lambda: hole_schulanschrift(client))
+            daten = Buecherdaten(schuljahr_id=schuljahr.kennung, schuljahr_name=schuljahr.name,
+                                 je_fach={}, schule_name=schule_name, schule_ort=schule_ort)
     except Exception as exc:  # noqa: BLE001 - jeder Netz- oder API-Fehler wird zur Seite
         return _hinweis(request, "IServ nicht erreichbar",
                         f"Die Bücherlisten konnten nicht geladen werden: {exc}", 502)
@@ -629,11 +712,12 @@ def uebersicht(request: Request, ansicht: str) -> Response:
     # Was im Druckmenü zur Auswahl steht: die Gruppennamen, bei Jahrgang die
     # Listen mit Jahrgang ("Jahrgang 5", wie buecherlisten.core sie nennt).
     # Aus IServ; beim Fach kommen unten die der Datei dazu.
+    kontext, stand = _planungskontext(request, daten.kennung)
+    listen = _listen(daten, stand)
     druck_gruppen = (
-        [f"Jahrgang {liste.jahrgang}" for liste in daten.listen if liste.jahrgang is not None]
+        [f"Jahrgang {liste.jahrgang}" for liste in listen if liste.jahrgang is not None]
         if ansicht == "jahrgang" else [g.name for g in iserv_gruppen]
     )
-    kontext, stand = _planungskontext(request, daten.kennung)
     druck_quellen = None
     druck_offen: dict[str, int] = {}
     druck_nicht_versendet: list[str] = []
@@ -647,20 +731,21 @@ def uebersicht(request: Request, ansicht: str) -> Response:
                                key=str.casefold)
         druck_offen = _offene_antraege(stand, druck_quellen["planung"])
         druck_nicht_versendet = _nicht_versendete(stand)
-    vergleich = vergleiche_mit_iserv(
-        daten, stand, _buchreihen(request) if ansicht == "fach" else None,
-        abgelehnte_gelten_nicht=ansicht == "fach") if stand else None
+    vergleich = _vergleich(request, daten, stand, ansicht)
     gruppen = aus_datei(vergleich) if vergleich and aus_datei else iserv_gruppen
     return _seite(request, "buecherliste_uebersicht.html", {
         "planung": kontext,
         "ansicht": ansicht,
         # Jede Ansicht hat ein Druckmenü; nur sein Inhalt unterscheidet sich.
         "druckbar": True,
-        "druck_sperre": _druck_sperre(ansicht, stand),
+        "druck_sperre": _druck_sperre(ansicht, stand, daten.in_iserv),
         "iserv_sperre": _iserv_sperre(daten),
         "ansicht_name": name,
         "schuljahr": daten.schuljahr,
-        "listen": daten.listen,
+        "in_iserv": daten.in_iserv,
+        "anlegen": None if stand else _anlegen(request, daten.kennung, daten.schuljahr,
+                                               daten.in_iserv),
+        "listen": listen,
         "gruppen": gruppen,
         "druck_gruppen": druck_gruppen,
         "druck_quellen": druck_quellen,
@@ -678,14 +763,15 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
         return daten
     ansicht_name, gruppierung, aus_datei = _ANSICHTEN[ansicht]
     planung, stand = _planungskontext(request, daten.kennung)
-    vergleich = vergleiche_mit_iserv(
-        daten, stand, _buchreihen(request) if ansicht == "fach" else None,
-        abgelehnte_gelten_nicht=ansicht == "fach") if stand else None
+    vergleich = _vergleich(request, daten, stand, ansicht)
     werte: dict[str, Any] = {
         "planung": planung,
         "ansicht": ansicht, "ansicht_name": ansicht_name, "schuljahr": daten.schuljahr,
+        "in_iserv": daten.in_iserv,
+        "anlegen": None if stand else _anlegen(request, daten.kennung, daten.schuljahr,
+                                               daten.in_iserv),
         "druckbar": True,
-        "druck_sperre": _druck_sperre(ansicht, stand),
+        "druck_sperre": _druck_sperre(ansicht, stand, daten.in_iserv),
         "iserv_sperre": _iserv_sperre(daten),
         # Die Vorschläge für das Feld "Verlag" im Planungsmenü: die der
         # heutigen Listen und die der Datei (dort stehen auch die des Vorjahrs).
@@ -696,14 +782,16 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
         ) if ansicht == "fach" else [],
     }
     if gruppierung is None:
-        liste = daten.liste_fuer_jahrgang(int(name)) if name.isdigit() else None
+        liste = next((kandidat for kandidat in _listen(daten, stand) if name.isdigit()
+                      and kandidat.jahrgang == int(name)), None)
         if liste is None:
             return _hinweis(request, "Nicht gefunden",
                             f"Für Jahrgang „{name}“ gibt es keine Bücherliste.", 404)
         fehlend: tuple = ()
         if vergleich is not None:
             liste, fehlend = liste_aus_datei(vergleich, liste)
-            fehlend = _mit_inventar(request, fehlend)
+            if daten.in_iserv:
+                fehlend = _mit_inventar(request, fehlend)
         return _seite(request, "buecherliste_gruppe.html", {
             **werte, "titel": liste.titel, "liste": liste, "fehlend": fehlend,
         })
@@ -712,7 +800,8 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
     if gefunden is None:
         return _hinweis(request, "Nicht gefunden",
                         f"„{name}“ kommt in keiner Bücherliste vor.", 404)
-    gefunden = replace(gefunden, buecher=_mit_inventar(request, gefunden.buecher))
+    if daten.in_iserv:
+        gefunden = replace(gefunden, buecher=_mit_inventar(request, gefunden.buecher))
     if ansicht == "fach":
         # Die Vorschläge des Hinzufügen-Menüs sind die Bücher, die es hier noch
         # nicht gibt - ein Buch, das schon dasteht, wird in seiner Zeile bearbeitet.

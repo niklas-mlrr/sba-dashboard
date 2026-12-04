@@ -81,6 +81,9 @@ des Entwurfs. Was dort steht, wird hier nicht wiederholt, sondern verlinkt.
 | `GET /buecherliste/{ansicht}/{name}/pdf` | Bücherliste eines Fachs, Verlags oder Jahrgangs als PDF |
 | `GET /mehrjahresbaende` | Übersicht, welche Bücher am Schuljahreswechsel abzugeben sind (aus der Exceldatei, ohne Anmeldung) |
 | `GET /api/buchplanung?schuljahr=…` | Der gespeicherte Stand eines Schuljahrs als JSON (ohne Datei: `planung: null`) |
+| `POST /api/buchplanung/anlegen` | Die Planungsdatei eines Schuljahrs anlegen: `{schuljahr, weg: "kopie"\|"iserv"\|"iserv_vorjahr", abgelehnte_mitnehmen}`; fragt der Server nach Fach und Jahrgang, kommt `{token, auswahl}` zurück, die zweite Anfrage bringt `{token, auswahl: {isbn: [[fach, jahrgang], …]}}` → 200/400/401/409/502 |
+| `GET /api/schuljahre` | Die Schuljahre des Menüs „Schuljahr wechseln“ (ohne archivierte, oben das nächste „noch nicht in IServ“) und das ausgewählte → 200/401 |
+| `POST /api/schuljahr` | Das Schuljahr der Bücherlisten wählen, bis zum nächsten Start: `{kennung}` → 200/400/401 |
 | `POST /api/buchplanung/abgleich` | Beide Schuljahre aus IServ holen und zusammenführen: `{schuljahr?, vorjahr?}` → 200/400/401/423/502/503 |
 | `POST /api/buchplanung/fach` | Freigabe der Fachkonferenzleitung: `{schuljahr, fach, kuerzel, datum, mtime}` → 200/400/409/423/503 |
 | `POST /api/buchplanung/buch` | Das Planungsmenü eines Buchs in einem Fach, in einem Zug: `{schuljahr, isbn, fach, zeilen: [{jahrgang, leihbar, eingefuehrt_ab, ausgemustert_nach, bemerkung, bisher_ab, neu}], ruecklage, buchreihe, mtime}` — `zeilen` ist der ganze Stand, eine fehlende Zeile wird gelöscht; ein Jahrgang kann mehrere Zeilen haben (nach einem Wechsel von „leihbar“), `bisher_ab` nennt die Einführung, mit der die Zeile im Menü stand, `neu` eine neue Zeile; `buchreihe` `{titel, verlag, neupreis, leihgebuehr, bemerkung}` setzt die Angaben der Buchreihe in der Datei (auf „Buchreihen“, ohne Kommentar; ein leerer Preis ist leer) |

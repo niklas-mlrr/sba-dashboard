@@ -84,6 +84,7 @@ _GRUNDBEREICH = "default"
 
 class _Schuljahre(Protocol):
     def get_current(self) -> dict: ...
+    def get_by_id(self, schoolyear_id: str) -> dict: ...
     def get_booklists(self, schoolyear_id: str) -> list[dict]: ...
     def get_booklist(self, schoolyear_id: str, booklist_id: int) -> dict: ...
 
@@ -282,6 +283,9 @@ class Buecherlisten:
     schuljahr: str
     listen: tuple[Liste, ...]
     kennung: str = ""
+    # Falsch für ein Schuljahr, das IServ noch nicht angelegt hat (Vorgabe vom
+    # 2026-12-04): die Seiten zeigen dann nur die Planungsdatei, ohne Vergleich.
+    in_iserv: bool = True
 
     def liste_fuer_jahrgang(self, jahrgang: int) -> Liste | None:
         return next((liste for liste in self.listen if liste.jahrgang == jahrgang), None)
@@ -292,15 +296,18 @@ class Buecherlisten:
 def lade_buecherlisten(
     client: BuecherlistenClient, *, heute: date | None = None,
     korrekturen: Callable[[str], Korrekturen | None] | None = None,
+    schuljahr_id: str | None = None,
 ) -> Buecherlisten:
-    """Alle Listen des aktuellen Schuljahrs samt Büchern, sortiert nach Jahrgang.
+    """Alle Listen eines Schuljahrs samt Büchern, sortiert nach Jahrgang.
 
-    ``korrekturen`` liefert zur Kennung des Schuljahrs die korrigierten
-    Angaben der Buchreihen (aus der Buchplanung). Eine Funktion statt der
-    Werte, weil erst hier feststeht, welches Schuljahr das laufende ist.
+    Ohne ``schuljahr_id`` das laufende Schuljahr. ``korrekturen`` liefert zur
+    Kennung des Schuljahrs die korrigierten Angaben der Buchreihen (aus der
+    Buchplanung). Eine Funktion statt der Werte, weil erst hier feststeht,
+    welches Schuljahr das laufende ist.
     """
     heute = heute or date.today()
-    schuljahr = client.schoolyears.get_current()
+    schuljahr = (client.schoolyears.get_by_id(schuljahr_id) if schuljahr_id
+                 else client.schoolyears.get_current())
     schuljahr_id = schuljahr["id"]
     korrigiert = korrekturen(str(schuljahr_id)) if korrekturen else None
     listen = []
@@ -514,6 +521,9 @@ class Vergleich:
     # Der Stand der Datei, wenn ``planung`` der wirksame ist (ohne abgelehnte
     # Ausmusterungen, Fach-Ansicht); sonst ``None``.
     original: Buchplanung | None = None
+    # Das Schuljahr gibt es in IServ noch nicht (:func:`ohne_vergleich`): es
+    # wird nichts verglichen und nichts als „nicht in IServ“ bezeichnet.
+    ohne_iserv: bool = False
 
     def aktiv(self, buch: PlanBuch) -> frozenset[Paar]:
         return aktive_paare(self.planung, buch)
@@ -572,6 +582,32 @@ def vergleiche_mit_iserv(daten: Buecherlisten, planung: Buchplanung,
     return Vergleich(planung=planung, iserv=iserv,
                      ergebnis=vergleiche(verglichen, iserv, zusatz),
                      original=original if abgelehnte_gelten_nicht else None)
+
+
+def ohne_vergleich(planung: Buchplanung, *, abgelehnte_gelten_nicht: bool = False) -> Vergleich:
+    """Die Datei allein, für ein Schuljahr, das IServ noch nicht angelegt hat.
+
+    Vorgabe vom 2026-12-04: solange es das Schuljahr in IServ nicht gibt,
+    wird der Vergleich nicht angezeigt - jede Zeile wäre sonst blau („muss in
+    IServ angelegt werden“). Die Schrift nach der Planung bleibt.
+    """
+    original = planung
+    if abgelehnte_gelten_nicht:
+        planung = ohne_abgelehnte_ausmusterungen(planung)
+    return Vergleich(planung=planung, iserv={}, ergebnis={},
+                     original=original if abgelehnte_gelten_nicht else None, ohne_iserv=True)
+
+
+def listen_aus_datei(planung: Buchplanung | None) -> tuple[Liste, ...]:
+    """Je Jahrgang der Datei eine leere Liste - die Jahrgangs-Ansicht eines
+    Schuljahrs, das IServ noch nicht angelegt hat. Die Bücher kommen dann aus
+    der Datei (:func:`liste_aus_datei`)."""
+    if planung is None:
+        return ()
+    return tuple(Liste(id=0, titel=f"Jahrgang {jahrgang}", jahrgang=jahrgang, paket=False,
+                       festpreis=None, anmeldung_moeglich=False, beginn=None, ende=None,
+                       zahlungsfrist=None, bank="")
+                 for jahrgang in planung.jahrgaenge)
 
 
 def _paare_text(paare: tuple[Paar, ...] | list[Paar]) -> str:
@@ -643,7 +679,7 @@ def _aus_datei(v: Vergleich, buch: PlanBuch, paare: tuple[Paar, ...] | frozenset
         else tuple(sorted({jahrgang for _, jahrgang in paare})),
         iserv=tuple((feld, wert) for feld, wert in felder
                     if feld != "leihbar" or leihbar_iserv),
-        von_hand=buch.isbn not in v.iserv, herkunft=herkunft,
+        von_hand=not v.ohne_iserv and buch.isbn not in v.iserv, herkunft=herkunft,
         neu=tuple(paar for paar in neu if hier(paar)),
         weg=tuple(paar for paar in weg if hier(paar)),
         paare_sonst=tuple(sonst), reihe=_reihe(abweichung),
@@ -794,7 +830,7 @@ def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]
     )
     in_liste = {buch.isbn for buch in liste.alle_buecher}
     fehlend = [
-        _aus_datei(v, buch, paare, hier, NUR_EXCEL)
+        _aus_datei(v, buch, paare, hier, BEIDE if v.ohne_iserv else NUR_EXCEL)
         for buch in v.planung.buecher if buch.isbn not in in_liste
         for paare in (frozenset(paar for paar in v.aktiv(buch) if hier(paar)),) if paare
     ]

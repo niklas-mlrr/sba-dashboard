@@ -131,6 +131,14 @@ LEGENDE: tuple[tuple[str, str], ...] = (
 # IServ schreibt Schuljahre als "2026/2027". Nur der Jahresanfang wird
 # verglichen; das reicht, um "früher als" zu entscheiden.
 _JAHRESPAAR = re.compile(r"^\s*(\d{4})\s*/\s*(\d{2,4})\s*$")
+# „vor 2022/2023“: eine Einführung, die vor dem ältesten Schuljahr liegt, das
+# IServ noch liefert (Vorgabe vom 2026-12-04, ``anlegen.py``). Gerechnet wird
+# sie als das Jahr davor - das Buch stand spätestens 2021/2022 auf der Liste.
+_VOR_JAHRESPAAR = re.compile(r"^\s*vor\s+(\d{4})\s*/\s*(\d{2,4})\s*$", re.IGNORECASE)
+
+# Wer eine Entscheidung trägt, die beim Anlegen der Datei aus IServ gerechnet
+# wurde, statt von einem Menschen getroffen (Vorgabe vom 2026-12-04).
+SIGNATUR_SYSTEM = "System"
 
 
 class UngueltigesSchuljahr(ValueError):
@@ -140,17 +148,51 @@ class UngueltigesSchuljahr(ValueError):
 def schuljahr_zahl(kennung: str) -> int:
     """``"2026/2027"`` → ``2026``. Für den Vergleich zweier Schuljahre.
 
+    ``"vor 2022/2023"`` → ``2021``: früher als 2022/2023, wie viel früher,
+    weiß niemand mehr (:func:`vor_schuljahr`).
+
     Wirft :class:`UngueltigesSchuljahr`, statt stillschweigend 0 zu liefern:
     ein Tippfehler in der Spalte "Einführung" darf nicht dazu führen, dass ein
     Buch als längst eingeführt gilt.
     """
     treffer = _JAHRESPAAR.match(kennung or "")
-    if treffer is None:
-        raise UngueltigesSchuljahr(
-            f"„{kennung}“ ist keine Schuljahresangabe. Erwartet wird die "
-            "IServ-Schreibweise „2026/2027“."
-        )
-    return int(treffer.group(1))
+    if treffer is not None:
+        return int(treffer.group(1))
+    vor = _VOR_JAHRESPAAR.match(kennung or "")
+    if vor is not None:
+        return int(vor.group(1)) - 1
+    raise UngueltigesSchuljahr(
+        f"„{kennung}“ ist keine Schuljahresangabe. Erwartet wird die "
+        "IServ-Schreibweise „2026/2027“."
+    )
+
+
+def kennung_von(jahr: int) -> str:
+    """``2026`` → ``"2026/2027"`` - die IServ-Kennung eines Schuljahrs."""
+    return f"{jahr}/{jahr + 1}"
+
+
+def vor_schuljahr(kennung: str) -> str:
+    """``"2022/2023"`` → ``"vor 2022/2023"`` - die Einführung eines Buchs, das
+    schon im Schuljahr davor auf der Liste stand, als es weiter zurück nicht
+    mehr ging."""
+    return f"vor {kennung_von(schuljahr_zahl(kennung))}"
+
+
+def ist_eingefuehrt(zeile: Planungszeile, schuljahr: str) -> bool:
+    """Ist die Einführung dieser Zeile vergangen - nichts mehr zu entscheiden?
+
+    Ja ohne Einführung (so kommen die Paare aus einem Abgleich an) und bei
+    einer Einführung ins Vorjahr oder früher, auch „vor …“ (Vorgabe vom
+    2026-12-04). Das Planungsmenü lässt an einer solchen Zeile nur noch die
+    Ausmusterung ändern und sie nicht entfernen. Eine Einführung zu diesem
+    Schuljahr bleibt offen, auch wenn sie genehmigt ist.
+    """
+    if not zeile.eingefuehrt_ab:
+        return True
+    beginn = zeile.beginn
+    jetzt = _jahr_oder_none(schuljahr)
+    return beginn is not None and jetzt is not None and beginn < jetzt
 
 
 def _jahr_oder_none(angabe: str) -> int | None:

@@ -56,7 +56,9 @@
       Überschrift gelb und rot. Was ganze Felder markiert, steht selbst
       markiert da; am Jahrgang eine 7 als Muster, blau erst der Strich oben
       (Buchreihe), dann der unten (Bücherliste). Ist das Fenster zu schmal,
-      rutscht die ganze Gruppe unter die beiden anderen. -#}
+      rutscht die ganze Gruppe unter die beiden anderen. Für ein Schuljahr,
+      das IServ noch nicht kennt, wird nicht verglichen - dann fehlt sie. -#}
+  {% if in_iserv %}
   <div class="farblegende-gruppe farblegende-iserv">
     <div class="farblegende-spalten">
       <div>
@@ -76,6 +78,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
 </div>
 {% endif %}{% endblock %}
 {% block unter_ueberschrift %}<p class="zurueck"><a href="/buecherliste/{{ ansicht }}">« Zurück zur Übersicht</a></p>{% endblock %}
@@ -86,6 +89,7 @@
   data-planungsjahr="{{ planung.planungsjahr }}" data-vorjahr="{{ planung.vorjahr }}"
   data-ansicht="{{ ansicht }}"></div>
 {{ bp.fehlermenue(planung) }}
+{% if planung.mtime is none and anlegen %}{{ bp.anlegemenue(anlegen) }}{% endif %}
 {% if ansicht == "fach" and gruppe and planung.mtime is not none %}{{ bp.bestaetigungsmenues(planung, gruppe.name) }}{% endif %}
 {% endblock %}
 
@@ -158,7 +162,7 @@
 {% macro buchtabelle(buecher, mit_jahrgang, gesamt=false, ohne="", fach=none) %}
 {#
   Geplant wird nur in der Fach-Ansicht und nur, wenn es eine Datei gibt: ohne
-  sie steht auf der Seite der Knopf "Aus IServ aktualisieren" und sonst nichts.
+  sie steht auf der Seite der Knopf "Planungsdatei anlegen" und sonst nichts.
 #}
 {% set planbar = fach and planung.mtime is not none %}
 {#
@@ -486,8 +490,10 @@
   <div id="gesamtansicht" hidden>{{ buchtabelle(liste.alle_buecher, false, true) }}</div>
   {% endif %}
   {% if fehlend %}
-  {# Laut Datei in diesem Jahrgang, in der IServ-Liste aber nicht. #}
-  <h2 class="iserv-h2">Nicht in IServ</h2>
+  {# Laut Datei in diesem Jahrgang, in der IServ-Liste aber nicht. Gibt es
+     das Schuljahr in IServ noch nicht, ist das jedes Buch der Datei. #}
+  <h2 class="iserv-h2">{{ "Nicht in IServ" if in_iserv is not defined or in_iserv
+                          else "Laut Planungsdatei" }}</h2>
   {{ buchtabelle(fehlend, false) }}
   {% endif %}
 {% else %}

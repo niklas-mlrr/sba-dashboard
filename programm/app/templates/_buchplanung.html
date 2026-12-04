@@ -9,8 +9,8 @@
            Buch werden Einführung, Ausmusterung und Rücklage eingetragen.
 
   Ohne gespeicherten Stand (``planung.mtime is none``) steht statt allem der
-  Knopf „Aus IServ aktualisieren": vorher gibt es keine Datei, in die etwas
-  eingetragen werden könnte.
+  Knopf „Planungsdatei anlegen“ (``anlegemenue``): vorher gibt es keine Datei,
+  in die etwas eingetragen werden könnte.
 
   Eine Zeile mit Meldungen unter dem Kopf gibt es nicht mehr (Entscheidung
   2026-10-30): was ein Menü meldet, steht in dessen Fuß, alles andere im
@@ -48,7 +48,8 @@
 #}
 {% macro kopfknoepfe(planung, ansicht, gruppe) %}
 {% if planung.mtime is none %}
-<button type="button" class="btn btn-default" data-planung="abgleich">Aus IServ aktualisieren</button>
+<button type="button" class="btn btn-default" data-planung="menue-oeffnen"
+  data-menue="anlegen-menue">Planungsdatei anlegen</button>
 {% elif gruppe and ansicht == "fach" %}
   {% set stand = planung.fach_je_name.get(gruppe) %}
   {% if stand and stand.status == "bestätigt" %}
@@ -133,6 +134,72 @@
     <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>
     <button type="button" class="btn btn-default" data-planung="abbrechen">Abbrechen</button>
     <button type="button" class="btn btn-primary" data-planung="zurueckziehen">Zurücknehmen</button>
+  </div>
+</dialog>
+{% endmacro %}
+
+{#
+  „Planungsdatei anlegen“ (Vorgabe vom 2026-12-04): solange es für das
+  ausgewählte Schuljahr keine Datei gibt, auf einem von drei Wegen - Kopie der
+  Vorjahresdatei, die Bücherlisten dieses Schuljahrs oder die des Vorjahrs aus
+  IServ (buecherlisten/planung/anlegen.py). Fragt der Server nach Fach und
+  Jahrgang, füllt static/buchplanung.js den zweiten Teil (``data-anlegen-auswahl``):
+  je Buch eine Tabelle, Fächer in den Zeilen, Jahrgänge in den Spalten.
+
+  ``anlegen``: schuljahr (Kennung), name, vorjahr, vorjahr_name, kopie (gibt
+  es die Vorjahresdatei?), in_iserv (gibt es das Schuljahr in IServ?).
+#}
+{% macro anlegemenue(anlegen) %}
+{% set erster = "kopie" if anlegen.kopie else ("iserv" if anlegen.in_iserv else "iserv_vorjahr") %}
+<dialog id="anlegen-menue" class="iserv-modal" aria-labelledby="anlegen-titel"
+  data-schuljahr="{{ anlegen.schuljahr }}">
+  <div class="modal-header">
+    <h3 class="modal-title" id="anlegen-titel">Planungsdatei {{ anlegen.name }} anlegen</h3>
+  </div>
+  <div class="modal-body">
+    <div data-anlegen-wege>
+      <div class="form-group">
+        <span class="control-label spalte-beschriftung">Grundlage:</span>
+        <div class="spalte-inhalt">
+          <div class="radio{% if not anlegen.kopie %} disabled{% endif %}">
+            <label><input type="radio" name="anlegen-weg" value="kopie"
+              {%- if not anlegen.kopie %} disabled{% endif %}{% if erster == "kopie" %} checked{% endif %}>
+              Kopie der Planungsdatei {{ anlegen.vorjahr_name }}</label>
+            {%- if not anlegen.kopie %}<span class="help-inline">(keine Datei)</span>{% endif %}
+          </div>
+          <div class="checkbox eingerueckt{% if not anlegen.kopie %} disabled{% endif %}">
+            <label><input type="checkbox" id="anlegen-abgelehnte" data-anlegen="abgelehnte"
+              {%- if not anlegen.kopie %} disabled{% endif %}> abgelehnte Anträge mitnehmen</label>
+          </div>
+          <div class="radio{% if not anlegen.in_iserv %} disabled{% endif %}">
+            <label><input type="radio" name="anlegen-weg" value="iserv"
+              {%- if not anlegen.in_iserv %} disabled{% endif %}{% if erster == "iserv" %} checked{% endif %}>
+              Bücherlisten {{ anlegen.name }} aus IServ</label>
+            {%- if not anlegen.in_iserv %}<span class="help-inline">(Schuljahr noch nicht angelegt)</span>{% endif %}
+          </div>
+          <div class="radio">
+            <label><input type="radio" name="anlegen-weg" value="iserv_vorjahr"
+              {%- if erster == "iserv_vorjahr" %} checked{% endif %}>
+              Bücherlisten {{ anlegen.vorjahr_name }} aus IServ</label>
+          </div>
+          <p class="small help-block">Die Kopie lässt Bücher weg, die schon vor zwei Jahren
+            ganz ausgemustert wurden, und leert die Fachlistenbestätigungen. Aus IServ wird
+            für jedes Buch so weit wie möglich zurückgeschaut, seit wann es im Jahrgang
+            steht; Einführungen und Ausmusterungen trägt das Programm als genehmigt durch
+            „System“ ein.</p>
+        </div>
+      </div>
+    </div>
+    <div data-anlegen-auswahl hidden>
+      <p>Diese Buchreihen haben in IServ mehrere Fächer und stehen in mehreren Jahrgängen.
+        Bitte ankreuzen, welches Fach in welchem Jahrgang gilt.</p>
+      <div data-anlegen-tabellen></div>
+    </div>
+  </div>
+  <div class="modal-footer">
+    <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>
+    <button type="button" class="btn btn-default" data-planung="abbrechen">Abbrechen</button>
+    <button type="button" class="btn btn-primary" data-planung="anlegen">Anlegen</button>
   </div>
 </dialog>
 {% endmacro %}

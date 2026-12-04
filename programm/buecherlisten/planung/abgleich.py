@@ -51,6 +51,7 @@ from .modelle import (
     fach_bestaetigung,
     fach_status,
     fach_wartemarke,
+    ist_eingefuehrt,
     ist_wartemarke,
     schuljahr_zahl,
     verfallsgruende,
@@ -156,7 +157,7 @@ def _geprueftes_buch(stand: Buchplanung, isbn: str) -> Buch:
     if buch is None:
         raise UnbekanntesBuch(
             f"Zu der ISBN {isbn} steht in dieser Datei kein Buch. Bitte zuerst "
-            "„Aus IServ aktualisieren“."
+            "die Planungsdatei anlegen."
         )
     return buch
 
@@ -476,11 +477,16 @@ def setze_buchplanung(
         neue.append(zeile)
 
     for alte in stand.planung:
-        if ((alte.isbn, alte.fach) == (isbn, fach) and alte.schluessel not in vergeben
-                and not alte.eingefuehrt_ab and (fach, alte.jahrgang) in buch.kombinationen):
+        if (alte.isbn, alte.fach) != (isbn, fach) or alte.schluessel in vergeben:
+            continue
+        if not alte.eingefuehrt_ab and (fach, alte.jahrgang) in buch.kombinationen:
             # Eingeführt und nicht mitgeschickt: leer, aber mit ``leihbar``.
             neue.append(Planungszeile(isbn=isbn, fach=fach, jahrgang=alte.jahrgang,
                                       leihbar=alte.leihbar))
+        elif alte.eingefuehrt_ab and ist_eingefuehrt(alte, stand.schuljahr):
+            # Eingeführt ins Vorjahr oder früher (Vorgabe vom 2026-12-04): das
+            # Menü lässt sie nicht entfernen; fehlt sie, bleibt sie, wie sie war.
+            neue.append(alte)
     _pruefe_zeitraeume(neue)
 
     neu = _mit_planung(stand, isbn, tuple(

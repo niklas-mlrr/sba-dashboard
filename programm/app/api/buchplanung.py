@@ -13,6 +13,7 @@ Die Fehlerabbildung steht wie überall in ``app/fehler.py``.
 """
 from __future__ import annotations
 
+import secrets
 from collections.abc import Callable
 from typing import Any
 
@@ -23,6 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from buecherlisten.planung import (
     ART_AUSMUSTERUNG,
     ART_EINFUEHRUNG,
+    WEG_KOPIE,
     Buchplanung,
     Buchreiheneingabe,
     Jahrgangseingabe,
@@ -35,6 +37,7 @@ from buecherlisten.planung import (
 from .. import buchplanung as domaene
 from ..modelle import (
     AbgleichAnfrage,
+    AnlegenAnfrage,
     AntragAnfrage,
     BuchHinzufuegenAnfrage,
     BuchplanungsAnfrage,
@@ -191,6 +194,70 @@ async def api_abgleich(request: Request, anfrage: AbgleichAnfrage) -> JSONRespon
             status_code=502,
         )
     return _antwort(stand)
+
+
+@router.post("/api/buchplanung/anlegen")
+async def api_anlegen(request: Request, anfrage: AnlegenAnfrage) -> JSONResponse:
+    """Legt die Planungsdatei eines Schuljahrs an (Vorgabe vom 2026-12-04).
+
+    * ``kopie`` schreibt sofort.
+    * ``iserv``/``iserv_vorjahr`` holen die Bücherlisten samt Rückblick aus
+      IServ. Braucht kein Buch die Frage nach Fach und Jahrgang, wird sofort
+      geschrieben; sonst kommt ``auswahl`` mit einem ``token`` zurück, und
+      geschrieben wird erst mit der zweiten Anfrage, die beides mitbringt.
+      Gehalten wird je Anwendung eine Vorschau: das Geholte sind ein Dutzend
+      Anfragen je Schuljahr, die beim Antworten nicht noch einmal laufen sollen.
+    """
+    einstellungen = aktuelle_einstellungen(request)
+    domaene.pruefe_ohne_datei(einstellungen, anfrage.schuljahr)
+    if anfrage.weg == WEG_KOPIE:
+        stand = await run_in_threadpool(lambda: domaene.lege_als_kopie_an(
+            einstellungen, anfrage.schuljahr, abgelehnte_mitnehmen=anfrage.abgelehnte_mitnehmen))
+        return _antwort(stand)
+
+    vorschauen: dict[str, domaene.Vorschau] = request.app.state.anlegen
+    if anfrage.token is not None:
+        vorschau = vorschauen.get(anfrage.token)
+        if vorschau is None or (vorschau.schuljahr, vorschau.weg) != (anfrage.schuljahr,
+                                                                       anfrage.weg):
+            return JSONResponse(
+                {"fehler": "Die geholten Bücherlisten sind nicht mehr da. Bitte das Anlegen "
+                           "noch einmal beginnen."}, status_code=409)
+        auswahl = anfrage.auswahl or {}
+        gehalten = vorschau
+        stand = await run_in_threadpool(
+            lambda: domaene.lege_aus_iserv_an(einstellungen, gehalten, auswahl))
+        vorschauen.clear()
+        return _antwort(stand)
+
+    client = request.app.state.anmeldung.client()
+    schuljahre = request.app.state.schuljahr
+    try:
+        vorschau = await run_in_threadpool(lambda: domaene.lade_vorschau(
+            client, einstellungen, anfrage.schuljahr, anfrage.weg,
+            [j.kennung for j in schuljahre.schuljahre(client) if j.in_iserv]))
+    except ValueError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - jeder Netz- oder API-Fehler wird zur Meldung
+        return JSONResponse(
+            {"fehler": f"Die Bücherlisten konnten nicht geladen werden: {exc}"},
+            status_code=502,
+        )
+    if not vorschau.fragen:
+        stand = await run_in_threadpool(
+            lambda: domaene.lege_aus_iserv_an(einstellungen, vorschau, {}))
+        return _antwort(stand)
+    token = secrets.token_urlsafe(16)
+    vorschauen.clear()
+    vorschauen[token] = vorschau
+    return JSONResponse({
+        "ok": True, "token": token,
+        "auswahl": [
+            {"isbn": k.isbn, "titel": k.titel, "verlag": k.verlag, "faecher": list(k.faecher),
+             "jahrgaenge": list(k.jahrgaenge), "vorauswahl": [list(p) for p in k.vorauswahl]}
+            for k in vorschau.fragen
+        ],
+    })
 
 
 def _menueantwort(schreiben: Callable[[], domaene.Stand],

@@ -45,6 +45,15 @@
         class="glyphicon glyphicon-transfer" aria-hidden="true"></span>&nbsp;&nbsp;Mehrjahresbände</a></li>
       <li{% if aktiver_reiter == 'bestand' %} class="aktiv"{% endif %}><a href="/"{% if aktiver_reiter == 'bestand' %} aria-current="page"{% endif %}><span
         class="glyphicon glyphicon-equalizer" aria-hidden="true"></span>&nbsp;&nbsp;Bestand</a></li>
+      {#
+        Der Schuljahr-Reiter wie bei IServ (Kalender-Symbol, Name des
+        Schuljahrs), aber ohne Aufklappmenü: ein Klick öffnet sofort
+        „Schuljahr wechseln“ (Vorgabe vom 2026-12-04). Den Namen setzt kopf.js
+        aus GET /api/schuljahre; die Wahl gilt den Bücherlisten.
+      #}
+      <li id="schuljahr-reiter"><a href="#" id="schuljahr-oeffnen" role="button"
+        aria-haspopup="dialog"><span class="glyphicon glyphicon-calendar"
+        aria-hidden="true"></span>&nbsp;&nbsp;<span id="schuljahr-name">Schuljahr</span></a></li>
     </ul>
     <ul class="reiter reiter-rechts">
       {# Platzhalter: soll später auf eine Hilfeseite verlinken. #}
@@ -77,9 +86,10 @@
   </div>
 
   {#
-    VORLÄUFIG. Das Schuljahr soll hier einstellbar werden; wie der Dialog genau
-    aussieht und wie die Wahl an den Abruf weitergereicht wird, ist noch offen.
-    Bis dahin zeigt er nur, welches Schuljahr der letzte Abruf verwendet hat.
+    VORLÄUFIG. Für die Bücherlisten wählt der Reiter „Schuljahr“ das Schuljahr
+    (seit 2026-12-04); für den Abruf des Bestands folgt das noch
+    (docs/roadmap.md). Bis dahin zeigt dieser Dialog nur, welches Schuljahr der
+    letzte Abruf verwendet hat.
   #}
   <dialog id="einstellungen" class="dialog">
     <form method="dialog">
@@ -95,6 +105,24 @@
         <button type="submit" class="knopf">Schließen</button>
       </div>
     </form>
+  </dialog>
+  {#
+    „Schuljahr wechseln“ - nachgebaut nach dem IServ-Menü gleichen Namens
+    (gesehen am 2026-12-04): eine List-Group, je Schuljahr der Name und darunter
+    „Beginn - Ende“, das neueste oben, das gewählte blau; oben zusätzlich das
+    nächste Schuljahr mit „noch nicht in IServ“. Gefüllt von kopf.js.
+  #}
+  <dialog id="schuljahr-menue" class="iserv-modal" aria-labelledby="schuljahr-titel">
+    <div class="modal-header">
+      <h3 class="modal-title" id="schuljahr-titel">Schuljahr wechseln</h3>
+    </div>
+    <div class="modal-body">
+      <p class="schuljahr-meldung" id="schuljahr-meldung" hidden></p>
+      <div class="list-group" id="schuljahr-liste"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-default" id="schuljahr-abbrechen">Abbrechen</button>
+    </div>
   </dialog>
   <script src="/static/kopf.js"></script>
   {% block skripte %}{% endblock %}

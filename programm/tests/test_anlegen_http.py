@@ -1,0 +1,222 @@
+"""Schuljahr-Reiter und „Planungsdatei anlegen“ über HTTP (Vorgabe vom 2026-12-04).
+
+Derselbe Fake wie in ``test_planung_http.py``: IServ kennt 2025/2026 und
+2026/2027 (das laufende), 2024/2025 nicht mehr. Das Menü „Schuljahr wechseln“
+bietet dazu 2027/2028 an, „noch nicht in IServ“.
+"""
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+from test_planung_http import _BUECHER, ALT, DEUTSCH, KAUF, TERRA, FakeClient, _anmelden
+
+from app.main import create_app
+from app.settings import Einstellungen
+from conftest import TEST_BASIS_URL
+
+
+@pytest.fixture()
+def seiten(einstellungen: Einstellungen) -> TestClient:
+    application = create_app(einstellungen=einstellungen, client_factory=FakeClient)
+    with TestClient(application, base_url=TEST_BASIS_URL) as testclient:
+        _anmelden(testclient)
+        yield testclient
+
+
+def _zeilen(antwort: dict, isbn: str) -> list[tuple]:
+    buch = next(b for b in antwort["planung"]["buecher"] if b["isbn"] == isbn)
+    return sorted((z["fach"], z["jahrgang"], z["leihbar"], z["eingefuehrt_ab"],
+                   z["ausgemustert_nach"]) for z in buch["planung"])
+
+
+def _anlegen(seiten: TestClient, schuljahr: str, weg: str, **mehr) -> dict:
+    antwort = seiten.post("/api/buchplanung/anlegen",
+                          json={"schuljahr": schuljahr, "weg": weg, **mehr})
+    assert antwort.status_code == 200, antwort.text
+    return antwort.json()
+
+
+def _anlegen_wie_vorgeschlagen(seiten: TestClient, schuljahr: str, weg: str) -> dict:
+    """Anlegen; fragt der Server nach Fach und Jahrgang, gilt die Vorauswahl."""
+    antwort = _anlegen(seiten, schuljahr, weg)
+    if "token" not in antwort:
+        return antwort
+    return _anlegen(seiten, schuljahr, weg, token=antwort["token"],
+                    auswahl={b["isbn"]: b["vorauswahl"] for b in antwort["auswahl"]})
+
+
+def _waehle(seiten: TestClient, kennung: str) -> None:
+    antwort = seiten.post("/api/schuljahr", json={"kennung": kennung})
+    assert antwort.status_code == 200, antwort.text
+
+
+# ── Schuljahr ────────────────────────────────────────────────────────────────
+
+
+def test_die_schuljahre_mit_dem_naechsten_noch_nicht_in_iserv(seiten: TestClient) -> None:
+    daten = seiten.get("/api/schuljahre").json()
+    assert daten["ausgewaehlt"]["kennung"] == "2026/2027"
+    assert [(j["kennung"], j["in_iserv"]) for j in daten["schuljahre"]] == [
+        ("2027/2028", False), ("2026/2027", True), ("2025/2026", True)]
+    assert daten["schuljahre"][0]["name"] == "Schuljahr 27/28"
+    assert daten["schuljahre"][0]["zeitraum"] == "noch nicht in IServ"
+
+
+def test_der_reiter_oeffnet_das_menue_ohne_aufklappen(seiten: TestClient) -> None:
+    text = seiten.get("/buecherliste/fach").text
+    reiter = text.split('id="schuljahr-reiter"')[1].split("</li>")[0]
+    assert "glyphicon-calendar" in reiter and "dropdown" not in reiter
+    assert 'id="schuljahr-menue"' in text and "Schuljahr wechseln" in text
+
+
+def test_ein_schuljahr_das_es_nicht_gibt_wird_abgewiesen(seiten: TestClient) -> None:
+    antwort = seiten.post("/api/schuljahr", json={"kennung": "1999/2000"})
+    assert antwort.status_code == 400
+    assert "steht nicht zur Wahl" in antwort.json()["fehler"]
+
+
+def test_die_wahl_gilt_bis_zum_naechsten_start(einstellungen: Einstellungen) -> None:
+    application = create_app(einstellungen=einstellungen, client_factory=FakeClient)
+    with TestClient(application, base_url=TEST_BASIS_URL) as client:
+        _anmelden(client)
+        _waehle(client, "2025/2026")
+        assert client.get("/api/schuljahre").json()["ausgewaehlt"]["kennung"] == "2025/2026"
+    neu = create_app(einstellungen=einstellungen, client_factory=FakeClient)
+    with TestClient(neu, base_url=TEST_BASIS_URL) as client:
+        _anmelden(client)
+        assert client.get("/api/schuljahre").json()["ausgewaehlt"]["kennung"] == "2026/2027"
+
+
+# ── Anlegen aus IServ ────────────────────────────────────────────────────────
+
+
+def test_aus_iserv_mit_rueckblick_und_genehmigt_vom_system(seiten: TestClient) -> None:
+    frage = _anlegen(seiten, "2026/2027", "iserv")
+    # Terra: zwei Fächer, und in den Listen zweier Jahrgänge (5 im Vorjahr, 6 heuer).
+    assert [b["isbn"] for b in frage["auswahl"]] == [TERRA]
+    antwort = _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
+    # 2025/2026 ist das älteste Schuljahr mit Bücherlisten.
+    assert _zeilen(antwort, DEUTSCH) == [("Deutsch", 5, True, "vor 2026/2027", "")]
+    assert _zeilen(antwort, KAUF) == [("Latein", 5, False, "2026/2027", "")]
+    # Jg. 5 im Vorjahr, Jg. 6 heuer: dort neu, in Jg. 5 nach dem Vorjahr weg.
+    assert _zeilen(antwort, TERRA) == [
+        ("Erdkunde", 5, True, "vor 2026/2027", "2025/2026"),
+        ("Erdkunde", 6, True, "2026/2027", ""),
+        ("Politik", 5, True, "vor 2026/2027", "2025/2026"),
+        ("Politik", 6, True, "2026/2027", "")]
+    assert _zeilen(antwort, ALT) == [("Chemie", 9, True, "vor 2026/2027", "2025/2026")]
+    for buch in antwort["planung"]["buecher"]:
+        for zeile in buch["planung"]:
+            assert zeile["antrag_einfuehrung"]["ergebnis"] == "genehmigt"
+            assert zeile["antrag_einfuehrung"]["signatur"] == "System"
+            if zeile["ausgemustert_nach"]:
+                assert zeile["antrag_ausmusterung"]["signatur"] == "System"
+
+
+def test_eine_eingefuehrte_zeile_zeigt_ihr_jahr_statt_eingefuehrt(seiten: TestClient) -> None:
+    _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
+    text = seiten.get("/buecherliste/fach/Deutsch").text
+    assert '<span class="klein grau">vor 2026/2027</span>' in text
+
+
+def test_angelegt_wird_nie_ueber_eine_vorhandene_datei(seiten: TestClient) -> None:
+    _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
+    antwort = seiten.post("/api/buchplanung/anlegen",
+                          json={"schuljahr": "2026/2027", "weg": "iserv"})
+    assert antwort.status_code == 400
+    assert "schon eine Planungsdatei" in antwort.json()["fehler"]
+
+
+def test_mehrere_faecher_in_mehreren_jahrgaengen_fragen_nach(
+    seiten: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jahr = {j: list(b) for j, b in _BUECHER["2026/2027"].items()}
+    jahr[5].append((TERRA, "Terra 5/6", ["Erdkunde", "Politik"], "Klett", 25.0, True))
+    monkeypatch.setitem(_BUECHER, "2026/2027", jahr)
+
+    frage = _anlegen(seiten, "2026/2027", "iserv")
+    assert [b["isbn"] for b in frage["auswahl"]] == [TERRA]
+    terra = frage["auswahl"][0]
+    assert (terra["faecher"], terra["jahrgaenge"]) == (["Erdkunde", "Politik"], [5, 6])
+
+    # Ein Jahrgang ohne Fach wird abgewiesen; das Geholte bleibt.
+    falsch = seiten.post("/api/buchplanung/anlegen", json={
+        "schuljahr": "2026/2027", "weg": "iserv", "token": frage["token"],
+        "auswahl": {TERRA: [["Erdkunde", 5]]}})
+    assert falsch.status_code == 400
+    assert "Jahrgang 6" in falsch.json()["fehler"]
+
+    antwort = _anlegen(seiten, "2026/2027", "iserv", token=frage["token"],
+                       auswahl={TERRA: [["Erdkunde", 5], ["Politik", 6]]})
+    assert _zeilen(antwort, TERRA) == [("Erdkunde", 5, True, "vor 2026/2027", ""),
+                                       ("Politik", 6, True, "2026/2027", "")]
+
+
+def test_ein_unbekanntes_token_faengt_von_vorn_an(seiten: TestClient) -> None:
+    antwort = seiten.post("/api/buchplanung/anlegen", json={
+        "schuljahr": "2026/2027", "weg": "iserv", "token": "weg", "auswahl": {}})
+    assert antwort.status_code == 409
+    assert "noch einmal beginnen" in antwort.json()["fehler"]
+
+
+# ── Ein Schuljahr, das IServ noch nicht kennt ────────────────────────────────
+
+
+def test_das_naechste_schuljahr_aus_den_listen_des_vorjahrs(seiten: TestClient) -> None:
+    _waehle(seiten, "2027/2028")
+    leer = seiten.get("/buecherliste/fach").text
+    assert 'id="anlegen-menue"' in leer
+    assert "(Schuljahr noch nicht angelegt)" in leer
+    assert 'value="iserv" disabled' in leer
+
+    antwort = _anlegen(seiten, "2027/2028", "iserv_vorjahr")
+    assert antwort["planung"]["schuljahr"] == "2027/2028"
+    assert _zeilen(antwort, TERRA) == [("Erdkunde", 6, True, "2026/2027", ""),
+                                       ("Politik", 6, True, "2026/2027", "")]
+    # Was schon im Vorjahr fehlte, ist vor zwei Jahren ausgemustert: nicht dabei.
+    assert ALT not in {b["isbn"] for b in antwort["planung"]["buecher"]}
+
+
+def test_ohne_iserv_zeigen_die_seiten_die_datei_ohne_vergleich(seiten: TestClient) -> None:
+    _waehle(seiten, "2027/2028")
+    _anlegen(seiten, "2027/2028", "iserv_vorjahr")
+    fach = seiten.get("/buecherliste/fach/Deutsch").text
+    assert "Deutschbuch 5" in fach
+    assert "nicht in IServ" not in fach
+    assert "IServ-Vergleich" not in fach
+    assert "Schuljahr noch nicht angelegt" in fach      # „IServ-Stand benutzen“ gesperrt
+    jahrgaenge = seiten.get("/buecherliste/jahrgang").text
+    assert 'href="/buecherliste/jahrgang/5"' in jahrgaenge
+    liste = seiten.get("/buecherliste/jahrgang/5").text
+    assert "Laut Planungsdatei" in liste and "Deutschbuch 5" in liste
+    assert seiten.get("/buecherliste/aenderungen").status_code == 200
+    # Verlag und Jahrgang drucken IServ - das gibt es hier nicht.
+    antwort = seiten.get("/buecherliste/verlag/pdf?verlage_auswahl=alle")
+    assert antwort.status_code == 409
+
+
+# ── Kopie ────────────────────────────────────────────────────────────────────
+
+
+def test_die_kopie_braucht_die_datei_des_vorjahrs(seiten: TestClient) -> None:
+    _waehle(seiten, "2027/2028")
+    antwort = seiten.post("/api/buchplanung/anlegen",
+                          json={"schuljahr": "2027/2028", "weg": "kopie"})
+    assert antwort.status_code == 400
+    assert "keine Planungsdatei" in antwort.json()["fehler"]
+
+
+def test_die_kopie_der_vorjahresdatei(seiten: TestClient, einstellungen: Einstellungen) -> None:
+    _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
+    _waehle(seiten, "2027/2028")
+    menue = seiten.get("/buecherliste/fach").text
+    assert 'value="kopie" checked' in menue
+
+    antwort = _anlegen(seiten, "2027/2028", "kopie", abgelehnte_mitnehmen=False)
+    assert antwort["planung"]["schuljahr"] == "2027/2028"
+    # Nach 2025/2026 ganz ausgemustert: schon im Vorjahr weg, also nicht dabei.
+    assert ALT not in {b["isbn"] for b in antwort["planung"]["buecher"]}
+    # TERRA lief im Vorjahr in Jg. 6 weiter: das Buch bleibt samt alter Zeile.
+    assert ("Erdkunde", 5, True, "vor 2026/2027", "2025/2026") in _zeilen(antwort, TERRA)
+    pfad = einstellungen.buchplanung_pfad("2027/2028")
+    assert pfad is not None and pfad.is_file()

@@ -33,7 +33,7 @@ scheitert.
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, StringConstraints
 
@@ -110,6 +110,28 @@ class AbgleichAnfrage(BaseModel):
 
     schuljahr: str | None = None
     vorjahr: str | None = None
+
+
+class SchuljahrAnfrage(BaseModel):
+    """``POST /api/schuljahr`` - das Schuljahr, das die Bücherlisten zeigen."""
+
+    kennung: NichtLeer
+
+
+class AnlegenAnfrage(BaseModel):
+    """``POST /api/buchplanung/anlegen`` - eine neue Planungsdatei (Vorgabe vom 2026-12-04).
+
+    ``weg`` ist ``kopie``, ``iserv`` oder ``iserv_vorjahr``. Bei den beiden
+    Wegen aus IServ kommt beim ersten Mal die Frage nach Fach und Jahrgang
+    zurück, wenn ein Buch sie braucht, mit einem ``token``; die zweite
+    Anfrage bringt ``token`` und ``auswahl`` (ISBN -> [[Fach, Jahrgang], ...]).
+    """
+
+    schuljahr: NichtLeer
+    weg: Literal["kopie", "iserv", "iserv_vorjahr"]
+    abgelehnte_mitnehmen: bool = False
+    token: str | None = None
+    auswahl: dict[str, list[tuple[str, int]]] | None = None
 
 
 class _BuchplanungAnfrage(BaseModel):
@@ -327,6 +349,9 @@ MELDUNGEN: dict[str, str] = {
     "verlag": "Es fehlt der Verlag.",
     "kuerzel": "Bitte das Kürzel eintragen, mit dem bestätigt wird.",
     "schuljahr": "Es fehlt das Schuljahr, zu dem die Datei gehört.",
+    "weg": "Bitte wählen, wie die Planungsdatei angelegt wird.",
+    "kennung": "Es fehlt das Schuljahr, das gewählt wird.",
+    "auswahl": "Die Zuordnung von Fach und Jahrgang ist nicht lesbar.",
     "benutzer": "Bitte IServ-Benutzername und Passwort eingeben.",
     "passwort": "Bitte IServ-Benutzername und Passwort eingeben.",
 }

@@ -1059,11 +1059,13 @@ def test_ein_von_hand_angelegtes_buch_ohne_jahrgang_verschwindet(stand):
 def test_ein_buch_aus_iserv_ohne_jahrgang_verschwindet_auch(tmp_path, stand):
     """Ohne Jahrgang gehört ein Buch zu keinem Fach mehr - egal, woher es stammt.
 
-    Entfernen lässt sich nur ein Jahrgang mit Einführung; bei einem Buch aus
-    IServ ist das einer, dem jemand in Excel eine Einführung eingetragen hat.
+    Entfernen lässt sich nur ein Jahrgang mit einer Einführung zu diesem
+    Schuljahr oder später (seit 2026-12-04; eine ins Vorjahr oder früher ist
+    eingeführt); bei einem Buch aus IServ ist das einer, dem jemand in Excel
+    eine Einführung eingetragen hat.
     """
     stand = setze_planung(stand, isbn=DEUTSCH, fach="Deutsch", jahrgang=5,
-                          eingefuehrt_ab="2020/2021")
+                          eingefuehrt_ab="2026/2027")
     pfad = tmp_path / "Buchplanung.xlsx"
     schreibe_datei(pfad, stand)
     gelesen = lies_datei(pfad)

@@ -627,12 +627,12 @@ def test_veraltete_mtime_wird_mit_409_abgelehnt(
     assert "neu laden" in antwort.json()["fehler"]
 
 
-def test_eintragen_ohne_datei_meldet_den_fehlenden_abgleich(seiten: TestClient) -> None:
+def test_eintragen_ohne_datei_meldet_die_fehlende_datei(seiten: TestClient) -> None:
     antwort = seiten.post("/api/buchplanung/fach", json={
         "schuljahr": "2026/2027", "fach": "Deutsch", "kuerzel": "ABC", "datum": "2026-09-03", "mtime": 1.0,
     })
     assert antwort.status_code == 503
-    assert "aktualisieren" in antwort.json()["fehler"]
+    assert "Planungsdatei anlegen" in antwort.json()["fehler"]
 
 
 def test_unbekannte_isbn_wird_abgelehnt(seiten: TestClient, abgeglichen: dict) -> None:
@@ -655,10 +655,10 @@ def test_fehlende_mtime_ist_ein_deutscher_satz(seiten: TestClient, abgeglichen: 
 # ── Die Bedienelemente in den Bücherlisten-Seiten ────────────────────────────
 
 
-def test_ohne_datei_steht_der_knopf_zum_aktualisieren(seiten: TestClient) -> None:
+def test_ohne_datei_steht_der_knopf_zum_anlegen(seiten: TestClient) -> None:
     _anmelden(seiten)
     text = seiten.get("/buecherliste/fach").text
-    assert 'data-planung="abgleich"' in text
+    assert 'data-menue="anlegen-menue"' in text and 'id="anlegen-menue"' in text
     assert 'class="hinweis"' not in text
 
 
@@ -1991,10 +1991,10 @@ def test_die_aenderungsliste_ohne_anmeldung_zeigt_einen_hinweis(seiten: TestClie
     assert "Nicht angemeldet" in antwort.text
 
 
-def test_die_aenderungsliste_ohne_datei_bietet_den_abgleich_an(seiten: TestClient) -> None:
+def test_die_aenderungsliste_ohne_datei_bietet_das_anlegen_an(seiten: TestClient) -> None:
     _anmelden(seiten)
     text = seiten.get("/buecherliste/aenderungen").text
-    assert 'data-planung="abgleich"' in text
+    assert 'data-menue="anlegen-menue"' in text
     assert "<table" not in text
 
 

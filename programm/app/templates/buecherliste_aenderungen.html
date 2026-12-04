@@ -27,6 +27,7 @@
   {% if planung.mtime is not none %}data-mtime="{{ planung.mtime }}"{% endif %}
   data-ansicht="aenderungen"></div>
 {{ bp.fehlermenue(planung) }}
+{% if planung.mtime is none and anlegen %}{{ bp.anlegemenue(anlegen) }}{% endif %}
 {% endblock %}
 
 {% macro schuljahr_kurz(kennung) -%}
@@ -128,7 +129,7 @@
 
 {% block inhalt %}
 {% if planung.mtime is none %}
-<p class="hinweis">Für dieses Schuljahr ist noch nichts gespeichert. „Aus IServ aktualisieren“
+<p class="hinweis">Für dieses Schuljahr ist noch nichts gespeichert. „Planungsdatei anlegen“
   legt die Datei an; danach stehen hier die Einführungen und Ausmusterungen.</p>
 {% elif not eintraege %}
 <p class="hinweis">Für dieses Schuljahr ist keine Einführung und keine Ausmusterung eingetragen.</p>

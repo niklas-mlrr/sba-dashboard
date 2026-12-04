@@ -84,12 +84,14 @@ app/
     buecherliste.py GET /buecherliste/... (HTML, Datei verglichen mit IServ), GET .../fach/pdf (PDF
                     über buecherlisten.core)
     mehrjahresbaende.py  GET /mehrjahresbaende (HTML) + drei API-Routen
+    schuljahr.py    GET /api/schuljahre und POST /api/schuljahr (Reiter „Schuljahr“)
     system.py       GET /health      und POST /api/beenden
     gemeinsam.py    Vorlagen, Einstellungen aus dem Request, der 503-Leerfall
   rows.py           Raster -> Anzeigezeilen, lies_tabelle -> Tabellenstand
   buecherlisten.py  Bücherlisten laden und nach Fach/Verlag/Jahrgang ordnen
   mehrjahresbaende.py  Dateiort, Erzeugen, eine Marke schreiben (über
                     mehrjahresbaende.core)
+  schuljahr.py      Die Schuljahre aus IServ und das ausgewählte (je Programmsitzung)
   excel.py          Laden, Sperren, Schreiben, Prüfen einer Mappe
   refresh.py        IServ-Abruf mit instanzgebundenem Fortschritt
   sitzung.py        Die Anmeldung: ein Client, ein Zeitschloss, kein Leck
@@ -448,6 +450,15 @@ liegt der Stand weiter auf dem Gruppenlaufwerk und ist ohne dieses Programm
 lesbar. Je Schuljahr eine eigene Datei, weil der Stand des Vorjahres beim
 Wechsel nicht überschrieben, sondern zum Nachschlagen liegen bleiben soll;
 der Dateiname trägt das Schuljahr (`Einstellungen.buchplanung_pfad`).
+
+**Das ausgewählte Schuljahr, nicht das laufende** (seit 2026-12-04). Der
+Reiter „Schuljahr“ wählt, welches Schuljahr die Bücherlisten zeigen, bis zum
+nächsten Programmstart (`app/schuljahr.py`, `app.state.schuljahr`). Angeboten
+wird dabei auch das Schuljahr nach dem neuesten in IServ, weil die Planung
+beginnt, bevor IServ es anlegt. Für dieses Schuljahr zeigen die Seiten die
+Datei allein, ohne Vergleich (`Buecherlisten.in_iserv`, `ohne_vergleich`);
+Bestand und Mehrjahresbände bleiben vorerst beim laufenden. Angelegt wird die
+Datei auf einem von drei Wegen (`buecherlisten/planung/anlegen.py`).
 
 Schlüssel ist dabei immer die **Kennung** des Schuljahrs (`2026/2027`), nie
 sein Anzeigename (`Schuljahr 26/27`). IServ liefert beides im selben Objekt,

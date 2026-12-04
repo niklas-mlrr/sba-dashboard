@@ -413,6 +413,128 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     };
   }
 
+  // ── Planungsdatei anlegen (Vorgabe vom 2026-12-04) ─────────────────────────
+  //
+  // Der erste Klick auf „Anlegen“ schickt den Weg. Kommt ein ``token``
+  // zurück, fragt der Server nach Fach und Jahrgang: je Buch eine Tabelle,
+  // Fächer in den Zeilen, Jahrgänge in den Spalten, vorbelegt mit der
+  // Vorauswahl. Der zweite Klick schickt die Häkchen mit demselben Token.
+  // Wird das Menü geschlossen, beginnt das Anlegen beim nächsten Öffnen neu.
+
+  function zeigeAuswahl(dialog, buecher) {
+    const ziel = dialog.querySelector("[data-anlegen-tabellen]");
+    ziel.replaceChildren(...buecher.map((buch) => {
+      const block = document.createElement("div");
+      block.className = "anlegen-buch";
+      block.dataset.isbn = buch.isbn;
+      const titel = document.createElement("h4");
+      titel.textContent = buch.titel + " ";
+      const zusatz = document.createElement("small");
+      zusatz.textContent = buch.isbn + (buch.verlag ? " · " + buch.verlag : "");
+      titel.appendChild(zusatz);
+      const tabelle = document.createElement("table");
+      tabelle.className = "anlegen-matrix";
+      const kopf = tabelle.createTHead().insertRow();
+      kopf.appendChild(document.createElement("th"));
+      for (const jahrgang of buch.jahrgaenge) {
+        const zelle = document.createElement("th");
+        zelle.textContent = "Jg. " + jahrgang;
+        kopf.appendChild(zelle);
+      }
+      const vorauswahl = new Set(buch.vorauswahl.map(([fach, jg]) => fach + "\u0000" + jg));
+      const koerper = tabelle.createTBody();
+      for (const fach of buch.faecher) {
+        const zeile = koerper.insertRow();
+        const name = document.createElement("th");
+        name.textContent = fach;
+        zeile.appendChild(name);
+        for (const jahrgang of buch.jahrgaenge) {
+          const haken = document.createElement("input");
+          haken.type = "checkbox";
+          haken.dataset.fach = fach;
+          haken.dataset.jahrgang = String(jahrgang);
+          haken.checked = vorauswahl.has(fach + "\u0000" + jahrgang);
+          haken.setAttribute("aria-label", fach + ", Jahrgang " + jahrgang);
+          zeile.insertCell().appendChild(haken);
+        }
+      }
+      block.append(titel, tabelle);
+      return block;
+    }));
+    dialog.querySelector("[data-anlegen-wege]").hidden = true;
+    dialog.querySelector("[data-anlegen-auswahl]").hidden = false;
+  }
+
+  function gewaehlt(dialog) {
+    const auswahl = {};
+    for (const block of dialog.querySelectorAll(".anlegen-buch")) {
+      auswahl[block.dataset.isbn] = [...block.querySelectorAll("input:checked")]
+        .map((haken) => [haken.dataset.fach, Number(haken.dataset.jahrgang)]);
+    }
+    return auswahl;
+  }
+
+  function setzeAnlegenZurueck(dialog) {
+    delete dialog.dataset.token;
+    delete dialog.dataset.weg;
+    dialog.querySelector("[data-anlegen-tabellen]").replaceChildren();
+    dialog.querySelector("[data-anlegen-auswahl]").hidden = true;
+    dialog.querySelector("[data-anlegen-wege]").hidden = false;
+  }
+
+  async function legeAn(dialog) {
+    const koerper = { schuljahr: dialog.dataset.schuljahr };
+    if (dialog.dataset.token) {
+      Object.assign(koerper, { weg: dialog.dataset.weg, token: dialog.dataset.token,
+                               auswahl: gewaehlt(dialog) });
+    } else {
+      const weg = dialog.querySelector('input[name="anlegen-weg"]:checked');
+      if (!weg) {
+        meldeImMenue(dialog, "Bitte wählen, wie die Planungsdatei angelegt wird.");
+        return;
+      }
+      Object.assign(koerper, {
+        weg: weg.value,
+        abgelehnte_mitnehmen: dialog.querySelector('[data-anlegen="abgelehnte"]').checked,
+      });
+    }
+    meldeImMenue(dialog, "");
+    const schleier = verschleiere(dialog, koerper.weg === "kopie" || koerper.token
+      ? "Wird angelegt…" : "Wird aus IServ geholt…");
+    let antwort;
+    let daten;
+    try {
+      antwort = await fetch("/api/buchplanung/anlegen", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(koerper),
+      });
+      daten = await antwort.json().catch(() => ({}));
+    } catch (fehler) {
+      schleier.weg();
+      meldeImMenue(dialog, "Der Server ist nicht erreichbar: " + fehler);
+      return;
+    }
+    schleier.weg();
+    if (!antwort.ok) {
+      // Die geholten Listen sind weg (409): von vorn, mit dem Grund im Fuß.
+      if (antwort.status === 409 && koerper.token) setzeAnlegenZurueck(dialog);
+      meldeImMenue(dialog, daten.fehler || "Das Anlegen ist fehlgeschlagen.");
+      return;
+    }
+    if (daten.token) {
+      dialog.dataset.token = daten.token;
+      dialog.dataset.weg = koerper.weg;
+      zeigeAuswahl(dialog, daten.auswahl);
+      return;
+    }
+    verschleiere(dialog, "Angelegt");
+    setTimeout(() => window.location.reload(), 600);
+  }
+
+  const anlegenMenue = document.getElementById("anlegen-menue");
+  if (anlegenMenue) anlegenMenue.addEventListener("close", () => setzeAnlegenZurueck(anlegenMenue));
+
   // Escape schließt ein Menü - aber nicht, während es speichert.
   document.addEventListener("cancel", (ereignis) => {
     if (ereignis.target.dataset && ereignis.target.dataset.speichert) ereignis.preventDefault();
@@ -440,7 +562,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     const stand = mtime();
     if (stand === null && pfad !== "/api/buchplanung/abgleich") {
       meldeImMenue(dialog, "Für dieses Schuljahr ist noch nichts gespeichert. Bitte zuerst " +
-                           "„Aus IServ aktualisieren“.");
+                           "die Planungsdatei anlegen.");
       return;
     }
     meldeImMenue(dialog, "");
@@ -1112,6 +1234,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (art === "abbrechen") { knopf.closest("dialog").close(); return; }
     if (art === "meldung-schliessen") { knopf.closest("dialog").close(); return; }
     if (art === "speichern") { speichere(); return; }
+
+    if (art === "anlegen") { legeAn(knopf.closest("dialog")); return; }
 
     if (art === "abgleich") {
       sende("/api/buchplanung/abgleich", {}, null);

@@ -72,7 +72,9 @@ gesehen hatte. Seitdem ist es umgekehrt:
   Schuljahr oder vorher, ausgemustert nach diesem Schuljahr oder später
   (`wirkt_im_schuljahr`). Ein Buch in zwei Fächern muss in beiden stimmen, ein
   Mehrjahresband in jedem Jahrgang.
-* **Der Abgleich** legt die Datei an und nimmt danach neue ISBNs auf, samt
+* **Angelegt** wird die Datei auf einem von drei Wegen (siehe „Die Datei
+  anlegen“). **Der Abgleich** (`POST /api/buchplanung/abgleich`, ohne Knopf
+  auf den Seiten) nimmt neue ISBNs auf, samt
   der Ausmusterung nach dem Vorjahr für ihre weggefallenen Paare. Ein Buch,
   das aus IServ verschwindet, bleibt mit allem, was dazu eingetragen ist; es
   ist eine Abweichung, kein Aufräumen. Die übrigen Bücher lässt der Abgleich,
@@ -88,6 +90,55 @@ jedem Schreiben neu gesetzt.
 Gelesen wird über die **Spaltenüberschriften** in Zeile 1, nicht über feste
 Buchstaben: wer in Excel eine Spalte einfügt, soll danach nicht stillschweigend
 die falsche Spalte beschrieben bekommen.
+
+## Die Datei anlegen: drei Wege
+
+Vorgabe vom 2026-12-04 (`anlegen.py`). Solange es für das ausgewählte
+Schuljahr (Reiter „Schuljahr“, `app/schuljahr.py`) keine Datei gibt, steht im
+Kopf der Bücherlisten-Seiten „Planungsdatei anlegen“. Das Menü bietet:
+
+1. **Kopie der Planungsdatei des Vorjahrs** (`kopiere_vorjahr`). Weg fallen
+   Bücher, die schon vor zwei Jahren ganz ausgemustert wurden: jede ihrer
+   Zeilen endet nach dem Vorvorjahr oder früher (eine abgelehnte
+   Ausmusterung zählt nicht). Ein Buch, das nach dem Vorjahr ausgemustert
+   wurde, bleibt - um diese geht es bei den Rücklagen -, ebenso die alte
+   Zeile eines Buchs, das anderswo weiterläuft. Geleert werden Kürzel und
+   Datum der Fachkonferenzleitung (auch die Wartemarke): sie galten der
+   Liste des Vorjahrs. Mit „abgelehnte Anträge mitnehmen“ bleibt alles
+   Abgelehnte stehen; sonst fällt eine Zeile mit abgelehnter Einführung weg,
+   und eine abgelehnte Ausmusterung wird samt Begründung geleert. Alles
+   andere - Planung, genehmigte und offene Anträge, Bemerkungen, die Angaben
+   der Buchreihen, Rücklagen - geht mit.
+2. **Die Bücherlisten dieses Schuljahrs aus IServ** und
+3. **die Bücherlisten des Vorjahrs aus IServ** (`plane_aus_iserv`) - der
+   dritte Weg für die Zeit, in der IServ das neue Schuljahr noch nicht
+   angelegt hat, die Planung aber schon beginnt. Dort stehen die Listen des
+   Vorjahrs für das neue Schuljahr; eine Ausmusterung wird nicht erkannt
+   (was im Vorjahr schon fehlte, ist vor zwei Jahren ausgemustert).
+
+Für 2. und 3. gilt:
+
+* **Rückblick** (`lade_verlauf`, `einfuehrung`): so weit IServ Bücherlisten
+  liefert, auch archivierte Schuljahre, je **(Buch, Jahrgang, leihbar)**. Die
+  Einführung ist das erste Schuljahr, seit dem das Buch ohne Unterbrechung
+  und mit demselben „leihbar“ in der Liste des Jahrgangs steht. Stand es
+  schon im ältesten abrufbaren Schuljahr, heißt sie „vor <ältestes + 1>“,
+  etwa „vor 2017/2018“. Geholt wird nur, solange noch ein Buch zurückreicht.
+* **Fach je Jahrgang**: IServ kennt Fächer nur an der Buchreihe. Hat sie
+  mehrere Fächer und steht sie in den Listen mehrerer Jahrgänge (heuer oder,
+  bei Weg 2, als Ausmusterung im Vorjahr), fragt das Menü in einer Tabelle
+  Fach × Jahrgang, was gilt (`Kandidat.braucht_auswahl`); jeder Jahrgang
+  braucht ein Fach. Vorbelegt ist, was die Datei des Vorjahrs für das Buch
+  führt, sonst alles. Ohne Frage gilt jedes Fach in jedem Jahrgang. Das Jahr
+  des Rückblicks steht in jedem Fach, das für den Jahrgang gewählt ist.
+* **Genehmigt von „System“**: jede Einführung und jede Ausmusterung bis zum
+  Vorjahr, mit dem Tag des Anlegens (`SIGNATUR_SYSTEM`).
+* Bei Weg 2 endet nach dem Vorjahr, was dort leihbar war und jetzt fehlt
+  oder ein Kaufbuch ist (dann mit einer neuen Zeile ab diesem Schuljahr).
+
+Angelegt wird nie über eine vorhandene Datei. Braucht kein Buch die Frage,
+schreibt der erste Klick; sonst hält der Server das Geholte, bis die Auswahl
+kommt (`app.state.anlegen`, eine Vorschau je Anwendung).
 
 ## Welche Bücher in der Datei stehen
 
@@ -233,8 +284,12 @@ Ein Abgleich, der ein Buch aus IServ mitbringt, geht nicht durch
 Jahrgang)-Paare, in denen das Buch schon eingeführt ist, und die, für die eine
 Einführung geplant ist. Unterschieden werden sie an der **Einführung**: eine
 Zeile ohne ist eingeführt (so kommen die Paare aus den Bücherlisten an), eine
-Zeile mit ist geplant — auch dann, wenn ihr Schuljahr schon erreicht ist.
-Daran hängen zwei Dinge:
+Zeile mit ist geplant — auch dann, wenn ihr Schuljahr das der Datei ist.
+Seit 2026-12-04 zählt außerdem als eingeführt, wessen Einführung ins Vorjahr
+oder früher fällt, auch „vor …“ (`ist_eingefuehrt`) - so kommen die Zeilen
+einer aus IServ angelegten Datei an. Das Menü zeigt dann die Jahreszahl statt
+„eingeführt“, und das Schuljahr „vor 2017/2018“ rechnet wie 2016/2017
+(`schuljahr_zahl`). Daran hängen zwei Dinge:
 
 * Das Planungsmenü lässt die Einführung eines eingeführten Jahrgangs nicht
   ändern und ihn nicht entfernen — offen ist nur die Ausmusterung. Ein
@@ -659,8 +714,9 @@ und fällt beim nächsten Speichern weg.
 Fächer und Jahrgänge, die IServ im selben Dialog führt, lassen sich hier nicht
 ändern: sie kommen aus den Bücherlisten, nicht aus der Buchreihe.
 
-Die Datei gilt je Schuljahr. Eine neue Datei für das nächste Schuljahr bringt
-die geänderten Angaben des Vorjahrs **nicht** mit (`docs/roadmap.md`).
+Die Datei gilt je Schuljahr. Eine neue Datei bringt die geänderten Angaben des
+Vorjahrs nur als Kopie der Vorjahresdatei mit (siehe „Die Datei anlegen“);
+aus IServ angelegt, gelten die Werte aus IServ.
 
 ## Leihbar je Fach und Jahrgang
 
@@ -757,6 +813,7 @@ aus IServ.
 | `aenderungen.py` | die Änderungsliste: Anträge, Abschnitte, Reihenfolge |
 | `mappe.py` | die Arbeitsmappe lesen und schreiben (openpyxl) |
 | `laden.py` | beide Schuljahre aus IServ, über `../core/daten.py` |
+| `anlegen.py` | eine neue Datei: Kopie, oder aus IServ mit Rückblick und Fach je Jahrgang |
 | `abgleich.py` | zusammenführen und die einzelnen Eintragungen |
 | `vergleich.py` | die Datei mit IServ vergleichen, je Buch |
 | `zusatz.py`, `farben.py` | Zusatz hinter dem Jahrgang und die Farben der Fach-Ansicht |

@@ -17,6 +17,7 @@
   {% if planung.mtime is not none %}data-mtime="{{ planung.mtime }}"{% endif %}
   data-ansicht="{{ ansicht }}"></div>
 {{ bp.fehlermenue(planung) }}
+{% if planung.mtime is none and anlegen %}{{ bp.anlegemenue(anlegen) }}{% endif %}
 {% endblock %}
 
 {#

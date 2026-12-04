@@ -29,6 +29,7 @@ from buecherlisten.planung import (
     UngueltigesSchuljahr,
     fach_bestaetigung,
     fach_status,
+    ist_eingefuehrt,
     planungs_status,
     planungs_zusatz,
     schuljahr_zahl,
@@ -121,13 +122,14 @@ def _zeilen_je_isbn_und_fach(planung: Buchplanung) -> dict[str, dict[str, list[d
                 status = planungs_status(zeile, planung.schuljahr)
                 je_fach.setdefault(fach, []).append({
                     "jahrgang": jahrgang,
-                    # ``aktuell`` heißt: die Zeile hat keine Einführung. Das
-                    # Buch ist dort schon eingeführt - so kommen die Paare aus
-                    # den Bücherlisten dieses Schuljahrs und des Vorjahrs an;
-                    # zu entscheiden ist nur noch die Ausmusterung. Ein
-                    # geplanter Jahrgang trägt eine Einführung und lässt sich
-                    # deshalb ganz ändern und entfernen.
-                    "aktuell": not zeile.eingefuehrt_ab,
+                    # ``aktuell`` heißt: das Buch ist dort schon eingeführt -
+                    # ohne Einführung (so kommen die Paare aus einem Abgleich
+                    # an) oder mit einer ins Vorjahr oder früher, auch „vor …“
+                    # (``ist_eingefuehrt``, Vorgabe vom 2026-12-04). Zu
+                    # entscheiden ist nur noch die Ausmusterung; im Menü steht
+                    # die Jahreszahl, ohne sie „eingeführt“. Ein geplanter
+                    # Jahrgang lässt sich ganz ändern und entfernen.
+                    "aktuell": ist_eingefuehrt(zeile, planung.schuljahr),
                     "leihbar": zeile.leihbar,
                     # Schaltet man „leihbar“ an einer Zeile um, die schon vor
                     # diesem Schuljahr galt, endet sie mit dem Vorjahr und eine
