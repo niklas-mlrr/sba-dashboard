@@ -8,7 +8,7 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
-## WebDAV statt Netzlaufwerk (2026-12-03) — in Prüfung, noch nichts gebaut
+## WebDAV statt Netzlaufwerk (2026-12-03) — gemessen, Umbauplan wartet auf Freigabe
 
 Idee: Das Dashboard liest und schreibt die Mappen direkt über das WebDAV von
 IServ, damit vor allem zu Hause kein Netzlaufwerk eingerichtet werden muss.
@@ -33,25 +33,77 @@ Schule, Ordner `Files`:
   beim MOVE als getaggte If-Liste (`<url> (<token>)`) mitgehen, sonst prüft der
   Server es auch an der Nachbardatei. Lokal (wsgidav) hob der MOVE die eigene
   Sperre auf - am IServ noch nicht gemessen.
-- **Excel über ein Windows-Netzlaufwerk geöffnet:** Excel setzt eine
-  WebDAV-Sperre, `lockdiscovery` nennt den IServ-Benutzer als Besitzer; LOCK,
-  PUT und MOVE des Skripts bekommen 423. Die `~$`-Datei ist per WebDAV sichtbar,
-  der Name darin aber mit `_benutzer_aus_sperrdatei` nicht lesbar. „Geöffnet
-  von …" käme also aus der WebDAV-Sperre.
+- **Excel über ein Windows-WebDAV-Netzlaufwerk geöffnet (2026-12-03):** Excel
+  setzt eine WebDAV-Sperre, `lockdiscovery` nennt den IServ-Benutzer als
+  Besitzer; LOCK, PUT und MOVE des Skripts bekommen 423.
+- **Schulrechner, Excel über das Schullaufwerk (SMB), 2026-12-04:** keine
+  WebDAV-Sperre. Einziges Zeichen ist die `~$`-Datei (Name lesbar: der in Office
+  eingetragene Name des Rechners, nicht der IServ-Benutzer). LOCK (200), PUT
+  (204) und MOVE (204) des Skripts gehen durch, während Excel die Datei offen
+  hat - **IServ schützt zwischen SMB und WebDAV nichts.** Nach dem Schließen
+  verschwindet die `~$`-Datei, es bleibt nichts liegen.
+- **MOVE hebt am IServ die eigene Sperre auf** (wie bei wsgidav): nach dem
+  Ersetzen neu sperren oder gar nicht mehr gesperrt annehmen.
+- **Mac, Finder mit `https://…/webdav/`, 2026-12-04:** Finder setzt eine
+  WebDAV-Sperre, Besitzer `http://www.apple.com/webdav_fs/` (kein Name), aber
+  nur zeitweise: beobachtet 13:58:04 bis vor 13:58:53, Excel war bis etwa
+  14:00 offen, danach nur noch die `~$`-Datei. Solange die Sperre steht, 423 für
+  das Skript. Die `~$`-Datei ist erst leer, dann steht der Name in **Mac Roman**
+  darin (cp1252 las "MŸller"; seit 2026-12-04 liest `app/excel.py` beides).
+  ⚠️ **Nach Öffnen, Speichern und Schließen in Excel war die Datei 0 Byte
+  groß.** Vermutete Ursache (nicht gemessen): Finder lädt ohne `Content-Length`
+  (chunked) hoch, und der Server speichert den Inhalt nicht. Für das Dashboard
+  ohne Belang (es schickt die Länge mit), aber: Mappen am Mac **nicht** über ein
+  Finder-WebDAV-Laufwerk in Excel bearbeiten.
+- **Mac, Finder mit `smb://iserv-trg-oha.de`:** keine Verbindung (vermutlich nur
+  im Schulnetz erreichbar - noch zu klären, wo der Mac war).
 
-Offen, bevor ein Umbauplan geschrieben wird:
+- **Excel am Schulrechner speichert auch, während das Skript die WebDAV-Sperre
+  hält** (`--excel-test`, 2026-12-04). Der Schutz fehlt also in beide
+  Richtungen.
+- **Ordnerübersicht:** oberste Ebene `Files, Groups, Homepage, Print, Temp,
+  Windows`. Unter `Groups` stehen nur die Gruppen, in denen der Benutzer
+  Mitglied ist (hier u. a. „Buchausleihe Admins").
 
-1. Dasselbe vom **Schulrechner** (Schullaufwerk, SMB) und vom **Mac** (`smb://`
-   und `https://…/webdav/`), mit `--beobachten` (bleibt eine Sperre nach dem
-   Schließen liegen?) und `--excel-test`.
-2. Übersicht der Gruppenordner (Skript ohne `--ordner`).
-3. Datenschutz: Mappen mit personenbezogenen Zahlen auf Privatgeräten - mit der
+Folgerung: Die WebDAV-Sperre zeigt ein Öffnen in Excel nur bei einem
+WebDAV-Laufwerk an, und am Mac nicht einmal dort durchgehend; gegen Excel über
+SMB schützt sie in keiner Richtung. Verlässlich ist nur die `~$`-Datei. Das
+Dashboard muss vor jedem Schreiben selbst nach ihr sehen (wie heute im
+Pfadbetrieb) und nimmt die WebDAV-Sperre als zusätzlichen Hinweis und als
+Schutz gegen ein zweites Dashboard. Restrisiko: Excel öffnet die Mappe in den
+Sekunden zwischen Prüfung und MOVE.
+
+Offen:
+
+1. Mac per `smb://`: wo getestet (Schule oder zu Hause)? Für den Umbau ohne
+   Belang.
+2. Datenschutz: Mappen mit personenbezogenen Zahlen auf Privatgeräten - mit der
    Schule zu klären.
 
-Der Umbau selbst wäre eine Schicht „Ablage" mit zwei Umsetzungen (Pfad wie
-heute, WebDAV), über die alles läuft, was heute einen `Path` anfasst: Mappe,
-Sperrdatei, Backups, Sidecar-Cache, Planungs- und Mehrjahresbände-Datei,
-Suche nach der Mappe des Jahres. Tests gegen `wsgidav` in der CI.
+### Umbauplan (Entwurf 2026-12-04, wartet auf Freigabe)
+
+1. **Schicht „Ablage"** (`app/ablage.py`), Umsetzungen Pfad (heutiges
+   Verhalten) und WebDAV (`requests`). Darüber läuft alles, was das Dashboard
+   liest und schreibt: Mappe, Planungs- und Mehrjahresbände-Datei, Backups,
+   Suche nach der Mappe des Jahres, Abruf. openpyxl lädt und speichert dafür im
+   Speicher. Die Kommandozeilenwerkzeuge bleiben beim Pfad; Sidecar-Cache und
+   Einstellungen liegen bei WebDAV lokal.
+2. **Speichern über WebDAV:** LOCK (kurze Laufzeit) → in der Ordnerliste nach
+   `~$`/`.~lock` sehen (vorhanden: 423 mit Namen) → `getlastmodified` gegen den
+   erwarteten Stand (sonst Konflikt) → Backup per COPY → PUT in eine
+   Nachbardatei mit `Content-Length` und `If-Unmodified-Since` → Größe
+   kontrollieren (0 Byte ist nie Erfolg) → MOVE mit getaggter If-Liste. Die
+   Sperre gilt nur fürs Speichern; MOVE hebt sie auf, bei Fehlern UNLOCK und
+   Nachbardatei löschen.
+3. **„Geöffnet von …":** Name aus der `~$`-Datei (cp1252 oder Mac Roman), sonst
+   Besitzer der WebDAV-Sperre, beim Apple-Eintrag „auf einem Mac geöffnet".
+4. **Einstellungen:** Domain, Anmeldung wie beim Abruf, Ordnerbrowser nur mit
+   `Files` und `Groups` → Gruppenordner; `Groups` selbst nicht wählbar.
+   Unterordner (`backups/` usw.) per MKCOL.
+5. **Tests:** `wsgidav` als Fixture in der CI; die API-Tests laufen gegen beide
+   Ablagen, dazu `~$` vorhanden, fremde Änderung, Sperre, 0-Byte-Schutz.
+6. **Commits:** Ablage + Pfad-Umsetzung ohne Verhaltensänderung → WebDAV mit
+   Tests → Einstellungen und Ordnerbrowser → Doku.
 
 ## Die Buchplanung (2026-09-19) — gebaut
 
