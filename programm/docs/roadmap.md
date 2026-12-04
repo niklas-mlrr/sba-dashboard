@@ -75,10 +75,20 @@ Sekunden zwischen Prüfung und MOVE.
 
 Offen:
 
-1. Mac per `smb://`: wo getestet (Schule oder zu Hause)? Für den Umbau ohne
-   Belang.
-2. Datenschutz: Mappen mit personenbezogenen Zahlen auf Privatgeräten - mit der
-   Schule zu klären.
+1. **Zweiter, ruhiger Testdurchgang** (Wunsch von Niklas, 2026-12-04): je Weg
+   (Schulrechner SMB, Mac Finder-WebDAV; optional Windows-WebDAV zu Hause, Mac
+   `smb://` im Schul-WLAN) nacheinander `--nur-lesen` → `--beobachten` mit
+   notierten Uhrzeiten (offen 30 s, speichern, 90 s, schließen, 30 s) →
+   `--nur-lesen` (0-Byte-Probe) → `--excel-test` → `--nur-lesen`. Der Excel-Test
+   fragt seit `afdea2e` nach der Beobachtung, misst das Speichern an der
+   Änderungszeit und sagt, warum die Frage ausbleibt (keine eigene Sperre
+   bekommen = Datei schon gesperrt).
+2. Datenschutz: Die Mappen enthalten nur Buchdaten, keine Schülerdaten; in der
+   Planungsdatei stehen Signaturen der bearbeitenden Lehrkräfte. Kurze Nachfrage
+   bei der Schule, kein Hindernis.
+
+Mac per `smb://` scheiterte über Hotspot und zu Hause: SMB ist nur im
+Schulnetz erreichbar. Für zu Hause bleibt WebDAV.
 
 ### Umbauplan (Entwurf 2026-12-04, wartet auf Freigabe)
 
