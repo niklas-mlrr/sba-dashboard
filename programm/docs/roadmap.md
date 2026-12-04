@@ -8,47 +8,48 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
-## Zeitstrahl im Menü „Inzwischen geändert" (2026-12-04) — gebaut, Regel offen
+## Zeitstrahl im Menü „Inzwischen geändert" (2026-12-04) — Kettenregel gebaut
 
 Hat jemand anderes einen Eintrag geändert, während sein Buchmenü offen war,
 zeigt das Menü „Inzwischen geändert" Einführung und Ausmusterung je strittigem
 Jahrgang als Zeitstrahl: links der neue Stand, rechts die Eingabe, in der Mitte
-das Ergebnis mit den Schuljahren (`zeitstrahl`, `mitZeitstrahl`,
+das Ergebnis mit den Schuljahren (`zeitstrahl`, `kette`, `mitZeitstrahl`,
 `zeitstrahlBild` in `app/static/buchplanung.js`; Mockups D und E im
-Design-Canvas „Unterschiede-Menü Mockup"). Gebaut ist die Regel mit dem Stand
-beim Öffnen (`vorher`): Zeilen beider Seiten werden zugeordnet (Schlüssel, sonst
-„leihbar" und Reihenfolge), ein Häkchen gibt es nur, wo beide „ab" bzw. „bis"
-verschieden geändert haben; gezeigt wird ein Jahrgang nur bei Häkchen oder
-Überschneidung.
+Design-Canvas „Unterschiede-Menü Mockup").
 
-**Offen — Niklas entscheidet:** statt dessen die Kettenregel ohne `vorher`. Je
-Jahrgang folgen Einführung (bzw. „eingeführt") und Ausmusterung derselben Art
-(leihbar / nicht leihbar) abwechselnd; „keine Ausmusterung" zählt als Glied am
-Ende; bei gleichem Jahr kommt die Einführung zuerst. Kommen zwei Glieder als
-nächstes in Frage, ist das ein Konflikt; ab da wird jeder Punkt einzeln gewählt.
-Bei Einführungen zählen die nächsten zwei in Zeitfolge, bei Ausmusterungen jede
-derselben Art (sonst beginnt Jg. 7 aus Mockup D zu spät, und zwei alternative
-neue Zeilen fügen sich still zur Kette). Gleiche Punkte beider Seiten wären
-vorgewählt.
+**Regel (Niklas, 2026-12-04):** Neuer Stand und Eingabe werden je Jahrgang als
+Kette verglichen. Punkte sind „ab“ (leer: seit jeher) und „bis“ (leer: ohne
+Ausmusterung), je mit „leihbar“ und eigener Bemerkung. Auf jede Einführung muss
+eine Ausmusterung derselben Art folgen oder nichts mehr („ohne
+Ausmusterung“), auf jede Ausmusterung eine Einführung oder nichts; im selben
+Schuljahr kommt die Einführung zuerst. Wo das nicht aufgeht, steht der
+Abschnitt im Menü: ab dem Punkt, auf den der erste falsche folgt, bis zu dem,
+ab dem alles richtig folgt. Er wächst, bis darin „alles links" wie „alles
+rechts" aufgeht. Darin hat jeder Punkt, der nur auf einer Seite steht, ein
+eigenes Häkchen (vorgewählt: die Eingabe); geht die Wahl nicht auf, sagt das
+Menü, wo, und „Übernehmen" ist gesperrt.
 
-Sonderfälle, an denen die Entscheidung hängt (Mockup E):
+`vorher` (Entscheidung nach Abwägung) dient nur dazu, Löschungen zu erkennen:
+Hat eine Seite einen Punkt entfernt und die andere ihn nicht angefasst, fällt er
+ohne Frage weg; hat die andere seine Bemerkung geändert, bleibt er und steht zur
+Wahl. Ohne `vorher` wäre jede Änderung der anderen Seite eine Frage gewesen.
 
-1. Dort Einführung verschoben, hier nur „bis" ergänzt — heute ohne Frage, mit
-   der Kettenregel eine Frage.
-2. Eine Seite löscht „bis", die andere ändert es — heute ein Häkchen bei
-   „bis –"; mit der Kettenregel dank „keine Ausmusterung" ebenfalls erkannt.
-3. Dort „seit jeher", hier mit „ab" — beide Regeln erkennen es.
-4. Mehrere neue Zeilen derselben Art — heute der Reihe nach zugeordnet (kann
-   falsch paaren); die Kettenregel erkennt es über die Ausmusterungen.
-5. Zwei neue Zeilen verschiedener Art überschneiden sich — heute kein Häkchen,
-   nur „Abbrechen" (Lücke; Vorschlag „behalten"-Häkchen); mit der Kettenregel und
-   Einzelwahl gelöst.
-6. Zugeordnete neue Zeilen mit verschiedener Bemerkung — heute gilt still die
-   Eingabe (Lücke; Vorschlag: in die Tabelle oben). Die Kettenregel ändert daran
-   nichts.
-7. Nur eine Seite hat ein „bis" ergänzt (Jg. 9 aus Mockup D) — heute ohne Frage,
-   mit der Kettenregel eine Frage (ohne `vorher` ist „dort ergänzt" nicht von
-   „hier gelöscht" zu unterscheiden).
+Bemerkungen: Ein gewählter Punkt bringt seine Bemerkung mit. Steht ein Punkt auf
+beiden Seiten und haben beide seine Bemerkung verschieden geändert, steht sie in
+der Tabelle oben (damit ist die frühere Lücke 6 zu).
+
+Die Sonderfälle aus Mockup E, wie sie jetzt laufen (Tests in
+`tests/test_buchplanung_js.py`): 1. Einführung dort verschoben, hier „bis"
+ergänzt - keine Frage. 2. „bis" hier gelöscht, dort geändert - Wahl zwischen
+„bis –" und dem neuen „bis". 3. „seit jeher" gegen „ab" - Wahl. 4. Mehrere neue
+Zeilen derselben Art - Wahl über den ganzen strittigen Abschnitt. 5. Neue Zeilen
+verschiedener Art - Wahl. 6. Bemerkungen - siehe oben. 7. Nur eine Seite hat
+„bis" ergänzt - keine Frage.
+
+Bekannte Grenze: Verschiebt eine Seite eine Zeile ganz (neues „ab" und neues
+„bis") und löscht die andere sie, gilt still die verschobene. Mockup E zeigt
+noch die alte Wahl je Paar (neu oder deins); die Häkchen je Punkt sehen im
+Menü genauso aus.
 
 ## WebDAV statt Netzlaufwerk (2026-12-03) — gemessen, Umbauplan wartet auf Freigabe
 

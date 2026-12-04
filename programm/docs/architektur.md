@@ -587,13 +587,17 @@ er anders, antwortet er mit 409 und dem neuen Stand; das Menü „Unterschiede"
 legt dann neuen Stand und Eingabe nebeneinander, führt zusammen, was nur eine
 Seite geändert hat, und lässt je Widerspruch per Haken wählen (`dreiwege` in
 `static/buchplanung.js`). Einführung und Ausmusterung werden dabei je Jahrgang
-als Zeitstrahl verglichen (`zeitstrahl`): die Zeilen beider Seiten werden
-einander zugeordnet (über ihren Schlüssel, sonst über „leihbar“ und die
-Reihenfolge), und nur wo sich „ab“ oder „bis“ widersprechen oder das Ergebnis
-sich überschneiden würde, steht der Jahrgang im Menü - links der neue Stand,
-rechts die Eingabe, in der Mitte das Ergebnis mit den Schuljahren. Was sich zu
-Paaren fügt, wird ohne Frage übernommen. Die Anträge-Seite und der Abgleich
-bleiben beim `mtime`-Vergleich.
+als Zeitstrahl verglichen (`zeitstrahl`, Regel vom 2026-12-04): die Zeilen
+werden zu Punkten („ab“, „bis“, auch „seit jeher“ und „ohne Ausmusterung“, je
+mit „leihbar“ und Bemerkung), die beider Seiten kommen zusammen, und `vorher`
+sagt nur, welche gelöscht wurden. Folgt darin nicht auf jede Einführung eine
+Ausmusterung derselben Art (oder „ohne Ausmusterung“) und auf jede Ausmusterung
+eine Einführung oder nichts, steht der Abschnitt vom ersten bis zum letzten
+Bruch im Menü - links der neue Stand, rechts die Eingabe, in der Mitte das
+Ergebnis mit den Schuljahren, ein Häkchen je Punkt, der nur auf einer Seite
+steht. Verschieden geänderte Bemerkungen desselben Punkts stehen in der
+Tabelle darüber. Die Anträge-Seite und der Abgleich bleiben beim
+`mtime`-Vergleich.
 
 **Erst warnen, dann verfallen lassen.** Kostet eine Eintragung im Buchmenü die
 Bestätigung der Fachliste (`verfallsgruende`), schreibt der Server ohne
