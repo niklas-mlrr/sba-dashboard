@@ -586,19 +586,15 @@ gespeichert — auch wenn inzwischen jemand ein anderes Buch geändert hat. Ist
 er anders, antwortet er mit 409 und dem neuen Stand; das Menü „Unterschiede"
 legt dann neuen Stand und Eingabe nebeneinander, führt zusammen, was nur eine
 Seite geändert hat, und lässt je Widerspruch per Haken wählen (`dreiwege` in
-`static/buchplanung.js`). Einführung und Ausmusterung werden dabei je Jahrgang
-als Zeitstrahl verglichen (`zeitstrahl`, Regel vom 2026-12-04): die Zeilen
-werden zu Punkten („ab“, „bis“, auch „seit jeher“ und „ohne Ausmusterung“, je
-mit „leihbar“ und Bemerkung), die beider Seiten kommen zusammen, und `vorher`
-sagt nur, welche gelöscht wurden. Folgt darin nicht auf jede Einführung eine
-Ausmusterung derselben Art (oder „ohne Ausmusterung“) und auf jede Ausmusterung
-eine Einführung oder nichts, steht der Abschnitt vom ersten bis zum letzten
-Bruch im Menü - links der neue Stand, rechts die Eingabe, in der Mitte das
-Ergebnis mit den Schuljahren, ein Häkchen je Punkt, der nur auf einer Seite
-steht. Ebenso, wenn beide Seiten denselben Punkt entfernt, aber Verschiedenes
-an seine Stelle gesetzt haben (verschoben gegen gelöscht, verschieden
-verschoben). Verschieden geänderte Bemerkungen desselben Punkts stehen in der
-Tabelle darüber. Die Anträge-Seite und der Abgleich bleiben beim
+`static/buchplanung.js`). Einführung und Ausmusterung werden dabei als
+Zeitstrahl verglichen (`zeitstrahl`, Regel vom 2026-12-04), je Jahrgang: hat nur eine Seite ihn gegenüber `vorher` geändert oder beide gleich, gilt das.
+Sonst wird gewählt - sind nur Bemerkungen verschieden, in der Tabelle wie der
+Preis, sonst im Zeitstrahl vom ersten bis zum letzten Punkt („ab", „bis", auch
+„seit jeher" und „ohne Ausmusterung"), den nur eine Seite hat, mit einem Häkchen
+je solchem Punkt: links der neue Stand, rechts die Eingabe, in der Mitte das
+Ergebnis. Ob die Wahl aufgeht, prüft die Kette (auf eine Einführung folgt eine
+Ausmusterung derselben Art oder nichts mehr, auf eine Ausmusterung eine
+Einführung oder nichts). Die Anträge-Seite und der Abgleich bleiben beim
 `mtime`-Vergleich.
 
 **Erst warnen, dann verfallen lassen.** Kostet eine Eintragung im Buchmenü die

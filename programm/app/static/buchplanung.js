@@ -201,29 +201,23 @@ function mitWahl(ergebnis, konflikte, wahl) {
 // ── Der Zeitstrahl im Menü „Unterschiede“ ───────────────────────────────────
 //
 // Einführung und Ausmusterung lassen sich nicht Feld für Feld zusammenführen
-// (Regel von Niklas, 2026-12-04). Je Jahrgang werden die Zeilen zu Punkten:
-// „ab“ (leer: seit jeher) und „bis“ (leer: ohne Ausmusterung - auch das ist
-// ein Punkt, sonst fiele das Löschen eines „bis“ nicht auf), jeweils mit
-// „leihbar“ und ihrer Bemerkung.
+// (Regel von Niklas, 2026-12-04). Verglichen wird je Jahrgang:
 //
-// 1. Die Punkte von neuem Stand und Eingabe kommen zusammen; ``vorher`` sagt
-//    nur, was gelöscht wurde: Hat eine Seite einen Punkt entfernt und die
-//    andere ihn nicht angefasst (auch seine Bemerkung nicht), fällt er weg.
-//    Ein neuer Punkt bleibt.
-// 2. In der Zeitfolge (im selben Schuljahr die Einführung zuerst) muss auf
-//    jede Einführung eine Ausmusterung derselben Art folgen - oder „ohne
-//    Ausmusterung“ -, auf jede Ausmusterung eine Einführung oder nichts.
-// 3. Wo nicht, wird der Jahrgang gezeigt: vom Punkt, auf den der erste falsche
-//    folgt, bis zu dem, ab dem alles richtig folgt. Ebenso, wenn beide Seiten
-//    denselben Punkt entfernt, aber Verschiedenes an seine Stelle gesetzt haben
-//    (die eine hat eine Zeile verschoben, die andere sie gelöscht, oder beide
-//    haben sie verschieden verschoben): dann reicht der Abschnitt über alles,
-//    was nur eine Seite neu hat - auch wenn die Kette aufginge. Er wächst, bis
-//    darin „alles vom neuen Stand“ wie „alles aus der Eingabe“ aufgeht. Darin
-//    hat jeder Punkt, der nur auf einer Seite steht, ein eigenes Häkchen
-//    (vorgewählt: die Eingabe); Punkte beider Seiten stehen fest.
-// 4. Steht ein Punkt auf beiden Seiten mit verschiedener Bemerkung, und haben
-//    beide sie geändert, steht die Bemerkung in der Tabelle oben.
+// 1. Neuer Stand wie ``vorher``: die Eingabe gilt.
+// 2. Eingabe wie ``vorher``: der neue Stand gilt.
+// 3. Neuer Stand wie Eingabe: passt.
+// 4. Sonst haben beide den Jahrgang geändert. Die Zeilen werden zu Punkten:
+//    „ab“ (leer: seit jeher) und „bis“ (leer: ohne Ausmusterung), jeweils mit
+//    „leihbar“ und ihrer Bemerkung. Sind die Punkte beider Seiten dieselben,
+//    werden nur die Bemerkungen verglichen wie Preis und Titel (``dreiwege``:
+//    was nur eine Seite geändert hat, gilt; sonst die Tabelle oben). Sonst
+//    steht der Jahrgang im Menü - vom ersten bis zum letzten Punkt, den nur
+//    eine Seite hat. Jeder solche Punkt hat ein eigenes Häkchen (vorgewählt:
+//    die Eingabe); Punkte beider Seiten stehen fest, ihre Bemerkung wie oben.
+//
+// Ob die Wahl aufgeht, prüft die Kette: auf jede Einführung folgt eine
+// Ausmusterung derselben Art oder „ohne Ausmusterung“, auf jede Ausmusterung
+// eine Einführung oder nichts; im selben Schuljahr kommt die Einführung zuerst.
 //
 // ``zeitstrahl`` gibt ``dreiwege`` ohne die Zeilen zurück, dazu die Konflikte
 // der Bemerkungen und je Jahrgang einen ``strahl``; ``mitZeitstrahl`` baut aus
@@ -305,49 +299,25 @@ const kette = (function () {
     return stellen;
   }
 
-  // Der Abschnitt, in dem gewählt wird: die Kennungen aller Punkte beider
-  // Seiten darin, oder ``null``, wenn die Kette ganz ist und kein Punkt
-  // ``strittig``.
+  // Der Abschnitt, in dem gewählt wird: vom ersten bis zum letzten Punkt, den
+  // nur eine Seite hat - die Kennungen aller Punkte darin, oder ``null``.
+  // Außerhalb stehen nur Punkte beider Seiten, also geht „alles vom neuen
+  // Stand“ wie „alles aus der Eingabe“ darin auf.
   function abschnitt(punkte) {
     const alle = Object.values(punkte);
-    const gemischt = sortiert(alle.filter((p) => p.gemischt));
-    const stellen = brueche(gemischt);
-    const strittig = alle.filter((p) => p.strittig);
-    if (!stellen.length && !strittig.length) return null;
-    let unten = Infinity;
-    let oben = -Infinity;
-    if (stellen.length) {
-      unten = ort(gemischt[Math.max(stellen[0], 0)]);
-      oben = ort(gemischt[Math.min(stellen[stellen.length - 1] + 1, gemischt.length - 1)]);
-    }
-    for (const p of strittig) {
-      unten = Math.min(unten, ort(p));
-      oben = Math.max(oben, ort(p));
-    }
-    const orte = [...new Set(alle.map(ort))].sort((x, y) => (x < y ? -1 : 1));
-    const geht = (u, o) => ["neu", "deins"].every((seite) => !brueche(sortiert(alle.filter((p) => {
-      const drin = ort(p) >= u && ort(p) <= o;
-      return drin ? p[seite] : p.gemischt;
-    }))).length);
-    while (!geht(unten, oben)) {
-      const tiefer = orte.filter((x) => x < unten).pop();
-      const hoeher = orte.find((x) => x > oben);
-      if (tiefer === undefined && hoeher === undefined) break;
-      const versuche = [];
-      if (tiefer !== undefined) versuche.push([tiefer, oben]);
-      if (hoeher !== undefined) versuche.push([unten, hoeher]);
-      versuche.push([tiefer === undefined ? unten : tiefer, hoeher === undefined ? oben : hoeher]);
-      [unten, oben] = versuche.find(([u, o]) => geht(u, o)) || versuche[versuche.length - 1];
-    }
+    const orte = alle.filter((p) => p.neu !== p.deins).map(ort);
+    if (!orte.length) return null;
+    const unten = Math.min(...orte);
+    const oben = Math.max(...orte);
     return alle.filter((p) => ort(p) >= unten && ort(p) <= oben).map((p) => p.id);
   }
 
-  // Die Punkte, die mit ``wahl`` gelten - außerhalb des Abschnitts die zusammengeführten.
+  // Die Punkte, die mit ``wahl`` gelten - außerhalb des Abschnitts die beider Seiten.
   function gewaehlt(strahl, wahl) {
     const drin = new Set(strahl.abschnitt || []);
     return sortiert(Object.values(strahl.punkte).filter((p) => {
-      if (!drin.has(p.id)) return p.gemischt;
       if (p.neu && p.deins) return true;
+      if (!drin.has(p.id)) return false;
       const id = zeitwahlId(strahl.jahrgang, p.id);
       return id in wahl ? Boolean(wahl[id]) : p.deins;
     }));
@@ -418,22 +388,36 @@ const zeitstrahl = (function () {
     return kopie;
   };
 
-  // Ein Jahrgang: seine Punkte mit Herkunft, Zusammenführung und Bemerkung.
+  // Ein Jahrgang. ``quelle`` (neu | deins) heißt: die Zeilen dieser Seite
+  // gelten, wie sie sind. Sonst die Punkte beider Seiten mit ihrer Bemerkung.
   function strahlDes(jahrgang, v, a, e, konflikte) {
     const vomJahrgang = (zeilen) => Object.entries(zeilen).filter(([, z]) => z.jahrgang === jahrgang);
+    const alt = vomJahrgang(v);
     const neu = vomJahrgang(a);
     const deins = vomJahrgang(e);
+    const strahl = {
+      jahrgang: jahrgang, quelle: null, punkte: {}, abschnitt: null, zeigen: false,
+      neu: Object.fromEntries(neu), deins: Object.fromEntries(deins),
+    };
+    // Was ein Jahrgang ist: seine Punkte mit Bemerkung, gleich welcher Schlüssel.
+    const gestalt = (liste) => liste.flatMap(([, z]) => kette.punkteDerZeile(z)
+      .map((p) => p.id + "\u0000" + p.bemerkung)).sort().join("\u0001");
+    const [gv, ga, ge] = [alt, neu, deins].map(gestalt);
+    if (ga === gv) strahl.quelle = "deins";
+    else if (ge === gv || ge === ga) strahl.quelle = "neu";
+    if (strahl.quelle) return strahl;
+
     const vorher = {};
-    for (const [, zeile] of vomJahrgang(v)) {
+    for (const [, zeile] of alt) {
       for (const p of kette.punkteDerZeile(zeile)) vorher[p.id] = p.bemerkung;
     }
-    const punkte = {};
+    const punkte = strahl.punkte;
     for (const [seite, liste] of [["deins", deins], ["neu", neu]]) {
       for (const [, zeile] of liste) {
         for (const p of kette.punkteDerZeile(zeile)) {
           const punkt = punkte[p.id] || (punkte[p.id] = {
             id: p.id, typ: p.typ, jahr: p.jahr, leihbar: p.leihbar, text: p.text,
-            neu: false, deins: false, gemischt: false, strittig: false, bemerkungen: {},
+            neu: false, deins: false, bemerkungen: {},
           });
           punkt[seite] = true;
           punkt.bemerkungen[seite] = p.bemerkung;
@@ -441,10 +425,9 @@ const zeitstrahl = (function () {
       }
     }
     for (const p of Object.values(punkte)) {
-      const warDa = p.id in vorher;
       if (p.neu && p.deins) {
-        p.gemischt = true;
-        const fest = entscheide(warDa ? vorher[p.id] : undefined, p.bemerkungen.neu, p.bemerkungen.deins);
+        const fest = entscheide(p.id in vorher ? vorher[p.id] : undefined,
+                                p.bemerkungen.neu, p.bemerkungen.deins);
         if (fest) {
           p.bemerkung = fest.wert;
         } else {
@@ -454,22 +437,10 @@ const zeitstrahl = (function () {
                            punkt: { jahrgang: jahrgang, typ: p.typ, text: p.text } });
         }
       } else {
-        const seite = p.neu ? "neu" : "deins";
-        p.bemerkung = p.bemerkungen[seite];
-        // Neu - oder die andere Seite hat ihn gelöscht, diese ihn aber geändert.
-        p.gemischt = !warDa || vorher[p.id] !== p.bemerkung;
+        p.bemerkung = p.bemerkungen[p.neu ? "neu" : "deins"];
       }
       delete p.bemerkungen;
     }
-    // Ein Punkt von vorher ist auf beiden Seiten weg: Was nur eine Seite neu
-    // hat, könnte an seine Stelle getreten sein - das entscheidet der Mensch.
-    if (Object.keys(vorher).some((id) => !(id in punkte))) {
-      for (const p of Object.values(punkte)) p.strittig = p.neu !== p.deins && !(p.id in vorher);
-    }
-    const strahl = {
-      jahrgang: jahrgang, punkte: punkte,
-      neu: Object.fromEntries(neu), deins: Object.fromEntries(deins),
-    };
     strahl.abschnitt = kette.abschnitt(punkte);
     strahl.zeigen = strahl.abschnitt !== null;
     return strahl;
@@ -496,12 +467,21 @@ const zeitstrahl = (function () {
   };
 })();
 
-// Die Zeilen eines Jahrgangs, wie die Wahl sie bestimmt, unter Schlüsseln des
+// Die Zeilen eines Jahrgangs: die der ``quelle`` mit ihren Schlüsseln, sonst
+// wie die Wahl sie bestimmt, unter Schlüsseln des
 // neuen Stands (``bisher_ab`` beim Speichern): erst dieselbe Einführung, dann
 // dieselbe Einführung mit anderem „leihbar“, dann eine übrige Zeile derselben
 // Art, dann der Schlüssel der Eingabe; sonst ist die Zeile neu.
 // ``wahl[zeitwahlId(...)]`` ist ``true``, wenn ein Punkt gelten soll.
 function zeilenDesStrahls(strahl, wahl, bemerkungen, vergeben) {
+  if (strahl.quelle) {
+    const zeilen = {};
+    for (const [schluessel, zeile] of Object.entries(strahl[strahl.quelle])) {
+      vergeben.add(schluessel);
+      zeilen[schluessel] = Object.assign({}, zeile);
+    }
+    return zeilen;
+  }
   const bemerkung = (p) => {
     const id = zeitwahlId(strahl.jahrgang, p.id);
     return id in bemerkungen ? alsText(bemerkungen[id]) : p.bemerkung;

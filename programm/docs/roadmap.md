@@ -8,7 +8,7 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
-## Zeitstrahl im Menü „Inzwischen geändert" (2026-12-04) — Kettenregel gebaut
+## Zeitstrahl im Menü „Inzwischen geändert" (2026-12-04) — Regel gebaut
 
 Hat jemand anderes einen Eintrag geändert, während sein Buchmenü offen war,
 zeigt das Menü „Inzwischen geändert" Einführung und Ausmusterung je strittigem
@@ -17,42 +17,34 @@ das Ergebnis mit den Schuljahren (`zeitstrahl`, `kette`, `mitZeitstrahl`,
 `zeitstrahlBild` in `app/static/buchplanung.js`; Mockups D und E im
 Design-Canvas „Unterschiede-Menü Mockup").
 
-**Regel (Niklas, 2026-12-04):** Neuer Stand und Eingabe werden je Jahrgang als
-Kette verglichen. Punkte sind „ab“ (leer: seit jeher) und „bis“ (leer: ohne
-Ausmusterung), je mit „leihbar“ und eigener Bemerkung. Auf jede Einführung muss
-eine Ausmusterung derselben Art folgen oder nichts mehr („ohne
-Ausmusterung“), auf jede Ausmusterung eine Einführung oder nichts; im selben
-Schuljahr kommt die Einführung zuerst. Wo das nicht aufgeht, steht der
-Abschnitt im Menü: ab dem Punkt, auf den der erste falsche folgt, bis zu dem,
-ab dem alles richtig folgt. Er wächst, bis darin „alles links" wie „alles
-rechts" aufgeht. Darin hat jeder Punkt, der nur auf einer Seite steht, ein
-eigenes Häkchen (vorgewählt: die Eingabe); geht die Wahl nicht auf, sagt das
-Menü, wo, und „Übernehmen" ist gesperrt.
+**Regel (Niklas, 2026-12-04), je Jahrgang:**
 
-`vorher` (Entscheidung nach Abwägung) dient nur dazu, Löschungen zu erkennen:
-Hat eine Seite einen Punkt entfernt und die andere ihn nicht angefasst, fällt er
-ohne Frage weg; hat die andere seine Bemerkung geändert, bleibt er und steht zur
-Wahl. Ohne `vorher` wäre jede Änderung der anderen Seite eine Frage gewesen.
+1. Neuer Stand wie `vorher`: die Eingabe gilt.
+2. Eingabe wie `vorher`: der neue Stand gilt.
+3. Neuer Stand wie Eingabe: passt.
+4. Sonst haben beide den Jahrgang geändert, und es wird gewählt. Sind die Punkte
+   („ab", „bis", leihbar) gleich und nur Bemerkungen verschieden, werden die
+   Bemerkungen verglichen wie Preis und Titel (nur eine Seite geändert: gilt;
+   beide verschieden: Tabelle oben). Sonst steht der Jahrgang als Zeitstrahl im
+   Menü, vom ersten bis zum letzten Punkt, den nur eine Seite hat; jeder solche
+   Punkt hat ein Häkchen (vorgewählt: die Eingabe), seine Bemerkung kommt mit.
 
-Bemerkungen: Ein gewählter Punkt bringt seine Bemerkung mit. Steht ein Punkt auf
-beiden Seiten und haben beide seine Bemerkung verschieden geändert, steht sie in
-der Tabelle oben (damit ist die frühere Lücke 6 zu).
+Ob die Wahl aufgeht, prüft die Kette: auf jede Einführung eine Ausmusterung
+derselben Art oder „ohne Ausmusterung", auf jede Ausmusterung eine Einführung
+oder nichts; im selben Schuljahr die Einführung zuerst. Geht sie nicht auf, sagt
+das Menü, wo, und „Übernehmen" ist gesperrt.
 
-Die Sonderfälle aus Mockup E, wie sie jetzt laufen (Tests in
-`tests/test_buchplanung_js.py`): 1. Einführung dort verschoben, hier „bis"
-ergänzt - keine Frage. 2. „bis" hier gelöscht, dort geändert - Wahl zwischen
-„bis –" und dem neuen „bis". 3. „seit jeher" gegen „ab" - Wahl. 4. Mehrere neue
-Zeilen derselben Art - Wahl über den ganzen strittigen Abschnitt. 5. Neue Zeilen
-verschiedener Art - Wahl. 6. Bemerkungen - siehe oben. 7. Nur eine Seite hat
-„bis" ergänzt - keine Frage.
+Damit geht nichts still durch, was beide im selben Jahrgang verschieden geändert
+haben (auch: verschoben gegen gelöscht, verschieden verschoben, „bis" gelöscht
+gegen geändert). Der Preis: eine Frage auch, wo es zusammenpasste (Sonderfall 1:
+dort Einführung verschoben, hier „bis" ergänzt; dort neue Zeile, hier eine
+spätere). Vorher (`63ba1a7`, `8ee05d2`) führte eine Kettenregel Punkte mit
+`vorher` zusammen und fragte seltener; Niklas wählte die einfachere Regel.
 
-Ebenso zur Wahl steht, was beide Seiten verschieden an die Stelle eines Punkts
-gesetzt haben, den beide entfernt haben - auch wenn die Kette aufginge: eine
-Seite verschiebt eine Zeile ganz, die andere löscht sie, oder beide verschieben
-sie verschieden. Dann reicht der Abschnitt über alles, was nur eine Seite neu
-hat. Haben beide gleich gelöscht, gibt es keine Frage. Mockup E zeigt noch die
-alte Wahl je Paar (neu oder deins); die Häkchen je Punkt sehen im Menü genauso
-aus.
+Die Sonderfälle aus Mockup E (Tests in `tests/test_buchplanung_js.py`): 1. und
+4. Frage; 2., 3., 5. Frage; 6. Bemerkungen wie oben; 7. nur eine Seite hat „bis"
+ergänzt - keine Frage. Mockup E zeigt noch die alte Wahl je Paar (neu oder
+deins); die Häkchen je Punkt sehen im Menü genauso aus.
 
 ## WebDAV statt Netzlaufwerk (2026-12-03) — gemessen, Umbauplan wartet auf Freigabe
 
