@@ -177,7 +177,8 @@ def _geprueftes_fach(stand: Buchplanung, buch: Buch, fach: str) -> None:
 def setze_planung(
     stand: Buchplanung, *, isbn: str, fach: str, jahrgang: int, eingefuehrt_ab: str = "",
     ausgemustert_nach: str = "", kuerzel: str = "", datum: date | None = None,
-    bemerkung: str = "", antrag_einfuehrung: Antragsentscheidung | None = None,
+    bemerkung_einfuehrung: str = "", bemerkung_ausmusterung: str = "",
+    antrag_einfuehrung: Antragsentscheidung | None = None,
     antrag_ausmusterung: Antragsentscheidung | None = None,
     leihbar: bool | None = None, bisher_ab: str | None = None,
 ) -> Buchplanung:
@@ -204,7 +205,9 @@ def setze_planung(
     _geprueftes_fach(stand, buch, fach)
     return _setze_zeile(stand, isbn=isbn, fach=fach, jahrgang=jahrgang,
                         eingefuehrt_ab=eingefuehrt_ab, ausgemustert_nach=ausgemustert_nach,
-                        kuerzel=kuerzel, datum=datum, bemerkung=bemerkung,
+                        kuerzel=kuerzel, datum=datum,
+                        bemerkung_einfuehrung=bemerkung_einfuehrung,
+                        bemerkung_ausmusterung=bemerkung_ausmusterung,
                         antrag_einfuehrung=antrag_einfuehrung,
                         antrag_ausmusterung=antrag_ausmusterung,
                         leihbar=leihbar, bisher_ab=bisher_ab)
@@ -243,7 +246,8 @@ def _finde_bisher(
 def _neue_zeile(
     bisher: Planungszeile | None, *, isbn: str, fach: str, jahrgang: int,
     eingefuehrt_ab: str = "", ausgemustert_nach: str = "", kuerzel: str = "",
-    datum: date | None = None, bemerkung: str = "",
+    datum: date | None = None, bemerkung_einfuehrung: str = "",
+    bemerkung_ausmusterung: str = "",
     antrag_einfuehrung: Antragsentscheidung | None = None,
     antrag_ausmusterung: Antragsentscheidung | None = None,
     leihbar: bool | None = None,
@@ -289,7 +293,8 @@ def _neue_zeile(
     return Planungszeile(
         isbn=isbn, fach=fach, jahrgang=jahrgang, eingefuehrt_ab=ab,
         ausgemustert_nach=nach, kuerzel=kuerzel.strip(), datum=datum,
-        bemerkung=bemerkung.strip(),
+        bemerkung_einfuehrung=bemerkung_einfuehrung.strip(),
+        bemerkung_ausmusterung=bemerkung_ausmusterung.strip(),
         leihbar=(bisher.leihbar if bisher else False) if leihbar is None else leihbar,
         antrag_einfuehrung=behalten(ART_EINFUEHRUNG, ab)
         if antrag_einfuehrung is None else antrag_einfuehrung,
@@ -351,7 +356,8 @@ def _pruefe_zeitraeume(zeilen: Sequence[Planungszeile]) -> None:
 def _setze_zeile(
     stand: Buchplanung, *, isbn: str, fach: str, jahrgang: int, eingefuehrt_ab: str = "",
     ausgemustert_nach: str = "", kuerzel: str = "", datum: date | None = None,
-    bemerkung: str = "", antrag_einfuehrung: Antragsentscheidung | None = None,
+    bemerkung_einfuehrung: str = "", bemerkung_ausmusterung: str = "",
+    antrag_einfuehrung: Antragsentscheidung | None = None,
     antrag_ausmusterung: Antragsentscheidung | None = None,
     leihbar: bool | None = None, bisher_ab: str | None = None,
 ) -> Buchplanung:
@@ -364,7 +370,8 @@ def _setze_zeile(
     zeile = _neue_zeile(
         bisher, isbn=isbn, fach=fach, jahrgang=jahrgang, eingefuehrt_ab=eingefuehrt_ab,
         ausgemustert_nach=ausgemustert_nach, kuerzel=kuerzel, datum=datum,
-        bemerkung=bemerkung, antrag_einfuehrung=antrag_einfuehrung,
+        bemerkung_einfuehrung=bemerkung_einfuehrung,
+        bemerkung_ausmusterung=bemerkung_ausmusterung, antrag_einfuehrung=antrag_einfuehrung,
         antrag_ausmusterung=antrag_ausmusterung, leihbar=leihbar,
     )
     andere = tuple(z for z in stand.planung if z is not bisher)
@@ -400,7 +407,8 @@ class Jahrgangseingabe:
     jahrgang: int
     eingefuehrt_ab: str = ""
     ausgemustert_nach: str = ""
-    bemerkung: str = ""
+    bemerkung_einfuehrung: str = ""
+    bemerkung_ausmusterung: str = ""
     leihbar: bool | None = None
     bisher_ab: str | None = None
     neu: bool = False
@@ -472,7 +480,8 @@ def setze_buchplanung(
             bisher, isbn=isbn, fach=fach, jahrgang=eingabe.jahrgang, eingefuehrt_ab=ab,
             ausgemustert_nach=eingabe.ausgemustert_nach,
             kuerzel=bisher.kuerzel if bisher else "", datum=bisher.datum if bisher else None,
-            bemerkung=eingabe.bemerkung, leihbar=eingabe.leihbar,
+            bemerkung_einfuehrung=eingabe.bemerkung_einfuehrung,
+            bemerkung_ausmusterung=eingabe.bemerkung_ausmusterung, leihbar=eingabe.leihbar,
         )
         neue.append(zeile)
 
@@ -518,9 +527,11 @@ def verbinde_fortlaufende(stand: Buchplanung) -> Buchplanung:
 
     Von den Anträgen bleibt der Einführungsantrag der früheren und der
     Ausmusterungsantrag der späteren Zeile, jeder mit seiner Begründung - die
-    beiden dazwischen betrafen den Wechsel, den es nun nicht mehr gibt. Kürzel
-    und Datum der Bestätigung kommen von der späteren Zeile, wenn sie eins
-    trägt; die Bemerkungen beider bleiben stehen.
+    beiden dazwischen betrafen den Wechsel, den es nun nicht mehr gibt. Von
+    den Bemerkungen geht keine verloren: die zur Einführung bleibt die der
+    früheren Zeile, die beiden zum Wechsel stehen vor der zur Ausmusterung der
+    späteren. Kürzel und Datum der Bestätigung kommen von der
+    späteren Zeile, wenn sie eins trägt.
     """
     je_paar: dict[tuple[str, str, int], list[Planungszeile]] = {}
     for zeile in stand.planung:
@@ -543,8 +554,8 @@ def verbinde_fortlaufende(stand: Buchplanung) -> Buchplanung:
 
 
 def _verbinde(frueher: Planungszeile, spaeter: Planungszeile) -> Planungszeile:
-    def beide(eins: str, anderes: str) -> str:
-        return " / ".join(dict.fromkeys(text for text in (eins, anderes) if text))
+    def beide(*texte: str) -> str:
+        return " / ".join(dict.fromkeys(text for text in texte if text))
 
     bestaetigung = spaeter if spaeter.bestaetigt else frueher
     return replace(
@@ -553,7 +564,12 @@ def _verbinde(frueher: Planungszeile, spaeter: Planungszeile) -> Planungszeile:
         antrag_ausmusterung=spaeter.antrag_ausmusterung,
         begruendung_ausmusterung=spaeter.begruendung_ausmusterung,
         kuerzel=bestaetigung.kuerzel, datum=bestaetigung.datum,
-        bemerkung=beide(frueher.bemerkung, spaeter.bemerkung),
+        # Die Bemerkungen zum Wechsel (Ausmusterung der früheren, Einführung
+        # der späteren Zeile) gehen nicht verloren: sie stehen in zeitlicher
+        # Folge vor der Bemerkung zur Ausmusterung der späteren.
+        bemerkung_ausmusterung=beide(frueher.bemerkung_ausmusterung,
+                                     spaeter.bemerkung_einfuehrung,
+                                     spaeter.bemerkung_ausmusterung),
     )
 
 
@@ -766,7 +782,8 @@ def fuege_buch_hinzu(
         neue.append(_neue_zeile(
             None, isbn=isbn, fach=fach, jahrgang=eingabe.jahrgang,
             eingefuehrt_ab=eingabe.eingefuehrt_ab, ausgemustert_nach=eingabe.ausgemustert_nach,
-            bemerkung=eingabe.bemerkung, leihbar=bool(eingabe.leihbar),
+            bemerkung_einfuehrung=eingabe.bemerkung_einfuehrung,
+            bemerkung_ausmusterung=eingabe.bemerkung_ausmusterung, leihbar=bool(eingabe.leihbar),
         ))
     _pruefe_zeitraeume(neue)
 

@@ -83,7 +83,8 @@ def _als_dict(stand: Buchplanung) -> dict[str, Any]:
                     "ausgemustert_nach": zeile.ausgemustert_nach,
                     "kuerzel": zeile.kuerzel,
                     "datum": zeile.datum.isoformat() if zeile.datum else None,
-                    "bemerkung": zeile.bemerkung,
+                    "bemerkung_einfuehrung": zeile.bemerkung_einfuehrung,
+                    "bemerkung_ausmusterung": zeile.bemerkung_ausmusterung,
                     "status": planungs_status(zeile, stand.schuljahr),
                     **{
                         f"antrag_{art}": {
@@ -142,7 +143,9 @@ def _jahrgaenge(zeilen: list[JahrgangEingabe]) -> list[Jahrgangseingabe]:
     return [
         Jahrgangseingabe(
             jahrgang=zeile.jahrgang, eingefuehrt_ab=zeile.eingefuehrt_ab,
-            ausgemustert_nach=zeile.ausgemustert_nach, bemerkung=zeile.bemerkung,
+            ausgemustert_nach=zeile.ausgemustert_nach,
+            bemerkung_einfuehrung=zeile.bemerkung_einfuehrung,
+            bemerkung_ausmusterung=zeile.bemerkung_ausmusterung,
             leihbar=zeile.leihbar, bisher_ab=zeile.bisher_ab, neu=zeile.neu,
         )
         for zeile in zeilen
@@ -355,7 +358,8 @@ def api_planung(request: Request, anfrage: PlanungsAnfrage) -> JSONResponse:
         schuljahr=anfrage.schuljahr, isbn=anfrage.isbn, fach=anfrage.fach,
         jahrgang=anfrage.jahrgang, eingefuehrt_ab=anfrage.eingefuehrt_ab,
         ausgemustert_nach=anfrage.ausgemustert_nach, kuerzel=anfrage.kuerzel,
-        datum=anfrage.datum, bemerkung=anfrage.bemerkung, leihbar=anfrage.leihbar,
+        datum=anfrage.datum, bemerkung_einfuehrung=anfrage.bemerkung_einfuehrung,
+        bemerkung_ausmusterung=anfrage.bemerkung_ausmusterung, leihbar=anfrage.leihbar,
         mtime=anfrage.mtime,
     )
     return _antwort(stand)

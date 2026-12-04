@@ -28,7 +28,7 @@ alles andere darunter.
 
 | Blatt | Schlüssel | eintragbar |
 | `Buchreihen` | ISBN | Bemerkung; Titel, Verlag, Neupreis, Leihpreis (das Soll, ohne Kommentar) |
-| `Fächer & Jahrgang` | (ISBN, Fach, Jahrgang, Einführung) | leihbar, Einführung, Ausmusterung nach Schuljahr, je Antrag Entscheidung/Signatur/Datum, Begründung, Fachlistenbestätigung Kürzel/Datum, Bemerkung |
+| `Fächer & Jahrgang` | (ISBN, Fach, Jahrgang, Einführung) | leihbar, Einführung, Einführung Bemerkung, Ausmusterung nach Schuljahr, Ausmusterung Bemerkung, je Antrag Entscheidung/Signatur/Datum, Begründung, Fachlistenbestätigung Kürzel/Datum |
 | `Rücklage` | (ISBN, Fach) | Anzahl, Kürzel, Datum, Status, Signatur, Bemerkung |
 | `Info` | — | (nichts; Schuljahr, Stand und Legende) |
 
@@ -364,8 +364,19 @@ Auf `Fächer & Jahrgang` stehen dafür hinter „Einführung“ und hinter
 Bis 2026-11-06 gab es **eine** Spalte `Begründung` für beide Anträge der
 Zeile. Sie war zu dem Zeitpunkt überall leer; sie wird nicht mehr gelesen und
 fällt beim nächsten Speichern weg. Die Änderungsliste speichert die Begründung
-beim Antrag, zu dem sie gehört. Die `Bemerkung` (auf `Buchreihen` je
-Buchreihe, auf `Fächer & Jahrgang` je Planungszeile) ist davon unberührt.
+beim Antrag, zu dem sie gehört. Die `Bemerkung` auf `Buchreihen` (je
+Buchreihe) und die Bemerkungen auf `Fächer & Jahrgang` sind davon unberührt.
+
+Seit 2026-12-04 hat jede Planungszeile **zwei** Bemerkungen: `Einführung
+Bemerkung` direkt hinter `Einführung` und `Ausmusterung Bemerkung` direkt
+hinter `Ausmusterung nach Schuljahr`; im Buchmenü stehen sie genauso je
+hinter ihrem Schuljahr. Bis dahin gab es eine Spalte `Bemerkung` am Ende der
+Zeile. Eine ältere Datei wird gelesen, als stünde ihr Text bei der
+Einführung - bei der Ausmusterung nur, wenn die Zeile allein eine
+Ausmusterung hat (`mappe.py::_alte_bemerkung`); beim nächsten Speichern fällt
+die alte Spalte weg. Schaltet man im Menü „leihbar“ um und die Zeile wird
+geteilt, zieht die Bemerkung zur Ausmusterung mit der Ausmusterung in die
+neue Zeile.
 
 * **Entschieden wird mit Signatur.** Die Signatur ist der IServ-Name dessen,
   der angemeldet ist, das Datum ist heute - beides kommt nicht aus dem Browser
@@ -766,7 +777,9 @@ aneinander anschließen (ausgemustert nach X, eingeführt ab X+1) und gleich
 leihbar sind: das ist kein Wechsel, sondern ein Buch, das durchgehend im
 Regal steht. Gespeichert wird eine fortlaufende Zeile mit der Einführung der
 früheren und der Ausmusterung der späteren; die beiden Anträge zum Wechsel
-fallen weg, Bemerkungen und Begründungen bleiben. Ist „leihbar“ verschieden
+fallen weg, ihre Begründungen bleiben. Von den Bemerkungen geht keine
+verloren: die zur Einführung ist die der früheren Zeile, die beiden zum
+Wechsel stehen vor der zur Ausmusterung der späteren. Ist „leihbar“ verschieden
 oder liegt ein Jahr dazwischen, bleiben es zwei Zeilen.
 
 Ein Wechsel ist eine Ausmusterung und eine Einführung - beide stehen als

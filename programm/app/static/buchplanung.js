@@ -506,7 +506,8 @@ const beschreibe = (function () {
   };
   const zeilenfelder = {
     jahrgang: "Jahrgang", leihbar: "Leihbar", eingefuehrt_ab: "Einführung",
-    ausgemustert_nach: "Ausmusterung", bemerkung: "Bemerkung",
+    ausgemustert_nach: "Ausmusterung", bemerkung_einfuehrung: "Bemerkung zur Einführung",
+    bemerkung_ausmusterung: "Bemerkung zur Ausmusterung",
   };
   function wert(feld, inhalt) {
     if (inhalt === undefined || inhalt === null || inhalt === "") return "–";
@@ -529,9 +530,10 @@ const beschreibe = (function () {
     if (!zeile) return "nicht vorhanden";
     const teile = ["Jg. " + zeile.jahrgang];
     if (zeile.eingefuehrt_ab) teile.push("ab " + zeile.eingefuehrt_ab);
+    if (zeile.bemerkung_einfuehrung) teile.push(zeile.bemerkung_einfuehrung);
     if (zeile.ausgemustert_nach) teile.push("bis " + zeile.ausgemustert_nach);
+    if (zeile.bemerkung_ausmusterung) teile.push(zeile.bemerkung_ausmusterung);
     teile.push(zeile.leihbar ? "leihbar" : "Kaufbuch");
-    if (zeile.bemerkung) teile.push(zeile.bemerkung);
     return teile.join(", ");
   }
   return function (konflikt) {
@@ -1030,6 +1032,10 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (schritt.art === "teilen" && leerzeile) {
       const gewuenscht = feld.checked;
       const bisher = ausmusterung.value;
+      // Die Bemerkung gehört zur Ausmusterung und zieht mit ihr in die neue Zeile.
+      const bemerkung = feldIn(zeile, "bemerkung_ausmusterung");
+      const bisherBemerkung = bemerkung.value;
+      bemerkung.value = "";
       feld.checked = !gewuenscht;
       feld.disabled = true;
       feld.title = "ausgemustert - nicht mehr umschaltbar";
@@ -1039,11 +1045,16 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       feldIn(neue, "leihbar").checked = gewuenscht;
       feldIn(neue, "eingefuehrt_ab").value = wurzel.dataset.planungsjahr || "";
       feldIn(neue, "ausgemustert_nach").value = bisher;
+      feldIn(neue, "bemerkung_ausmusterung").value = bisherBemerkung;
       zeile.after(neue);
+      messeBemerkungen(zeile);
       messeBemerkungen(neue);
     } else if (schritt.art === "zurueck") {
       const vorgaenger = alle[schritt.vorgaenger];
       feldIn(vorgaenger, "ausgemustert_nach").value = ausmusterung.value;
+      feldIn(vorgaenger, "bemerkung_ausmusterung").value =
+        feldIn(zeile, "bemerkung_ausmusterung").value;
+      messeBemerkungen(vorgaenger);
       const haekchen = feldIn(vorgaenger, "leihbar");
       haekchen.disabled = false;
       haekchen.removeAttribute("title");
@@ -1112,7 +1123,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       // Eine Leerzeile, in die niemand etwas eingetragen hat, wird still
       // verworfen - "+ Jahrgang" einmal zu oft gedrückt ist kein Fehler.
       if (!werte.jahrgang) {
-        if (werte.eingefuehrt_ab || werte.ausgemustert_nach || werte.bemerkung) {
+        if (werte.eingefuehrt_ab || werte.ausgemustert_nach || werte.bemerkung_einfuehrung
+            || werte.bemerkung_ausmusterung) {
           meldeImMenue(menue, "Bitte zu jeder Zeile den Jahrgang eintragen.");
           return undefined;
         }
@@ -1124,7 +1136,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
         leihbar: Boolean(werte.leihbar),
         eingefuehrt_ab: werte.eingefuehrt_ab || "",
         ausgemustert_nach: werte.ausgemustert_nach || "",
-        bemerkung: werte.bemerkung || "",
+        bemerkung_einfuehrung: werte.bemerkung_einfuehrung || "",
+        bemerkung_ausmusterung: werte.bemerkung_ausmusterung || "",
       };
       zeilen.push(Object.assign({
         // Welche Zeile das war: ihre Einführung beim Öffnen. Eine neue Zeile
@@ -1203,7 +1216,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     const zusammengefuehrt = Object.entries(stand.zeilen || {}).map(([schluessel, zeile]) => ({
       jahrgang: zeile.jahrgang, leihbar: Boolean(zeile.leihbar),
       eingefuehrt_ab: zeile.eingefuehrt_ab || "", ausgemustert_nach: zeile.ausgemustert_nach || "",
-      bemerkung: zeile.bemerkung || "",
+      bemerkung_einfuehrung: zeile.bemerkung_einfuehrung || "",
+      bemerkung_ausmusterung: zeile.bemerkung_ausmusterung || "",
       bisher_ab: schluessel in bekannt ? bekannt[schluessel].eingefuehrt_ab : null,
       neu: !(schluessel in bekannt),
     }));

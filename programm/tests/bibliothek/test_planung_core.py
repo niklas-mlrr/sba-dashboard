@@ -143,7 +143,10 @@ def test_schreiben_und_lesen_ergibt_denselben_stand(tmp_path, stand):
                             kuerzel="FK", datum=date(2026, 9, 2),
                             bemerkung="für die Sammlung")
     stand = setze_planung(stand, isbn=ALT, fach="Chemie", jahrgang=9,
-                          ausgemustert_nach="2026/2027", bemerkung="FK 12.05.2026")
+                          ausgemustert_nach="2026/2027",
+                          bemerkung_ausmusterung="FK 12.05.2026")
+    stand = setze_planung(stand, isbn=DEUTSCH, fach="Deutsch", jahrgang=7,
+                          eingefuehrt_ab="2027/2028", bemerkung_einfuehrung="Probeklasse")
     stand, _ = bestaetige_fach(stand, fach="Deutsch", kuerzel="ABC",
                                datum=date(2026, 9, 3))
 
@@ -160,7 +163,11 @@ def test_schreiben_und_lesen_ergibt_denselben_stand(tmp_path, stand):
     ruecklage = gelesen.ruecklage(ALT, "Chemie")
     assert (ruecklage.anzahl, ruecklage.bemerkung) == (5, "für die Sammlung")
     zeile = gelesen.planungszeile(ALT, "Chemie", 9)
-    assert (zeile.ausgemustert_nach, zeile.bemerkung) == ("2026/2027", "FK 12.05.2026")
+    assert (zeile.ausgemustert_nach, zeile.bemerkung_einfuehrung,
+            zeile.bemerkung_ausmusterung) == ("2026/2027", "", "FK 12.05.2026")
+    geplant = gelesen.planungszeile(DEUTSCH, "Deutsch", 7)
+    assert (geplant.eingefuehrt_ab, geplant.bemerkung_einfuehrung,
+            geplant.bemerkung_ausmusterung) == ("2027/2028", "Probeklasse", "")
     bestaetigt = gelesen.planungszeile(DEUTSCH, "Deutsch", 5)
     assert (bestaetigt.kuerzel, bestaetigt.datum) == ("ABC", date(2026, 9, 3))
 
@@ -427,7 +434,8 @@ def test_wirkt_im_schuljahr_trennt_da_von_nicht_da(zeile, erwartet):
 
 def test_setze_buchplanung_schreibt_mehrere_jahrgaenge_und_entfernt_fehlende(stand):
     neu = setze_buchplanung(stand, isbn=DEUTSCH, fach="Deutsch", zeilen=[
-        Jahrgangseingabe(jahrgang=5, ausgemustert_nach="2029/2030", bemerkung="FK"),
+        Jahrgangseingabe(jahrgang=5, ausgemustert_nach="2029/2030",
+                         bemerkung_ausmusterung="FK"),
         Jahrgangseingabe(jahrgang=7, eingefuehrt_ab="2028/2029"),
         Jahrgangseingabe(jahrgang=8, eingefuehrt_ab="2029/2030"),
     ], ruecklage=Ruecklageneingabe(anzahl=4, bemerkung="für die Sammlung"))
@@ -587,8 +595,10 @@ def _z(ab="", nach="", leihbar=True, **felder) -> Planungszeile:
 def test_lueckenlos_anschliessende_zeilen_gleicher_leihbarkeit_werden_eine():
     genehmigt = Antragsentscheidung("genehmigt", "SL", date(2026, 10, 1))
     stand = _zeilen_von_deutsch_5(
-        _z(nach="2025/2026", bemerkung="alt", antrag_ausmusterung=genehmigt),
-        _z(ab="2026/2027", nach="2029/2030", bemerkung="neu", kuerzel="FK",
+        _z(nach="2025/2026", bemerkung_einfuehrung="von Anfang an",
+           bemerkung_ausmusterung="alt", antrag_ausmusterung=genehmigt),
+        _z(ab="2026/2027", nach="2029/2030", bemerkung_einfuehrung="neu",
+           bemerkung_ausmusterung="zum Schluss", kuerzel="FK",
            antrag_einfuehrung=genehmigt, antrag_ausmusterung=genehmigt))
     (zeile,) = verbinde_fortlaufende(stand).zeilen_des_paars(DEUTSCH, "Deutsch", 5)
     assert (zeile.eingefuehrt_ab, zeile.ausgemustert_nach, zeile.leihbar) \
@@ -596,7 +606,10 @@ def test_lueckenlos_anschliessende_zeilen_gleicher_leihbarkeit_werden_eine():
     # Die Anträge zum Wechsel fallen weg, die Ausmusterung der späteren bleibt.
     assert zeile.antrag_ausmusterung == genehmigt
     assert zeile.antrag_einfuehrung == Antragsentscheidung()
-    assert (zeile.bemerkung, zeile.kuerzel) == ("alt / neu", "FK")
+    # Die Bemerkungen zum Wechsel gehen nicht verloren: sie stehen vor der
+    # zur Ausmusterung der späteren Zeile.
+    assert (zeile.bemerkung_einfuehrung, zeile.bemerkung_ausmusterung, zeile.kuerzel) \
+        == ("von Anfang an", "alt / neu / zum Schluss", "FK")
 
 
 def test_eine_kette_wird_ganz_verbunden():
@@ -681,7 +694,8 @@ def test_bestaetigung_faellt_weg_wenn_sich_das_laufende_schuljahr_aendert(
 def test_eine_bemerkung_laesst_die_bestaetigung_stehen(stand):
     stand, _ = bestaetige_fach(stand, fach="Deutsch", kuerzel="ABC", datum=date(2026, 9, 3))
     neu = halte_bestaetigung(stand, setze_buchplanung(stand, isbn=DEUTSCH, fach="Deutsch", zeilen=[
-        Jahrgangseingabe(jahrgang=5, bemerkung="neue Auflage prüfen"),
+        Jahrgangseingabe(jahrgang=5, bemerkung_einfuehrung="neue Auflage prüfen",
+                         bemerkung_ausmusterung="noch offen"),
     ]))
     assert fach_status(neu, "Deutsch").status == FACH_BESTAETIGT
 
@@ -1103,6 +1117,60 @@ def test_eine_alte_datei_mit_den_spalten_wird_gelesen_und_verliert_sie(tmp_path,
     assert "in der Bücherliste" not in [z.value for z in wb["Fächer & Jahrgang"][1]]
 
 
+def test_je_schuljahr_steht_seine_bemerkung_direkt_dahinter(tmp_path, stand):
+    """Seit 2026-12-04: „Einführung Bemerkung“ und „Ausmusterung Bemerkung“
+    statt einer gemeinsamen „Bemerkung“ am Ende der Zeile."""
+    from openpyxl import load_workbook
+
+    pfad = tmp_path / "Buchplanung.xlsx"
+    schreibe_datei(pfad, stand)
+    kopf = [z.value for z in load_workbook(str(pfad))["Fächer & Jahrgang"][1]]
+    assert "Bemerkung" not in kopf
+    assert kopf[kopf.index("Einführung") + 1] == "Einführung Bemerkung"
+    assert kopf[kopf.index("Ausmusterung nach Schuljahr") + 1] == "Ausmusterung Bemerkung"
+
+
+def test_die_bemerkung_einer_alten_datei_wandert_zu_ihrem_schuljahr(tmp_path, stand):
+    """Bis 2026-12-04 hatte jede Zeile eine „Bemerkung“. Sie gehört zur
+    Einführung - es sei denn, die Zeile hat nur eine Ausmusterung."""
+    from openpyxl import load_workbook
+
+    stand = setze_planung(stand, isbn=DEUTSCH, fach="Deutsch", jahrgang=7,
+                          eingefuehrt_ab="2028/2029", ausgemustert_nach="2030/2031")
+    stand = setze_planung(stand, isbn=ALT, fach="Chemie", jahrgang=9,
+                          ausgemustert_nach="2026/2027")
+    pfad = tmp_path / "Buchplanung.xlsx"
+    schreibe_datei(pfad, stand)
+    wb = load_workbook(str(pfad))
+    ws = wb["Fächer & Jahrgang"]
+    kopf = [z.value for z in ws[1]]
+    # Die alte Mappe: ohne die beiden neuen Spalten, mit „Bemerkung“ am Ende.
+    for name in ("Ausmusterung Bemerkung", "Einführung Bemerkung"):
+        ws.delete_cols(kopf.index(name) + 1)
+        kopf.remove(name)
+    ws.cell(1, len(kopf) + 1).value = "Bemerkung"
+    for nummer in range(2, ws.max_row + 1):
+        isbn, jahrgang = ws.cell(nummer, 1).value, ws.cell(nummer, 3).value
+        ws.cell(nummer, len(kopf) + 1).value = f"zu {isbn} {jahrgang}"
+    wb.save(str(pfad))
+
+    gelesen = lies_datei(pfad)
+    geplant = gelesen.planungszeile(DEUTSCH, "Deutsch", 7)
+    assert (geplant.bemerkung_einfuehrung, geplant.bemerkung_ausmusterung) \
+        == (f"zu {DEUTSCH} 7", "")
+    auslaufend = gelesen.planungszeile(ALT, "Chemie", 9)
+    assert (auslaufend.bemerkung_einfuehrung, auslaufend.bemerkung_ausmusterung) \
+        == ("", f"zu {ALT} 9")
+    # Eine eingeführte Zeile ohne beides: die Bemerkung steht bei der Einführung.
+    eingefuehrt = gelesen.planungszeile(DEUTSCH, "Deutsch", 5)
+    assert eingefuehrt.bemerkung_einfuehrung == f"zu {DEUTSCH} 5"
+
+    schreibe_datei(pfad, gelesen)
+    kopf = [z.value for z in load_workbook(str(pfad))["Fächer & Jahrgang"][1]]
+    assert "Bemerkung" not in kopf and "Einführung Bemerkung" in kopf
+    assert lies_datei(pfad).planungszeile(ALT, "Chemie", 9) == auslaufend
+
+
 # ── Leihbar ──────────────────────────────────────────────────────────────────
 
 
@@ -1352,11 +1420,11 @@ def test_ein_antrag_wird_genehmigt_und_steht_mit_kuerzel_und_datum_in_der_datei(
     from openpyxl import load_workbook
     ws = load_workbook(str(pfad))["Fächer & Jahrgang"]
     kopf = [z.value for z in ws[1]]
-    assert kopf[3:14] == [
+    assert kopf[3:16] == [
         "leihbar",
-        "Einführung", "Antrag Einführung", "Antrag Einführung Signatur",
-        "Antrag Einführung Datum", "Begründung Einführung",
-        "Ausmusterung nach Schuljahr", "Antrag Ausmusterung",
+        "Einführung", "Einführung Bemerkung", "Antrag Einführung",
+        "Antrag Einführung Signatur", "Antrag Einführung Datum", "Begründung Einführung",
+        "Ausmusterung nach Schuljahr", "Ausmusterung Bemerkung", "Antrag Ausmusterung",
         "Antrag Ausmusterung Signatur", "Antrag Ausmusterung Datum", "Begründung Ausmusterung",
     ]
     assert zeile.begruendung_ausmusterung == "Nur ein Jahr gebraucht"
@@ -1394,8 +1462,7 @@ def test_eine_alte_datei_wird_mit_kuerzel_gelesen_und_bekommt_signatur(tmp_path,
     schreibe_datei(pfad, gelesen)
     kopf = [z.value for z in load_workbook(pfad)["Fächer & Jahrgang"][1]]
     assert "Antrag Ausmusterung Kürzel" not in kopf and "Kürzel" not in kopf
-    assert kopf[-3:] == ["Fachlistenbestätigung Kürzel", "Fachlistenbestätigung Datum",
-                         "Bemerkung"]
+    assert kopf[-2:] == ["Fachlistenbestätigung Kürzel", "Fachlistenbestätigung Datum"]
     assert lies_datei(pfad).planungszeile(DEUTSCH, "Deutsch", 9) == zeile
 
 
@@ -1486,7 +1553,7 @@ def test_bemerkung_und_listenbestaetigung_lassen_die_entscheidung_stehen(stand):
         Jahrgangseingabe(7, eingefuehrt_ab="2026/2027"),
         Jahrgangseingabe(8, eingefuehrt_ab="2025/2026"),
         Jahrgangseingabe(9, eingefuehrt_ab="2027/2028", ausgemustert_nach="2027/2028",
-                         bemerkung="neu"),
+                         bemerkung_ausmusterung="neu"),
     ])
     # Bestätigen geht erst, wenn die Einführung zum laufenden Schuljahr entschieden ist.
     stand = entscheide_antrag(stand, isbn=DEUTSCH, fach="Deutsch", jahrgang=7,
@@ -1495,7 +1562,7 @@ def test_bemerkung_und_listenbestaetigung_lassen_die_entscheidung_stehen(stand):
     zeile = stand.planungszeile(DEUTSCH, "Deutsch", 9)
     assert zeile.antrag_einfuehrung.status == ANTRAG_GENEHMIGT
     assert zeile.antrag_ausmusterung.status == ANTRAG_GENEHMIGT
-    assert (zeile.kuerzel, zeile.bemerkung, zeile.begruendung_ausmusterung) \
+    assert (zeile.kuerzel, zeile.bemerkung_ausmusterung, zeile.begruendung_ausmusterung) \
         == ("FK", "neu", "Grund")
 
 
@@ -1812,5 +1879,5 @@ def test_eintragung_fuer_kommende_jahre_laesst_das_warten_stehen(stand):
     assert (zeile.kuerzel, zeile.datum) == ("15.12.2026", HEUTE)
     # Eine Bemerkung ändert ebenfalls nichts.
     bemerkt = halte_bestaetigung(neu, setze_buchplanung(neu, isbn=DEUTSCH, fach="Deutsch", zeilen=[
-        Jahrgangseingabe(jahrgang=5, bemerkung="prüfen")]))
+        Jahrgangseingabe(jahrgang=5, bemerkung_einfuehrung="prüfen")]))
     assert fach_status(bemerkt, "Deutsch").status == FACH_WARTEN

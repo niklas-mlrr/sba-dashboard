@@ -442,14 +442,16 @@ def schreibe_gesendet(
 def schreibe_planung(
     einstellungen: Einstellungen, *, schuljahr: str, isbn: str, fach: str, jahrgang: int,
     eingefuehrt_ab: str = "", ausgemustert_nach: str = "", kuerzel: str = "",
-    datum: date | None = None, bemerkung: str = "", leihbar: bool | None = None,
+    datum: date | None = None, bemerkung_einfuehrung: str = "",
+    bemerkung_ausmusterung: str = "", leihbar: bool | None = None,
     mtime: float | None,
 ) -> Stand:
     """Trägt die Zeile eines Buchs in **einem** Fach und Jahrgang ein."""
     return _aendere(einstellungen, schuljahr, mtime, lambda stand: setze_planung(
         stand, isbn=isbn, fach=fach, jahrgang=jahrgang, eingefuehrt_ab=eingefuehrt_ab,
         ausgemustert_nach=ausgemustert_nach, kuerzel=kuerzel, datum=datum,
-        bemerkung=bemerkung, leihbar=leihbar,
+        bemerkung_einfuehrung=bemerkung_einfuehrung,
+        bemerkung_ausmusterung=bemerkung_ausmusterung, leihbar=leihbar,
     ))
 
 

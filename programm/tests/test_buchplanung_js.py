@@ -97,7 +97,8 @@ def _eintrag(titel="Deutschbuch", preis=22.5, zeilen=None) -> dict:
                       "leihgebuehr": 5.0, "bemerkung": ""},
         "zeilen": zeilen if zeilen is not None else {
             "5|": {"jahrgang": 5, "eingefuehrt_ab": "", "ausgemustert_nach": "",
-                   "leihbar": True, "bemerkung": ""}},
+                   "leihbar": True, "bemerkung_einfuehrung": "",
+                   "bemerkung_ausmusterung": ""}},
         "ruecklage": None,
     }
 
@@ -135,13 +136,14 @@ def test_beide_gleich_geaendert_ist_kein_konflikt():
 def test_zeilen_werden_feldweise_zusammengefuehrt():
     def zeile(nach="", bemerkung=""):
         return {"5|": {"jahrgang": 5, "eingefuehrt_ab": "", "ausgemustert_nach": nach,
-                       "leihbar": True, "bemerkung": bemerkung}}
+                       "leihbar": True, "bemerkung_einfuehrung": "",
+                       "bemerkung_ausmusterung": bemerkung}}
     ergebnis = _dreiwege(_eintrag(zeilen=zeile()),
                          _eintrag(zeilen=zeile(nach="2027/2028")),
                          _eintrag(zeilen=zeile(bemerkung="neu")))
     assert ergebnis["konflikte"] == []
     assert ergebnis["ergebnis"]["zeilen"]["5|"]["ausgemustert_nach"] == "2027/2028"
-    assert ergebnis["ergebnis"]["zeilen"]["5|"]["bemerkung"] == "neu"
+    assert ergebnis["ergebnis"]["zeilen"]["5|"]["bemerkung_ausmusterung"] == "neu"
     # Beide ändern die Ausmusterung verschieden: ein Konflikt in genau diesem Feld.
     ergebnis = _dreiwege(_eintrag(zeilen=zeile()), _eintrag(zeilen=zeile(nach="2027/2028")),
                          _eintrag(zeilen=zeile(nach="2028/2029")))
@@ -154,19 +156,21 @@ def test_zeilen_werden_feldweise_zusammengefuehrt():
 def test_eine_dort_entfernte_hier_geaenderte_zeile_steht_als_ganzes_zur_wahl():
     vorher = _eintrag(zeilen={
         "7|2027/2028": {"jahrgang": 7, "eingefuehrt_ab": "2027/2028", "ausgemustert_nach": "",
-                        "leihbar": True, "bemerkung": ""}})
+                        "leihbar": True, "bemerkung_einfuehrung": "",
+                        "bemerkung_ausmusterung": ""}})
     eingabe = json.loads(json.dumps(vorher))
-    eingabe["zeilen"]["7|2027/2028"]["bemerkung"] = "wichtig"
+    eingabe["zeilen"]["7|2027/2028"]["bemerkung_einfuehrung"] = "wichtig"
     # Eine hier neu angelegte Zeile kommt ohne Frage dazu.
     eingabe["zeilen"]["neu:1"] = {"jahrgang": 8, "eingefuehrt_ab": "2028/2029",
-                                  "ausgemustert_nach": "", "leihbar": False, "bemerkung": ""}
+                                  "ausgemustert_nach": "", "leihbar": False,
+                                  "bemerkung_einfuehrung": "", "bemerkung_ausmusterung": ""}
     ergebnis = _dreiwege(vorher, _eintrag(zeilen={}), eingabe)
     [konflikt] = ergebnis["konflikte"]
     assert konflikt["pfad"] == ["zeilen", "7|2027/2028"]
     assert "neu:1" in ergebnis["ergebnis"]["zeilen"]
     assert _js("beschreibe(k)", k=konflikt) == {
         "feld": "Jg. 7 (ab 2027/2028)", "neu": "nicht vorhanden",
-        "deins": "Jg. 7, ab 2027/2028, leihbar, wichtig"}
+        "deins": "Jg. 7, ab 2027/2028, wichtig, leihbar"}
     # „Neuer Stand“ gewählt: die Zeile bleibt weg.
     gewaehlt = _js("mitWahl(r.ergebnis, r.konflikte, ['neu'])", r=ergebnis)
     assert set(gewaehlt["zeilen"]) == {"neu:1"}
@@ -184,9 +188,9 @@ def test_die_bestaetigung_wird_genauso_verglichen():
 # ── zeitstrahl(): Einführung und Ausmusterung je Jahrgang ────────────────────
 
 
-def _z(jahrgang, ab="", nach="", leihbar=True, bemerkung="") -> dict:
+def _z(jahrgang, ab="", nach="", leihbar=True) -> dict:
     return {"jahrgang": jahrgang, "eingefuehrt_ab": ab, "ausgemustert_nach": nach,
-            "leihbar": leihbar, "bemerkung": bemerkung}
+            "leihbar": leihbar, "bemerkung_einfuehrung": "", "bemerkung_ausmusterung": ""}
 
 
 def _strahl(vorher: dict, aktuell: dict, eingabe: dict, wahl: dict | None = None) -> dict:

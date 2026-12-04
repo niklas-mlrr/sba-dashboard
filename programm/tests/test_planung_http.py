@@ -263,7 +263,7 @@ def test_einfuehrung_in_einen_kuenftigen_jahrgang(
 ) -> None:
     antwort = seiten.post("/api/buchplanung/planung", json={
         "schuljahr": "2026/2027", "isbn": DEUTSCH, "fach": "Deutsch", "jahrgang": 7,
-        "eingefuehrt_ab": "2028/2029", "bemerkung": "FK 12.05.2026",
+        "eingefuehrt_ab": "2028/2029", "bemerkung_einfuehrung": "FK 12.05.2026",
         "mtime": abgeglichen["mtime"],
     })
     assert antwort.status_code == 200, antwort.text
@@ -272,7 +272,8 @@ def test_einfuehrung_in_einen_kuenftigen_jahrgang(
     assert zeile["fach"] == "Deutsch"
     assert zeile["eingefuehrt_ab"] == "2028/2029"
     assert zeile["status"] == "geplant"
-    assert zeile["bemerkung"] == "FK 12.05.2026"
+    assert (zeile["bemerkung_einfuehrung"], zeile["bemerkung_ausmusterung"]) \
+        == ("FK 12.05.2026", "")
 
 
 def test_auch_ein_kaufbuch_wird_ausgemustert(
@@ -373,8 +374,9 @@ def test_menue_schreibt_mehrere_jahrgaenge_und_die_ruecklage_auf_einmal(
     antwort = seiten.post("/api/buchplanung/buch", json={
         "schuljahr": "2026/2027", "isbn": DEUTSCH, "fach": "Deutsch",
         "zeilen": [
-            {"jahrgang": 5, "ausgemustert_nach": "2029/2030", "bemerkung": "FK 05/26"},
-            {"jahrgang": 7, "eingefuehrt_ab": "2028/2029"},
+            {"jahrgang": 5, "ausgemustert_nach": "2029/2030",
+             "bemerkung_ausmusterung": "FK 05/26"},
+            {"jahrgang": 7, "eingefuehrt_ab": "2028/2029", "bemerkung_einfuehrung": "Probe"},
             {"jahrgang": 8, "eingefuehrt_ab": "2029/2030"},
         ],
         "ruecklage": {"anzahl": 4, "bemerkung": "für die Sammlung"},
@@ -383,7 +385,10 @@ def test_menue_schreibt_mehrere_jahrgaenge_und_die_ruecklage_auf_einmal(
     assert antwort.status_code == 200, antwort.text
     zeilen = _zeilen(antwort.json(), DEUTSCH, "Deutsch")
     assert zeilen[5]["ausgemustert_nach"] == "2029/2030"
-    assert zeilen[5]["bemerkung"] == "FK 05/26"
+    assert (zeilen[5]["bemerkung_einfuehrung"], zeilen[5]["bemerkung_ausmusterung"]) \
+        == ("", "FK 05/26")
+    assert (zeilen[7]["bemerkung_einfuehrung"], zeilen[7]["bemerkung_ausmusterung"]) \
+        == ("Probe", "")
     assert zeilen[5]["status"] == "läuft aus"
     assert zeilen[7]["status"] == "geplant"
     assert zeilen[8]["eingefuehrt_ab"] == "2029/2030"
@@ -691,7 +696,12 @@ def test_fachseite_bietet_freigabe_und_planungsmenue(
     assert "data-planung-meldung" in text
     assert 'data-planung-feld="eingefuehrt_ab"' in text
     assert 'data-planung-feld="ausgemustert_nach"' in text
-    assert 'data-planung-feld="bemerkung"' in text
+    # Je Schuljahr eine Bemerkung, direkt dahinter (seit 2026-12-04).
+    assert 'data-planung-feld="bemerkung_einfuehrung"' in text
+    assert 'data-planung-feld="bemerkung_ausmusterung"' in text
+    kopf = text.split("<thead><tr><th>Jahrgang</th>")[1].split("</thead>")[0]
+    assert [teil.split("<")[0] for teil in kopf.split("<th>")[1:]] \
+        == ["Leihbar", "Einführung", "Bemerkung", "Ausmusterung", "Bemerkung", ""]
     # Kürzel und Datum stehen nur oben an der Freigabe, nicht je Zeile: die
     # Fachkonferenzleitung bestätigt die Liste als Ganzes.
     assert text.count('data-planung-feld="kuerzel"') == 1
@@ -772,10 +782,13 @@ def test_jahrgang_eines_laufenden_buchs_traegt_nur_die_ausmusterung(
     # zurück, aber niemand tippt sie um.
     assert 'type="hidden" data-planung-feld="jahrgang"' in zeile
     assert 'type="hidden" data-planung-feld="eingefuehrt_ab"' in zeile
-    # Offen ist die Ausmusterung, und die Bemerkung zu dieser Zeile.
+    # Offen ist die Ausmusterung, und die beiden Bemerkungen zu dieser Zeile.
     assert 'data-planung-feld="ausgemustert_nach"' in zeile
     assert "disabled" not in zeile
-    assert 'data-planung-feld="bemerkung"' in zeile
+    assert zeile.index('data-planung-feld="eingefuehrt_ab"') \
+        < zeile.index('data-planung-feld="bemerkung_einfuehrung"') \
+        < zeile.index('data-planung-feld="ausgemustert_nach"') \
+        < zeile.index('data-planung-feld="bemerkung_ausmusterung"')
     # Ein laufender Jahrgang lässt sich nicht wegklicken.
     assert 'data-planung="jahrgang-entfernen"' not in zeile
 
@@ -1515,7 +1528,10 @@ def _ohne_tags(text: str) -> str:
 def _markiert(text: str) -> bool:
     # Erst hinter dem Kopf: dort oben steht die Farblegende mit allen Mustern.
     text = text.split("</header>", 1)[-1]
-    return any(f'{art}"' in text or f"{art} " in text
+    # Markiert wird mit Klassen; Feldnamen wie „bemerkung_einfuehrung“ in
+    # den Menüs (Feld und Schnappschuss ``data-vorher``) zählen nicht.
+    klassen = " ".join(re.findall(r'class="([^"]*)"', text)).split()
+    return any(klasse.endswith(art) for klasse in klassen
                for art in ("aenderung", "einfuehrung", "ausmusterung"))
 
 
@@ -2027,7 +2043,7 @@ def test_ein_antrag_wird_genehmigt_und_zurueckgesetzt(
     # jeder Teil in seiner Spalte, damit er in allen Zeilen bündig beginnt.
     menue = " ".join(_vorlage(seiten.get("/buecherliste/fach/Deutsch").text,
                               DEUTSCH, "Deutsch").split())
-    assert ('<tr class="planung-entscheidung"><td colspan="6"><div class="entscheidungen"> '
+    assert ('<tr class="planung-entscheidung"><td colspan="7"><div class="entscheidungen"> '
             '<div class="entscheidung entscheidung-genehmigt"><span>Einführung</span>'
             '<span><span class="label label-success">genehmigt</span></span>'
             f'<span>am {heute:%d.%m.%Y}</span><span>durch b.lehrer</span>'
@@ -2274,7 +2290,9 @@ def _menueeintrag(vorher: dict, **zusatz) -> dict:
         "schuljahr": "2026/2027", "isbn": DEUTSCH, "fach": "Deutsch",
         "zeilen": [{"jahrgang": z["jahrgang"], "eingefuehrt_ab": z["eingefuehrt_ab"],
                     "ausgemustert_nach": z["ausgemustert_nach"], "leihbar": z["leihbar"],
-                    "bemerkung": z["bemerkung"], "bisher_ab": z["eingefuehrt_ab"]}
+                    "bemerkung_einfuehrung": z["bemerkung_einfuehrung"],
+                    "bemerkung_ausmusterung": z["bemerkung_ausmusterung"],
+                    "bisher_ab": z["eingefuehrt_ab"]}
                    for z in vorher["zeilen"].values()],
         "buchreihe": vorher["buchreihe"], "ruecklage": vorher["ruecklage"],
         "vorher": vorher, **zusatz,
@@ -2297,7 +2315,7 @@ def test_eine_aenderung_an_einem_anderen_buch_stoert_nicht(
     vorher = _vorher(seiten.get("/buecherliste/fach/Deutsch").text, DEUTSCH, "Deutsch")
     anderes = seiten.post("/api/buchplanung/buch", json={
         "schuljahr": "2026/2027", "isbn": TERRA, "fach": "Erdkunde",
-        "zeilen": [{"jahrgang": 5, "bisher_ab": "", "bemerkung": "neu"},
+        "zeilen": [{"jahrgang": 5, "bisher_ab": "", "bemerkung_einfuehrung": "neu"},
                    {"jahrgang": 6, "bisher_ab": ""}],
         "mtime": abgeglichen["mtime"],
     })
@@ -2319,7 +2337,7 @@ def test_ein_inzwischen_geaenderter_eintrag_ist_409_mit_dem_neuen_stand(
     assert seiten.post("/api/buchplanung/buch", json=erst).status_code == 200
     # Ein zweites Menü, mit demselben alten Stand geöffnet, speichert danach.
     zweit = _menueeintrag(vorher)
-    zweit["zeilen"][0]["bemerkung"] = "von mir"
+    zweit["zeilen"][0]["bemerkung_ausmusterung"] = "von mir"
     antwort = seiten.post("/api/buchplanung/buch", json=zweit)
     assert antwort.status_code == 409
     aktuell = antwort.json()["konflikt"]
@@ -2330,7 +2348,8 @@ def test_ein_inzwischen_geaenderter_eintrag_ist_409_mit_dem_neuen_stand(
     antwort = seiten.post("/api/buchplanung/buch", json=zweit)
     assert antwort.status_code == 200, antwort.text
     zeile = _zeilen(antwort.json(), DEUTSCH, "Deutsch")[5]
-    assert (zeile["ausgemustert_nach"], zeile["bemerkung"]) == ("2028/2029", "von mir")
+    assert (zeile["ausgemustert_nach"], zeile["bemerkung_ausmusterung"]) \
+        == ("2028/2029", "von mir")
 
 
 def test_die_kopfmenues_vergleichen_die_bestaetigung(
@@ -2358,7 +2377,7 @@ def test_ein_neues_buch_kommt_ohne_mtime_dazu(seiten: TestClient, abgeglichen: d
     """„+ Buch hinzufügen“ ändert keinen bestehenden Eintrag."""
     seiten.post("/api/buchplanung/planung", json={
         "schuljahr": "2026/2027", "isbn": DEUTSCH, "fach": "Deutsch", "jahrgang": 5,
-        "bemerkung": "derweil", "mtime": abgeglichen["mtime"],
+        "bemerkung_einfuehrung": "derweil", "mtime": abgeglichen["mtime"],
     })
     antwort = seiten.post("/api/buchplanung/buch/neu", json={
         "schuljahr": "2026/2027", "isbn": TERRA, "fach": "Deutsch", "mtime": None,

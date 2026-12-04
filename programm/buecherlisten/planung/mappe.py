@@ -10,13 +10,13 @@ Blatt                   Schlüssel                   eintragbar
 ======================  ==========================  =========================
 ``Buchreihen``          ISBN                        Bemerkung
 ``Fächer & Jahrgang``   (ISBN, Fach, Jahrgang,      leihbar, Einführung,
-                        Einführung)                 Ausmusterung,
+                        Einführung)                 Ausmusterung, je
+                                                    Schuljahr eine Bemerkung,
                                                     je Antrag Entscheidung,
                                                     Signatur, Datum,
                                                     Begründung;
                                                     Fachlistenbestätigung
-                                                    Kürzel und Datum,
-                                                    Bemerkung
+                                                    Kürzel und Datum
 ``Rücklage``            (ISBN, Fach)                Anzahl, Kürzel, Datum,
                                                     Status, Signatur,
                                                     Bemerkung
@@ -30,7 +30,11 @@ tragen nur noch ihren Schlüssel und das, was dazu eingetragen wird. Die
 Bestätigung der Fachkonferenzleitung steht als Kürzel und Datum in der Zeile,
 die sie bestätigt (Spalten ``Fachlistenbestätigung Kürzel``/``… Datum``, bis
 2026-11-04 nur ``Kürzel``/``Datum``; ältere Dateien werden mit den alten
-Überschriften gelesen, ``_ALTE_KOEPFE``).
+Überschriften gelesen, ``_ALTE_KOEPFE``). Bis 2026-12-04 hatte jede Zeile eine
+Spalte ``Bemerkung`` am Ende; seither steht hinter Einführung und Ausmusterung
+je eine eigene (``Einführung Bemerkung``, ``Ausmusterung Bemerkung``). Eine
+ältere Datei wird gelesen, als stünde ihre Bemerkung bei der Einführung - hat
+die Zeile nur eine Ausmusterung, bei der (``_alte_bemerkung``).
 
 Unverändert gilt die Regel, die die Mappe widerspruchsfrei hält:
 
@@ -110,6 +114,11 @@ class MappeUnlesbar(ValueError):
 
 SPALTE_EINFUEHRUNG = "Einführung"
 SPALTE_AUSMUSTERUNG = "Ausmusterung nach Schuljahr"
+# Je Schuljahr eine Bemerkung, direkt hinter ihm (seit 2026-12-04). Bis dahin
+# gab es eine gemeinsame Spalte „Bemerkung“ am Ende der Zeile.
+SPALTE_BEMERKUNG_EINFUEHRUNG = "Einführung Bemerkung"
+SPALTE_BEMERKUNG_AUSMUSTERUNG = "Ausmusterung Bemerkung"
+_ALTE_BEMERKUNG = "Bemerkung"
 SPALTE_ANTRAG_EINFUEHRUNG = "Antrag Einführung"
 SPALTE_ANTRAG_AUSMUSTERUNG = "Antrag Ausmusterung"
 # Je Antrag eine Begründung (seit 2026-11-06). Bis dahin gab es eine
@@ -143,21 +152,22 @@ _SPALTEN: dict[str, tuple[tuple[str, float, bool], ...]] = {
         # „leihbar“ am Eintrag der Jahrgangsliste.
         (SPALTE_LEIHBAR, 9, True),
         (SPALTE_EINFUEHRUNG, 13, True),
-        # Je Antrag vier Spalten, direkt hinter dem Schuljahr, über das
-        # entschieden wird: Entscheidung, Signatur (IServ-Name), Datum,
-        # Begründung.
+        (SPALTE_BEMERKUNG_EINFUEHRUNG, 30, True),
+        # Je Antrag vier Spalten, hinter dem Schuljahr, über das entschieden
+        # wird, und seiner Bemerkung: Entscheidung, Signatur (IServ-Name),
+        # Datum, Begründung.
         (SPALTE_ANTRAG_EINFUEHRUNG, 17, True),
         (f"{SPALTE_ANTRAG_EINFUEHRUNG} {SIGNATUR}", 12, True),
         (f"{SPALTE_ANTRAG_EINFUEHRUNG} Datum", 12, True),
         (SPALTE_BEGRUENDUNG_EINFUEHRUNG, 30, True),
         (SPALTE_AUSMUSTERUNG, 24, True),
+        (SPALTE_BEMERKUNG_AUSMUSTERUNG, 30, True),
         (SPALTE_ANTRAG_AUSMUSTERUNG, 19, True),
         (f"{SPALTE_ANTRAG_AUSMUSTERUNG} {SIGNATUR}", 12, True),
         (f"{SPALTE_ANTRAG_AUSMUSTERUNG} Datum", 12, True),
         (SPALTE_BEGRUENDUNG_AUSMUSTERUNG, 30, True),
         (SPALTE_BESTAETIGUNG_KUERZEL, 10, True),
         (SPALTE_BESTAETIGUNG_DATUM, 12, True),
-        ("Bemerkung", 30, True),
     ),
     BLATT_RUECKLAGE: (
         ("ISBN", 18, False),
@@ -342,7 +352,7 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
             ausgemustert_nach=_text(zeile.get(SPALTE_AUSMUSTERUNG)),
             kuerzel=_text(_wert(zeile, SPALTE_BESTAETIGUNG_KUERZEL)),
             datum=_datum(_wert(zeile, SPALTE_BESTAETIGUNG_DATUM)),
-            bemerkung=_text(zeile.get("Bemerkung")),
+            **_lies_bemerkungen(zeile),
             antrag_einfuehrung=_lies_antrag(zeile, SPALTE_ANTRAG_EINFUEHRUNG),
             antrag_ausmusterung=_lies_antrag(zeile, SPALTE_ANTRAG_AUSMUSTERUNG),
             begruendung_einfuehrung=_text(zeile.get(SPALTE_BEGRUENDUNG_EINFUEHRUNG)),
@@ -400,6 +410,33 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
         schuljahr=schuljahr, vorjahr=vorjahr, stand=stand, buecher=buecher,
         bemerkungen=bemerkungen, planung=tuple(planung), ruecklagen=ruecklagen,
     )
+
+
+def _lies_bemerkungen(zeile: dict[str, object]) -> dict[str, str]:
+    """Die Bemerkungen zur Einführung und zur Ausmusterung einer Zeile.
+
+    Fehlen beide Spalten, ist die Datei älter als 2026-12-04 und hat eine
+    gemeinsame ``Bemerkung`` (:func:`_alte_bemerkung`).
+    """
+    if SPALTE_BEMERKUNG_EINFUEHRUNG in zeile or SPALTE_BEMERKUNG_AUSMUSTERUNG in zeile:
+        return {
+            "bemerkung_einfuehrung": _text(zeile.get(SPALTE_BEMERKUNG_EINFUEHRUNG)),
+            "bemerkung_ausmusterung": _text(zeile.get(SPALTE_BEMERKUNG_AUSMUSTERUNG)),
+        }
+    return _alte_bemerkung(zeile)
+
+
+def _alte_bemerkung(zeile: dict[str, object]) -> dict[str, str]:
+    """Die gemeinsame Bemerkung einer älteren Datei - bei der Einführung.
+
+    Nur wenn die Zeile eine Ausmusterung und keine Einführung hat, gehört
+    sie zur Ausmusterung: dann kann sie nur von der handeln.
+    """
+    text = _text(zeile.get(_ALTE_BEMERKUNG))
+    if (_text(zeile.get(SPALTE_AUSMUSTERUNG))
+            and not _text(zeile.get(SPALTE_EINFUEHRUNG))):
+        return {"bemerkung_einfuehrung": "", "bemerkung_ausmusterung": text}
+    return {"bemerkung_einfuehrung": text, "bemerkung_ausmusterung": ""}
 
 
 def _lies_antrag(zeile: dict[str, object], spalte: str) -> Antragsentscheidung:
@@ -525,14 +562,15 @@ def _planungszeilen(stand: Buchplanung) -> list[dict[str, object]]:
             "Jahrgang": zeile.jahrgang,
             SPALTE_LEIHBAR: _JA if zeile.leihbar else _NEIN,
             SPALTE_EINFUEHRUNG: zeile.eingefuehrt_ab,
+            SPALTE_BEMERKUNG_EINFUEHRUNG: zeile.bemerkung_einfuehrung,
             **_schreibe_antrag(SPALTE_ANTRAG_EINFUEHRUNG, zeile.antrag_einfuehrung),
             SPALTE_BEGRUENDUNG_EINFUEHRUNG: zeile.begruendung_einfuehrung,
             SPALTE_AUSMUSTERUNG: zeile.ausgemustert_nach,
+            SPALTE_BEMERKUNG_AUSMUSTERUNG: zeile.bemerkung_ausmusterung,
             **_schreibe_antrag(SPALTE_ANTRAG_AUSMUSTERUNG, zeile.antrag_ausmusterung),
             SPALTE_BEGRUENDUNG_AUSMUSTERUNG: zeile.begruendung_ausmusterung,
             SPALTE_BESTAETIGUNG_KUERZEL: zeile.kuerzel,
             SPALTE_BESTAETIGUNG_DATUM: zeile.datum,
-            "Bemerkung": zeile.bemerkung,
         })
     return zeilen
 

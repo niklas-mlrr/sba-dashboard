@@ -33,7 +33,8 @@ class Zeilenstand(TypedDict):
     eingefuehrt_ab: str
     ausgemustert_nach: str
     leihbar: bool
-    bemerkung: str
+    bemerkung_einfuehrung: str
+    bemerkung_ausmusterung: str
 
 
 class Ruecklagenstand(TypedDict):
@@ -79,7 +80,8 @@ def eintrag_stand(planung: Buchplanung, isbn: str, fach: str) -> EintragStand | 
             f"{zeile.jahrgang}|{zeile.eingefuehrt_ab}": {
                 "jahrgang": zeile.jahrgang, "eingefuehrt_ab": zeile.eingefuehrt_ab,
                 "ausgemustert_nach": zeile.ausgemustert_nach, "leihbar": zeile.leihbar,
-                "bemerkung": zeile.bemerkung,
+                "bemerkung_einfuehrung": zeile.bemerkung_einfuehrung,
+                "bemerkung_ausmusterung": zeile.bemerkung_ausmusterung,
             }
             for zeile in planung.planung if (zeile.isbn, zeile.fach) == (isbn, fach)
         },

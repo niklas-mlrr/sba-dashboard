@@ -142,7 +142,8 @@ def _zeilen_je_isbn_und_fach(planung: Buchplanung) -> dict[str, dict[str, list[d
                     "ausgemustert_nach": zeile.ausgemustert_nach,
                     "kuerzel": zeile.kuerzel,
                     "datum": zeile.datum,
-                    "bemerkung": zeile.bemerkung,
+                    "bemerkung_einfuehrung": zeile.bemerkung_einfuehrung,
+                    "bemerkung_ausmusterung": zeile.bemerkung_ausmusterung,
                     "status": status,
                     # Die beiden Hälften der Zeile im Menü: oben der Antrag auf
                     # Einführung, unten der auf Ausmusterung (``_haelften``).

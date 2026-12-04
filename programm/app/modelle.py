@@ -179,7 +179,8 @@ class PlanungsAnfrage(_BuchplanungAnfrage):
     ausgemustert_nach: str = ""
     kuerzel: str = ""
     datum: date | None = None
-    bemerkung: str = ""
+    bemerkung_einfuehrung: str = ""
+    bemerkung_ausmusterung: str = ""
     leihbar: bool | None = None
 
 
@@ -201,7 +202,8 @@ class JahrgangEingabe(BaseModel):
     jahrgang: int
     eingefuehrt_ab: str = ""
     ausgemustert_nach: str = ""
-    bemerkung: str = ""
+    bemerkung_einfuehrung: str = ""
+    bemerkung_ausmusterung: str = ""
     leihbar: bool | None = None
     bisher_ab: str | None = None
     neu: bool = False

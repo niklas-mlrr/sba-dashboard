@@ -1384,7 +1384,9 @@ tr.aufklappbar:focus-visible { outline: 2px solid var(--akzent); outline-offset:
 .planung-spalte-leihbar { text-align: center; }
 .planung-spalte-leihbar input[type="checkbox"] { cursor: pointer; }
 .planung-spalte-leihbar input[type="checkbox"]:disabled { cursor: not-allowed; opacity: .45; }
-.planung-spalte-bemerkung { width: 100%; }
+/* Zwei Bemerkungen je Zeile (zur Einführung, zur Ausmusterung) teilen sich
+   den übrigen Platz. */
+.planung-spalte-bemerkung { width: 50%; }
 .planung-zeilenende { white-space: nowrap; text-align: right; }
 
 /* Die Bemerkung: eingeklappt eine Zeile, beim Anklicken so hoch, wie ihr Text

@@ -30,11 +30,13 @@ def planung():
         bemerkungen=(Buchbemerkung(_ISBN, "Buchbemerkung\nzweite Zeile"),),
         planung=(
             Planungszeile(_ISBN, "Deutsch", 5, leihbar=True,
-                          ausgemustert_nach="2025/2026", bemerkung="alt"),
+                          ausgemustert_nach="2025/2026",
+                          bemerkung_ausmusterung="alt"),
             Planungszeile(_ISBN, "Deutsch", 5, eingefuehrt_ab="2026/27",
-                          leihbar=False, bemerkung="neu"),
+                          leihbar=False, bemerkung_einfuehrung="neu"),
             Planungszeile(_ISBN, "Deutsch", 6, eingefuehrt_ab="2027/2028", leihbar=True),
-            Planungszeile(_ISBN, "Politik", 7, leihbar=True, bemerkung="anderes Fach"),
+            Planungszeile(_ISBN, "Politik", 7, leihbar=True,
+                          bemerkung_einfuehrung="anderes Fach"),
             Planungszeile("anderes", "Deutsch", 8, leihbar=True),
         ),
         ruecklagen=(Ruecklage(_ISBN, "Deutsch", anzahl=0, bemerkung="keine Exemplare"),
@@ -48,11 +50,14 @@ def test_buchstand_behaelt_alle_felder_und_die_rohen_zeilenschluessel(planung):
                       "leihgebuehr": 0, "bemerkung": "Buchbemerkung\nzweite Zeile"},
         "zeilen": {
             "5|": {"jahrgang": 5, "eingefuehrt_ab": "", "ausgemustert_nach": "2025/2026",
-                   "leihbar": True, "bemerkung": "alt"},
+                   "leihbar": True, "bemerkung_einfuehrung": "",
+                   "bemerkung_ausmusterung": "alt"},
             "5|2026/27": {"jahrgang": 5, "eingefuehrt_ab": "2026/27", "ausgemustert_nach": "",
-                         "leihbar": False, "bemerkung": "neu"},
+                         "leihbar": False, "bemerkung_einfuehrung": "neu",
+                         "bemerkung_ausmusterung": ""},
             "6|2027/2028": {"jahrgang": 6, "eingefuehrt_ab": "2027/2028", "ausgemustert_nach": "",
-                           "leihbar": True, "bemerkung": ""},
+                           "leihbar": True, "bemerkung_einfuehrung": "",
+                           "bemerkung_ausmusterung": ""},
         },
         "ruecklage": {"anzahl": 0, "bemerkung": "keine Exemplare"},
     }
@@ -90,7 +95,7 @@ def test_ein_schnappschuss_laesst_sich_aendern_ohne_den_planungsstand_zu_aendern
     vorher = eintrag_stand(planung, _ISBN, "Deutsch")
     bearbeitet = eintrag_stand(planung, _ISBN, "Deutsch")
     bearbeitet["buchreihe"]["titel"] = "Geändert"
-    bearbeitet["zeilen"]["5|"]["bemerkung"] = "Geändert"
+    bearbeitet["zeilen"]["5|"]["bemerkung_ausmusterung"] = "Geändert"
     bearbeitet["ruecklage"]["anzahl"] = 12
     assert eintrag_stand(planung, _ISBN, "Deutsch") == vorher
 

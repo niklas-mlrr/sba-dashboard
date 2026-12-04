@@ -379,7 +379,10 @@ class Planungszeile:
     ausgemustert_nach: str = ""
     kuerzel: str = ""
     datum: date | None = None
-    bemerkung: str = ""
+    # Je Schuljahr eine Bemerkung: eine zur Einführung, eine zur Ausmusterung
+    # (seit 2026-12-04; bis dahin eine gemeinsame Spalte „Bemerkung“).
+    bemerkung_einfuehrung: str = ""
+    bemerkung_ausmusterung: str = ""
     antrag_einfuehrung: Antragsentscheidung = field(default_factory=Antragsentscheidung)
     antrag_ausmusterung: Antragsentscheidung = field(default_factory=Antragsentscheidung)
     # Je Antrag eine Begründung (Entscheidung 2026-11-06; bis dahin eine
@@ -390,7 +393,8 @@ class Planungszeile:
     @property
     def leer(self) -> bool:
         return not any((self.eingefuehrt_ab, self.ausgemustert_nach,
-                        self.kuerzel, self.bemerkung, self.begruendung_einfuehrung,
+                        self.kuerzel, self.bemerkung_einfuehrung,
+                        self.bemerkung_ausmusterung, self.begruendung_einfuehrung,
                         self.begruendung_ausmusterung)) \
             and self.datum is None \
             and self.antrag_einfuehrung.leer and self.antrag_ausmusterung.leer
