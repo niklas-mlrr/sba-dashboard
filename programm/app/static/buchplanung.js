@@ -214,7 +214,11 @@ function mitWahl(ergebnis, konflikte, wahl) {
 //    jede Einführung eine Ausmusterung derselben Art folgen - oder „ohne
 //    Ausmusterung“ -, auf jede Ausmusterung eine Einführung oder nichts.
 // 3. Wo nicht, wird der Jahrgang gezeigt: vom Punkt, auf den der erste falsche
-//    folgt, bis zu dem, ab dem alles richtig folgt. Der Abschnitt wächst, bis
+//    folgt, bis zu dem, ab dem alles richtig folgt. Ebenso, wenn beide Seiten
+//    denselben Punkt entfernt, aber Verschiedenes an seine Stelle gesetzt haben
+//    (die eine hat eine Zeile verschoben, die andere sie gelöscht, oder beide
+//    haben sie verschieden verschoben): dann reicht der Abschnitt über alles,
+//    was nur eine Seite neu hat - auch wenn die Kette aufginge. Er wächst, bis
 //    darin „alles vom neuen Stand“ wie „alles aus der Eingabe“ aufgeht. Darin
 //    hat jeder Punkt, der nur auf einer Seite steht, ein eigenes Häkchen
 //    (vorgewählt: die Eingabe); Punkte beider Seiten stehen fest.
@@ -302,16 +306,24 @@ const kette = (function () {
   }
 
   // Der Abschnitt, in dem gewählt wird: die Kennungen aller Punkte beider
-  // Seiten darin, oder ``null``, wenn die Kette ganz ist.
+  // Seiten darin, oder ``null``, wenn die Kette ganz ist und kein Punkt
+  // ``strittig``.
   function abschnitt(punkte) {
     const alle = Object.values(punkte);
     const gemischt = sortiert(alle.filter((p) => p.gemischt));
     const stellen = brueche(gemischt);
-    if (!stellen.length) return null;
-    const erste = stellen[0];
-    const letzte = stellen[stellen.length - 1];
-    let unten = ort(gemischt[Math.max(erste, 0)]);
-    let oben = ort(gemischt[Math.min(letzte + 1, gemischt.length - 1)]);
+    const strittig = alle.filter((p) => p.strittig);
+    if (!stellen.length && !strittig.length) return null;
+    let unten = Infinity;
+    let oben = -Infinity;
+    if (stellen.length) {
+      unten = ort(gemischt[Math.max(stellen[0], 0)]);
+      oben = ort(gemischt[Math.min(stellen[stellen.length - 1] + 1, gemischt.length - 1)]);
+    }
+    for (const p of strittig) {
+      unten = Math.min(unten, ort(p));
+      oben = Math.max(oben, ort(p));
+    }
     const orte = [...new Set(alle.map(ort))].sort((x, y) => (x < y ? -1 : 1));
     const geht = (u, o) => ["neu", "deins"].every((seite) => !brueche(sortiert(alle.filter((p) => {
       const drin = ort(p) >= u && ort(p) <= o;
@@ -421,7 +433,7 @@ const zeitstrahl = (function () {
         for (const p of kette.punkteDerZeile(zeile)) {
           const punkt = punkte[p.id] || (punkte[p.id] = {
             id: p.id, typ: p.typ, jahr: p.jahr, leihbar: p.leihbar, text: p.text,
-            neu: false, deins: false, gemischt: false, bemerkungen: {},
+            neu: false, deins: false, gemischt: false, strittig: false, bemerkungen: {},
           });
           punkt[seite] = true;
           punkt.bemerkungen[seite] = p.bemerkung;
@@ -448,6 +460,11 @@ const zeitstrahl = (function () {
         p.gemischt = !warDa || vorher[p.id] !== p.bemerkung;
       }
       delete p.bemerkungen;
+    }
+    // Ein Punkt von vorher ist auf beiden Seiten weg: Was nur eine Seite neu
+    // hat, könnte an seine Stelle getreten sein - das entscheidet der Mensch.
+    if (Object.keys(vorher).some((id) => !(id in punkte))) {
+      for (const p of Object.values(punkte)) p.strittig = p.neu !== p.deins && !(p.id in vorher);
     }
     const strahl = {
       jahrgang: jahrgang, punkte: punkte,

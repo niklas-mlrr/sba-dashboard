@@ -429,3 +429,61 @@ def test_bemerkungen_gehoeren_zu_ihrem_punkt():
     ergebnis = _strahl(vorher, aktuell, eingabe, {"5:bis:2027:L": True, "5:bis:2029:L": False})
     assert ergebnis["r"]["konflikte"] == []
     assert ergebnis["stand"]["zeilen"] == aktuell
+
+
+_VORHER_6 = {"6|": _z(6, nach="2026/2027"),
+             "6|2027/2028": _z(6, "2027/2028", "2028/2029", leihbar=False)}
+
+
+def test_dort_verschoben_hier_geloescht_steht_zur_wahl():
+    # Die Kette ginge auf - trotzdem eine Frage, sonst gälte still die verschobene Zeile.
+    aktuell = {"6|": _VORHER_6["6|"], "6|2029/2030": _z(6, "2029/2030", "2030/2031", leihbar=False)}
+    eingabe = {"6|": _VORHER_6["6|"]}
+    ergebnis = _strahl(_VORHER_6, aktuell, eingabe)
+    [bild] = ergebnis["bilder"]
+    assert [z["sj"] for z in bild["zeilen"]] == ["2029/30", "2030/31"]
+    assert _haekchen(bild) == {"6:ab:2029:K": ("neu", "ab 2029/30", False),
+                               "6:bis:2030:K": ("neu", "bis 2030/31", False)}
+    assert bild["fehler"] is None
+    # Vorgewählt ist die Eingabe: gelöscht.
+    assert ergebnis["stand"]["zeilen"] == eingabe
+    dort = _strahl(_VORHER_6, aktuell, eingabe, {"6:ab:2029:K": True, "6:bis:2030:K": True})
+    assert dort["stand"]["zeilen"] == aktuell
+    # Nur eins von beiden: die Kette bricht.
+    [bild] = _strahl(_VORHER_6, aktuell, eingabe, {"6:ab:2029:K": True})["bilder"]
+    assert bild["fehler"] is not None
+
+
+def test_hier_verschoben_dort_geloescht_steht_zur_wahl():
+    aktuell = {"6|": _VORHER_6["6|"]}
+    eingabe = {"6|": _VORHER_6["6|"],
+               "6|2027/2028": _z(6, "2029/2030", "2030/2031", leihbar=False)}
+    ergebnis = _strahl(_VORHER_6, aktuell, eingabe)
+    [bild] = ergebnis["bilder"]
+    assert _haekchen(bild) == {"6:ab:2029:K": ("deins", "ab 2029/30", True),
+                               "6:bis:2030:K": ("deins", "bis 2030/31", True)}
+    assert ergebnis["stand"]["zeilen"] == eingabe
+    geloescht = _strahl(_VORHER_6, aktuell, eingabe, {"6:ab:2029:K": False, "6:bis:2030:K": False})
+    assert geloescht["stand"]["zeilen"] == aktuell
+
+
+def test_verschieden_verschoben_steht_zur_wahl():
+    # Beide verschieben dieselbe Zeile, ohne dass sich etwas überschneidet.
+    aktuell = {"6|": _VORHER_6["6|"], "6|2029/2030": _z(6, "2029/2030", "2030/2031", leihbar=False)}
+    eingabe = {"6|": _VORHER_6["6|"],
+               "6|2027/2028": _z(6, "2031/2032", "2032/2033", leihbar=False)}
+    ergebnis = _strahl(_VORHER_6, aktuell, eingabe)
+    [bild] = ergebnis["bilder"]
+    assert set(_haekchen(bild)) == {"6:ab:2029:K", "6:bis:2030:K", "6:ab:2031:K", "6:bis:2032:K"}
+    # Vorgewählt die Eingabe - als Änderung der Zeile, die in der Datei steht.
+    assert ergebnis["stand"]["zeilen"] == {
+        "6|": _VORHER_6["6|"], "6|2029/2030": eingabe["6|2027/2028"]}
+    dort = _strahl(_VORHER_6, aktuell, eingabe, {"6:ab:2029:K": True, "6:bis:2030:K": True,
+                                                 "6:ab:2031:K": False, "6:bis:2032:K": False})
+    assert dort["stand"]["zeilen"] == aktuell
+
+
+def test_beide_geloescht_ist_keine_frage():
+    ergebnis = _strahl(_VORHER_6, {"6|": _VORHER_6["6|"]}, {"6|": _VORHER_6["6|"]})
+    assert ergebnis["bilder"] == []
+    assert ergebnis["stand"]["zeilen"] == {"6|": _VORHER_6["6|"]}

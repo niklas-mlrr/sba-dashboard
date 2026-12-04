@@ -595,7 +595,9 @@ Ausmusterung derselben Art (oder „ohne Ausmusterung“) und auf jede Ausmuster
 eine Einführung oder nichts, steht der Abschnitt vom ersten bis zum letzten
 Bruch im Menü - links der neue Stand, rechts die Eingabe, in der Mitte das
 Ergebnis mit den Schuljahren, ein Häkchen je Punkt, der nur auf einer Seite
-steht. Verschieden geänderte Bemerkungen desselben Punkts stehen in der
+steht. Ebenso, wenn beide Seiten denselben Punkt entfernt, aber Verschiedenes
+an seine Stelle gesetzt haben (verschoben gegen gelöscht, verschieden
+verschoben). Verschieden geänderte Bemerkungen desselben Punkts stehen in der
 Tabelle darüber. Die Anträge-Seite und der Abgleich bleiben beim
 `mtime`-Vergleich.
 

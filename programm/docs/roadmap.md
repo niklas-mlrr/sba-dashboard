@@ -46,10 +46,13 @@ Zeilen derselben Art - Wahl über den ganzen strittigen Abschnitt. 5. Neue Zeile
 verschiedener Art - Wahl. 6. Bemerkungen - siehe oben. 7. Nur eine Seite hat
 „bis" ergänzt - keine Frage.
 
-Bekannte Grenze: Verschiebt eine Seite eine Zeile ganz (neues „ab" und neues
-„bis") und löscht die andere sie, gilt still die verschobene. Mockup E zeigt
-noch die alte Wahl je Paar (neu oder deins); die Häkchen je Punkt sehen im
-Menü genauso aus.
+Ebenso zur Wahl steht, was beide Seiten verschieden an die Stelle eines Punkts
+gesetzt haben, den beide entfernt haben - auch wenn die Kette aufginge: eine
+Seite verschiebt eine Zeile ganz, die andere löscht sie, oder beide verschieben
+sie verschieden. Dann reicht der Abschnitt über alles, was nur eine Seite neu
+hat. Haben beide gleich gelöscht, gibt es keine Frage. Mockup E zeigt noch die
+alte Wahl je Paar (neu oder deins); die Häkchen je Punkt sehen im Menü genauso
+aus.
 
 ## WebDAV statt Netzlaufwerk (2026-12-03) — gemessen, Umbauplan wartet auf Freigabe
 
