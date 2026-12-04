@@ -585,8 +585,14 @@ gespeichert — auch wenn inzwischen jemand ein anderes Buch geändert hat. Ist
 er anders, antwortet er mit 409 und dem neuen Stand; das Menü „Unterschiede"
 legt dann neuen Stand und Eingabe nebeneinander, führt zusammen, was nur eine
 Seite geändert hat, und lässt je Widerspruch per Haken wählen (`dreiwege` in
-`static/buchplanung.js`). Die Anträge-Seite und der Abgleich bleiben beim
-`mtime`-Vergleich.
+`static/buchplanung.js`). Einführung und Ausmusterung werden dabei je Jahrgang
+als Zeitstrahl verglichen (`zeitstrahl`): die Zeilen beider Seiten werden
+einander zugeordnet (über ihren Schlüssel, sonst über „leihbar“ und die
+Reihenfolge), und nur wo sich „ab“ oder „bis“ widersprechen oder das Ergebnis
+sich überschneiden würde, steht der Jahrgang im Menü - links der neue Stand,
+rechts die Eingabe, in der Mitte das Ergebnis mit den Schuljahren. Was sich zu
+Paaren fügt, wird ohne Frage übernommen. Die Anträge-Seite und der Abgleich
+bleiben beim `mtime`-Vergleich.
 
 **Erst warnen, dann verfallen lassen.** Kostet eine Eintragung im Buchmenü die
 Bestätigung der Fachliste (`verfallsgruende`), schreibt der Server ohne

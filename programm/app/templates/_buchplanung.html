@@ -718,6 +718,9 @@
   er hier offen war, stehen links der neue Stand und rechts die Eingabe - je
   Unterschied ein Haken auf der Seite, die bleiben soll (static/buchplanung.js,
   ``dreiwege``). Was nur eine Seite geändert hat, wird ohne Frage übernommen.
+  Einführung und Ausmusterung stehen nicht in der Tabelle, sondern je strittigem
+  Jahrgang als Zeitstrahl darunter (``zeitstrahl``): links der neue Stand,
+  rechts die Eingabe, in der Mitte das Ergebnis mit den Schuljahren.
 #}
 <dialog id="unterschiede-menue" class="iserv-modal iserv-modal-breit"
   aria-labelledby="unterschiede-titel">
@@ -730,6 +733,7 @@
       <thead><tr><th>Feld</th><th>Neuer Stand</th><th>Deine Eingabe</th></tr></thead>
       <tbody data-unterschiede></tbody>
     </table>
+    <div class="zeitstrahl-bereich" data-zeitstrahl hidden></div>
   </div>
   <div class="modal-footer">
     <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>

@@ -1543,6 +1543,75 @@ tr.aufklappbar:focus-visible { outline: 2px solid var(--akzent); outline-offset:
 .unterschiede-tabelle td + td { width: 40%; }
 .unterschiede-tabelle label { display: flex; gap: .4rem; align-items: flex-start; font-weight: 400; }
 .unterschiede-tabelle tbody tr + tr td { border-top: 1px solid #e5e5e5; }
+
+/* Der Zeitstrahl im Menü „Unterschiede“ (static/buchplanung.js, zeitstrahlBild):
+   je strittigem Jahrgang links der neue Stand, rechts die Eingabe, in der Mitte
+   das Ergebnis mit den Schuljahren. Eine Zeile je Schuljahr; ein Kasten reicht
+   von seinem „ab“ bis zu seinem „bis“, ragt er aus dem Ausschnitt, ist die
+   Kante gestrichelt. Die Farben sagen leihbar (blau) oder nicht (gelb). */
+.zeitstrahl-bereich { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.zeitstrahl-legende { display: flex; gap: 14px; margin: 0; font-size: 12px; color: #5c6570; }
+.zeitstrahl-legende > span { display: inline-flex; gap: 5px; align-items: center; }
+.zeitstrahl-muster { width: 14px; height: 10px; border: 1px solid; border-radius: 2px; }
+.zeitstrahl-muster.ist-leer { border: 1px dashed #9aa1aa; }
+.zeitstrahl { border-top: 1px solid #e5e5e5; padding-top: 6px; font-size: 12px; line-height: 18px; }
+.zeitstrahl-titel { margin: 0 0 3px; font-size: 14px; font-weight: 700; }
+.zeitstrahl-kopf, .zeitstrahl-raster {
+  display: grid; grid-template-columns: minmax(0, 1fr) 136px minmax(0, 1fr);
+}
+.zeitstrahl-kopf { border-bottom: 1px solid #ddd; font-weight: 700; }
+.zeitstrahl-kopf > div { padding: 3px 6px; }
+.zeitstrahl-kopf > div:nth-child(2) {
+  text-align: center; background: #eef3f8; border-inline: 2px solid #d8dce2;
+}
+.zeitstrahl-kopf > div:nth-child(3) { text-align: right; }
+.zeitstrahl-linie { grid-column: 1 / 4; border-top: 1px solid #eee; }
+.zeitstrahl-mitte {
+  grid-column: 2; grid-row: 1 / -1; background: #eef3f8; border-inline: 2px solid #d8dce2;
+}
+.zeitstrahl-leer { grid-column: 2; margin: 2px 4px; border: 1px dashed #9aa1aa; border-radius: 3px; }
+.zeitstrahl-kasten {
+  display: flex; gap: 6px; align-items: stretch; margin: 2px 4px; padding: 2px 6px;
+  border: 1px solid; border-radius: 3px;
+}
+.zeitstrahl-kasten.seite-neu { grid-column: 1; }
+.zeitstrahl-kasten.seite-mitte { grid-column: 2; }
+.zeitstrahl-kasten.seite-deins { grid-column: 3; flex-direction: row-reverse; }
+.zeitstrahl-bereich .ist-leihbar { background: #cfe1f4; border-color: #7fa9d6; }
+.zeitstrahl-bereich .ist-kaufbuch { background: #fff3c4; border-color: #d9b23a; }
+.zeitstrahl-kasten.offen-oben {
+  margin-top: 0; border-top-style: dashed; border-top-left-radius: 0; border-top-right-radius: 0;
+}
+.zeitstrahl-kasten.offen-unten {
+  margin-bottom: 0; border-bottom-style: dashed;
+  border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+}
+.zeitstrahl-kasten.ueberschneidung { border: 2px solid #c0392b; }
+.zeitstrahl-kasten.halb-links, .zeitstrahl-sj.halb-links { margin-right: calc(50% + 1px); }
+.zeitstrahl-kasten.halb-rechts, .zeitstrahl-sj.halb-rechts { margin-left: calc(50% + 1px); }
+.zeitstrahl-daten { display: flex; flex-direction: column; justify-content: space-between; }
+.zeitstrahl-wahl, .zeitstrahl-fest {
+  display: flex; gap: 4px; align-items: center; min-height: 18px; margin: 0;
+  font-weight: 400; white-space: nowrap;
+}
+.zeitstrahl-wahl input { margin: 0; }
+.zeitstrahl-fest { color: #5c6570; padding-left: 17px; }
+.seite-deins .zeitstrahl-wahl { flex-direction: row-reverse; }
+.seite-deins .zeitstrahl-fest { justify-content: flex-end; padding-left: 0; padding-right: 17px; }
+.zeitstrahl-art {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end;
+  font-weight: 700; text-align: right;
+}
+.seite-deins .zeitstrahl-art { justify-content: flex-start; text-align: left; }
+.zeitstrahl-sj {
+  grid-column: 2; display: flex; align-items: center; justify-content: center;
+  font-weight: 700; white-space: nowrap;
+}
+.zeitstrahl-sj.ruhig { color: #8a8d93; font-size: 16px; }
+.zeitstrahl-fehler {
+  margin: 6px 0 0; padding: 6px 10px; border: 1px solid #e0b49c; border-radius: 4px;
+  background: #fbeee7; color: #8c3a14;
+}
 /* Die Warnung, dass die Bestätigung der Liste verfällt - gelb, nicht rot: es
    ist eine Frage, kein Fehler. */
 .planung-menue-meldung.warnung:not(.fehlerhaft) {

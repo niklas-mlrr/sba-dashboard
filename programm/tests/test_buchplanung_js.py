@@ -82,7 +82,8 @@ def test_eine_kuenftige_zeile_nimmt_den_wechsel_ebenfalls_zurueck():
 def _js(ausdruck: str, **werte) -> object:
     belegung = "".join(f"const {name} = {json.dumps(wert)};" for name, wert in werte.items())
     programm = (
-        f"const {{ dreiwege, mitWahl, beschreibe }} = require({json.dumps(str(SKRIPT))});"
+        f"const {{ dreiwege, mitWahl, beschreibe, zeitstrahl, mitZeitstrahl, zeitstrahlBild }} = "
+        f"require({json.dumps(str(SKRIPT))});"
         f"{belegung} console.log(JSON.stringify({ausdruck}));"
     )
     ausgabe = subprocess.run([NODE, "-e", programm], capture_output=True, encoding="utf-8",
@@ -178,3 +179,112 @@ def test_die_bestaetigung_wird_genauso_verglichen():
     assert [_js("beschreibe(k)", k=k) for k in ergebnis["konflikte"]] == [
         {"feld": "Kürzel", "neu": "ABC", "deins": "XY"},
         {"feld": "Datum", "neu": "01.10.2026", "deins": "30.10.2026"}]
+
+
+# ── zeitstrahl(): Einführung und Ausmusterung je Jahrgang ────────────────────
+
+
+def _z(jahrgang, ab="", nach="", leihbar=True, bemerkung="") -> dict:
+    return {"jahrgang": jahrgang, "eingefuehrt_ab": ab, "ausgemustert_nach": nach,
+            "leihbar": leihbar, "bemerkung": bemerkung}
+
+
+def _strahl(vorher: dict, aktuell: dict, eingabe: dict, wahl: dict | None = None) -> dict:
+    """``zeitstrahl`` über drei Zeilen-Stände, dazu Stand und Bild mit ``wahl``."""
+    return _js(
+        "(() => { const r = zeitstrahl({zeilen: v}, {zeilen: a}, {zeilen: e});"
+        " const stand = mitZeitstrahl(r, [], w);"
+        " return { r, stand, bilder: r.strahlen.filter((s) => s.zeigen)"
+        "   .map((s) => zeitstrahlBild(s, stand, w)) }; })()",
+        v=vorher, a=aktuell, e=eingabe, w=wahl or {})
+
+
+def _kaesten(bild: dict, seite: str) -> list[tuple]:
+    return [(k["von"], k["bis"], [e["text"] for e in k["eintraege"]])
+            for k in bild["kaesten"] if k["seite"] == seite]
+
+
+def test_was_sich_zu_paaren_fuegt_wird_ohne_frage_zusammengefuehrt():
+    # Nur dort ausgemustert: kein Widerspruch.
+    ergebnis = _strahl({"9|": _z(9)}, {"9|": _z(9, nach="2028/2029")}, {"9|": _z(9)})
+    assert ergebnis["bilder"] == []
+    assert ergebnis["r"]["konflikte"] == []
+    assert ergebnis["stand"]["zeilen"]["9|"]["ausgemustert_nach"] == "2028/2029"
+    # Beide legen eine Zeile an, die zusammen aufgehen: beide bleiben.
+    vorher = {"7|": _z(7, nach="2026/2027")}
+    aktuell = dict(vorher, **{"7|2027/2028": _z(7, "2027/2028", "2028/2029", leihbar=False)})
+    eingabe = dict(vorher, **{"neu:1": _z(7, "2029/2030")})
+    ergebnis = _strahl(vorher, aktuell, eingabe)
+    assert ergebnis["bilder"] == []
+    assert set(ergebnis["stand"]["zeilen"]) == {"7|", "7|2027/2028", "neu:1"}
+
+
+def test_verschiedene_ausmusterung_steht_im_zeitstrahl_statt_in_der_tabelle():
+    vorher = {"5|": _z(5)}
+    aktuell = {"5|": _z(5, nach="2027/2028")}
+    eingabe = {"5|": _z(5, nach="2031/2032")}
+    ergebnis = _strahl(vorher, aktuell, eingabe)
+    assert ergebnis["r"]["konflikte"] == []
+    [bild] = ergebnis["bilder"]
+    # Nur die strittigen Schuljahre; die ruhigen dazwischen sind eine Zeile „⋮“.
+    assert [z["sj"] for z in bild["zeilen"]] == ["2027/28", "⋮", "2031/32"]
+    assert bild["zeilen"][1]["titel"] == "2028/29, 2029/30, 2030/31"
+    assert _kaesten(bild, "neu") == [(0, 0, ["bis 2027/28"])]
+    assert _kaesten(bild, "deins") == [(0, 2, ["", "bis 2031/32"])]
+    assert ergebnis["stand"]["zeilen"]["5|"]["ausgemustert_nach"] == "2031/2032"
+    gewaehlt = _strahl(vorher, aktuell, eingabe, {"5:0:ausgemustert_nach": "neu"})
+    assert gewaehlt["stand"]["zeilen"]["5|"]["ausgemustert_nach"] == "2027/2028"
+
+
+def test_zwei_neue_einfuehrungen_derselben_art_sind_ein_paar():
+    vorher = {"7|": _z(7)}
+    aktuell = {"7|": _z(7, nach="2026/2027"), "7|2027/2028": _z(7, "2027/2028", leihbar=False)}
+    eingabe = {"7|": _z(7, nach="2027/2028"), "neu:1": _z(7, "2028/2029", leihbar=False)}
+    ergebnis = _strahl(vorher, aktuell, eingabe)
+    [bild] = ergebnis["bilder"]
+    assert bild["fehler"] is None
+    # Vorgewählt ist die Eingabe - als Änderung der Zeile, die es in der Datei gibt.
+    assert ergebnis["stand"]["zeilen"] == {
+        "7|": _z(7, nach="2027/2028"), "7|2027/2028": _z(7, "2028/2029", leihbar=False)}
+    assert [z["sj"] for z in bild["zeilen"]] == ["2026/27", "2027/28", "2028/29"]
+    # Über Kreuz gewählt überschneiden sich die Zeilen: die Mitte halbiert, ein Fehler.
+    kreuz = _strahl(vorher, aktuell, eingabe, {"7:1:eingefuehrt_ab": "neu"})
+    [bild] = kreuz["bilder"]
+    assert sorted(k["halb"] for k in bild["kaesten"] if k["seite"] == "mitte") == ["links", "rechts"]
+    assert bild["fehler"] == ("Jg. 7: „nicht leihbar“ ab 2027/28 beginnt, bevor „leihbar“ "
+                              "ausgemustert ist. Bitte „ab“ oder „bis“ anders wählen.")
+
+
+def test_einfuehrung_und_ausmusterung_im_selben_schuljahr():
+    vorher = {"8|": _z(8, nach="2027/2028", leihbar=False), "8|2028/2029": _z(8, "2028/2029")}
+    aktuell = {"8|": vorher["8|"], "8|2028/2029": _z(8, "2028/2029", "2028/2029")}
+    eingabe = {"8|": vorher["8|"], "8|2028/2029": _z(8, "2028/2029", "2030/2031")}
+    [bild] = _strahl(vorher, aktuell, eingabe)["bilder"]
+    assert [z["sj"] for z in bild["zeilen"]] == ["2028/29", "⋮", "2030/31"]
+    # Ein Schuljahr lang: „ab“ und „bis“ untereinander in derselben Zeile.
+    assert _kaesten(bild, "neu") == [(0, 0, ["ab 2028/29", "bis 2028/29"])]
+
+
+def test_dort_verschobene_einfuehrung_findet_ihre_zeile_wieder():
+    # Dort wurde die Einführung verschoben (die Zeile hat einen neuen Schlüssel),
+    # hier die Ausmusterung eingetragen: beides passt zusammen, keine Frage.
+    vorher = {"7|2027/2028": _z(7, "2027/2028", leihbar=False)}
+    aktuell = {"7|2028/2029": _z(7, "2028/2029", leihbar=False)}
+    eingabe = {"7|2027/2028": _z(7, "2027/2028", "2030/2031", leihbar=False)}
+    ergebnis = _strahl(vorher, aktuell, eingabe)
+    assert ergebnis["r"]["konflikte"] == []
+    assert ergebnis["bilder"] == []
+    assert ergebnis["stand"]["zeilen"] == {
+        "7|2028/2029": _z(7, "2028/2029", "2030/2031", leihbar=False)}
+
+
+def test_keine_ausmusterung_ist_auch_eine_wahl():
+    vorher = {"6|": _z(6, nach="2027/2028")}
+    aktuell = {"6|": _z(6, nach="2028/2029")}
+    eingabe = {"6|": _z(6)}
+    [bild] = _strahl(vorher, aktuell, eingabe)["bilder"]
+    # Ein Schuljahr mehr („⋮“), damit man sieht, dass es weitergeht; das Häkchen steht bei „bis –“.
+    assert [z["sj"] for z in bild["zeilen"]] == ["2028/29", "⋮"]
+    [deins] = [k for k in bild["kaesten"] if k["seite"] == "deins"]
+    assert deins["eintraege"][-1] == {
+        "text": "bis –", "wahl": "6:0:ausgemustert_nach", "gewaehlt": True}

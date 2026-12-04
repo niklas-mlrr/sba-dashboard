@@ -8,6 +8,48 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## Zeitstrahl im Menü „Inzwischen geändert" (2026-12-04) — gebaut, Regel offen
+
+Hat jemand anderes einen Eintrag geändert, während sein Buchmenü offen war,
+zeigt das Menü „Inzwischen geändert" Einführung und Ausmusterung je strittigem
+Jahrgang als Zeitstrahl: links der neue Stand, rechts die Eingabe, in der Mitte
+das Ergebnis mit den Schuljahren (`zeitstrahl`, `mitZeitstrahl`,
+`zeitstrahlBild` in `app/static/buchplanung.js`; Mockups D und E im
+Design-Canvas „Unterschiede-Menü Mockup"). Gebaut ist die Regel mit dem Stand
+beim Öffnen (`vorher`): Zeilen beider Seiten werden zugeordnet (Schlüssel, sonst
+„leihbar" und Reihenfolge), ein Häkchen gibt es nur, wo beide „ab" bzw. „bis"
+verschieden geändert haben; gezeigt wird ein Jahrgang nur bei Häkchen oder
+Überschneidung.
+
+**Offen — Niklas entscheidet:** statt dessen die Kettenregel ohne `vorher`. Je
+Jahrgang folgen Einführung (bzw. „eingeführt") und Ausmusterung derselben Art
+(leihbar / nicht leihbar) abwechselnd; „keine Ausmusterung" zählt als Glied am
+Ende; bei gleichem Jahr kommt die Einführung zuerst. Kommen zwei Glieder als
+nächstes in Frage, ist das ein Konflikt; ab da wird jeder Punkt einzeln gewählt.
+Bei Einführungen zählen die nächsten zwei in Zeitfolge, bei Ausmusterungen jede
+derselben Art (sonst beginnt Jg. 7 aus Mockup D zu spät, und zwei alternative
+neue Zeilen fügen sich still zur Kette). Gleiche Punkte beider Seiten wären
+vorgewählt.
+
+Sonderfälle, an denen die Entscheidung hängt (Mockup E):
+
+1. Dort Einführung verschoben, hier nur „bis" ergänzt — heute ohne Frage, mit
+   der Kettenregel eine Frage.
+2. Eine Seite löscht „bis", die andere ändert es — heute ein Häkchen bei
+   „bis –"; mit der Kettenregel dank „keine Ausmusterung" ebenfalls erkannt.
+3. Dort „seit jeher", hier mit „ab" — beide Regeln erkennen es.
+4. Mehrere neue Zeilen derselben Art — heute der Reihe nach zugeordnet (kann
+   falsch paaren); die Kettenregel erkennt es über die Ausmusterungen.
+5. Zwei neue Zeilen verschiedener Art überschneiden sich — heute kein Häkchen,
+   nur „Abbrechen" (Lücke; Vorschlag „behalten"-Häkchen); mit der Kettenregel und
+   Einzelwahl gelöst.
+6. Zugeordnete neue Zeilen mit verschiedener Bemerkung — heute gilt still die
+   Eingabe (Lücke; Vorschlag: in die Tabelle oben). Die Kettenregel ändert daran
+   nichts.
+7. Nur eine Seite hat ein „bis" ergänzt (Jg. 9 aus Mockup D) — heute ohne Frage,
+   mit der Kettenregel eine Frage (ohne `vorher` ist „dort ergänzt" nicht von
+   „hier gelöscht" zu unterscheiden).
+
 ## WebDAV statt Netzlaufwerk (2026-12-03) — gemessen, Umbauplan wartet auf Freigabe
 
 Idee: Das Dashboard liest und schreibt die Mappen direkt über das WebDAV von

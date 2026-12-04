@@ -95,7 +95,7 @@ const leihbarSchritt = (function () {
 //                                      fragt, vorgewählt ist die Eingabe.
 // ``mitWahl`` setzt die Antworten ein. Rein, ohne DOM - geprüft mit node
 // (tests/test_buchplanung_js.py).
-const dreiwege = (function () {
+const dreiwegeVergleich = (function () {
   function stabil(wert) {
     if (wert === undefined || wert === null) return "null";
     if (typeof wert !== "object") return JSON.stringify(wert);
@@ -111,6 +111,11 @@ const dreiwege = (function () {
     if (gleich(v, e)) return { wert: a };
     return null;
   }
+  return { gleich: gleich, entscheide: entscheide };
+})();
+
+const dreiwege = (function () {
+  const entscheide = dreiwegeVergleich.entscheide;
   const alle = (...teile) => [...new Set(teile.flatMap((t) => Object.keys(t || {})))];
 
   return function (vorher, aktuell, eingabe) {
@@ -193,6 +198,303 @@ function mitWahl(ergebnis, konflikte, wahl) {
   return stand;
 }
 
+// ── Der Zeitstrahl im Menü „Unterschiede“ ───────────────────────────────────
+//
+// Einführung und Ausmusterung lassen sich nicht Feld für Feld zusammenführen:
+// je Jahrgang bilden sie Paare (eine Zeile, von „ab“ bis „bis“), und die
+// Zeilen eines Jahrgangs folgen aufeinander, ohne sich zu überschneiden - im
+// selben Schuljahr kommt die Einführung zuerst (zu Beginn), die Ausmusterung
+// danach (am Ende). Lassen sich aus dem, was ``dreiwege`` ohne Frage
+// zusammenführt, solche Paare bilden, und widerspricht sich bei „ab“ und „bis“
+// nichts, bleibt der Jahrgang, wie er ist, und wird nicht gezeigt.
+//
+// Sonst werden die Zeilen des Jahrgangs beider Seiten einander zugeordnet: über
+// ihren Schlüssel, und was dann übrig ist, über „leihbar“ und die Reihenfolge
+// (so finden zwei neu angelegte Zeilen derselben Art zueinander, und eine
+// Zeile, deren Einführung dort geändert wurde, findet ihre alte). Je Paar
+// werden „ab“ und „bis“ mit ``vorher`` verglichen wie in ``dreiwege``; nur wo
+// beide Seiten verschieden geändert haben, steht ein Häkchen. Der Jahrgang wird
+// gezeigt, wenn es ein Häkchen gibt oder das Ergebnis sich überschneidet.
+//
+// ``zeitstrahl`` gibt ``dreiwege`` ohne diese Zeilen und Konflikte zurück und
+// die Jahrgänge als ``strahlen``; ``mitZeitstrahl`` setzt die Wahl ein,
+// ``zeitstrahlBild`` rechnet, was im Menü steht. Rein, ohne DOM - geprüft mit
+// node (tests/test_buchplanung_js.py).
+const ZEITFELDER = ["eingefuehrt_ab", "ausgemustert_nach"];
+
+function schuljahrZahl(text) {
+  const treffer = /^\s*(\d{4})/.exec(text || "");
+  return treffer ? Number(treffer[1]) : null;
+}
+
+// Überschneiden sich Zeilen eines Jahrgangs? ``ab`` leer heißt seit jeher,
+// ``bis`` leer für immer - wie ``_pruefe_zeitraeume`` auf dem Server. Gibt das
+// erste Paar zurück, das sich überschneidet, sonst ``null``.
+function ueberschneidung(zeilen) {
+  const zeiten = zeilen.map((zeile) => {
+    const beginn = schuljahrZahl(zeile.eingefuehrt_ab);
+    const ende = schuljahrZahl(zeile.ausgemustert_nach);
+    return { zeile: zeile, beginn: beginn === null ? -Infinity : beginn,
+             ende: ende === null ? Infinity : ende };
+  }).sort((x, y) => x.beginn - y.beginn);
+  for (let i = 1; i < zeiten.length; i++) {
+    if (zeiten[i - 1].ende >= zeiten[i].beginn) return [zeiten[i - 1].zeile, zeiten[i].zeile];
+  }
+  return null;
+}
+
+const zeitwahlId = (jahrgang, nummer, feld) => jahrgang + ":" + nummer + ":" + feld;
+const alsText = (wert) => (wert === undefined || wert === null ? "" : wert);
+
+const zeitstrahl = (function () {
+  const kopie = (wert) => JSON.parse(JSON.stringify(wert));
+  const entscheide = dreiwegeVergleich.entscheide;
+  const nachBeginn = (zeilen) => (x, y) =>
+    (schuljahrZahl(zeilen[x].eingefuehrt_ab) || 0) - (schuljahrZahl(zeilen[y].eingefuehrt_ab) || 0);
+
+  return function (vorher, aktuell, eingabe) {
+    const basis = dreiwege(vorher, aktuell, eingabe);
+    const v = (vorher && vorher.zeilen) || {};
+    const a = (aktuell && aktuell.zeilen) || {};
+    const e = (eingabe && eingabe.zeilen) || {};
+    const ergebnis = kopie(basis.ergebnis);
+    let konflikte = basis.konflikte.slice();
+    const strahlen = [];
+    const jahrgaenge = [...new Set(Object.values(a).concat(Object.values(e)).map((z) => z.jahrgang))]
+      .sort((x, y) => x - y);
+
+    for (const jahrgang of jahrgaenge) {
+      const vomJahrgang = (k) => k.pfad[0] === "zeilen" && k.zeile && k.zeile.jahrgang === jahrgang;
+      const zeitlich = (k) => vomJahrgang(k) && (k.pfad.length === 2 || ZEITFELDER.includes(k.pfad[2]));
+      const zusammen = Object.values(ergebnis.zeilen || {}).filter((z) => z.jahrgang === jahrgang);
+      if (!konflikte.some(zeitlich) && !ueberschneidung(zusammen)) continue;
+
+      const seiteNeu = Object.keys(a).filter((k) => a[k].jahrgang === jahrgang);
+      const seiteDeins = Object.keys(e).filter((k) => e[k].jahrgang === jahrgang);
+      const eintraege = seiteNeu.filter((k) => k in e).map((k) => (
+        { schluessel: k, neuSchluessel: k, deinsSchluessel: k, gemeinsam: true }));
+      const offenDeins = seiteDeins.filter((k) => !(k in a)).sort(nachBeginn(e));
+      const vergeben = new Set();
+      for (const k of seiteNeu.filter((x) => !(x in e)).sort(nachBeginn(a))) {
+        const partner = offenDeins.find((x) => !vergeben.has(x)
+          && Boolean(e[x].leihbar) === Boolean(a[k].leihbar));
+        if (partner === undefined) continue;
+        vergeben.add(partner);
+        eintraege.push({ schluessel: k, neuSchluessel: k, deinsSchluessel: partner, gemeinsam: false });
+      }
+
+      let wahlen = 0;
+      for (const eintrag of eintraege) {
+        const zn = a[eintrag.neuSchluessel];
+        const zd = e[eintrag.deinsSchluessel];
+        const zv = v[eintrag.deinsSchluessel] || v[eintrag.neuSchluessel];
+        eintrag.felder = {};
+        for (const feld of ZEITFELDER) {
+          const fest = entscheide(zv ? zv[feld] : undefined, alsText(zn[feld]), alsText(zd[feld]));
+          if (fest) {
+            eintrag.felder[feld] = { wert: alsText(fest.wert) };
+          } else {
+            eintrag.felder[feld] = { wahl: true, neu: alsText(zn[feld]), deins: alsText(zd[feld]) };
+            wahlen += 1;
+          }
+        }
+        if (!eintrag.gemeinsam) {
+          // Die übrigen Felder wie in ``dreiwege``; widersprechen sie sich, gilt die Eingabe.
+          const zeile = {};
+          for (const feld of Object.keys(Object.assign({}, zn, zd))) {
+            const fest = entscheide(zv ? zv[feld] : undefined, zn[feld], zd[feld]);
+            zeile[feld] = fest ? fest.wert : zd[feld];
+          }
+          eintrag.zeile = zeile;
+          delete ergebnis.zeilen[eintrag.neuSchluessel];
+          delete ergebnis.zeilen[eintrag.deinsSchluessel];
+        }
+      }
+      const zugeordnet = new Set(eintraege.flatMap((x) => [x.neuSchluessel, x.deinsSchluessel]));
+      konflikte = konflikte.filter((k) => !(zeitlich(k) && zugeordnet.has(k.pfad[1])));
+
+      const strahl = {
+        jahrgang: jahrgang, eintraege: eintraege,
+        neu: Object.fromEntries(seiteNeu.map((k) => [k, a[k]])),
+        deins: Object.fromEntries(seiteDeins.map((k) => [k, e[k]])),
+      };
+      const probe = setzeZeitstrahl(kopie(ergebnis), strahl, {});
+      strahl.zeigen = wahlen > 0 || konflikte.some(zeitlich) || Boolean(ueberschneidung(
+        Object.values(probe.zeilen || {}).filter((z) => z.jahrgang === jahrgang)));
+      strahlen.push(strahl);
+    }
+    return { ergebnis: ergebnis, konflikte: konflikte, strahlen: strahlen };
+  };
+})();
+
+// Die Zeilen eines Jahrgangs, wie die Wahl sie bestimmt, in ``stand`` eintragen.
+// ``wahl[zeitwahlId(...)]`` ist "neu" oder "deins"; vorgewählt ist die Eingabe.
+function setzeZeitstrahl(stand, strahl, wahl) {
+  stand.zeilen = stand.zeilen || {};
+  strahl.eintraege.forEach((eintrag, nummer) => {
+    const basis = eintrag.gemeinsam ? stand.zeilen[eintrag.schluessel] : eintrag.zeile;
+    if (!basis) return;
+    const zeile = Object.assign({}, basis);
+    for (const feld of ZEITFELDER) {
+      const f = eintrag.felder[feld];
+      zeile[feld] = f.wahl ? (wahl[zeitwahlId(strahl.jahrgang, nummer, feld)] === "neu" ? f.neu : f.deins)
+        : f.wert;
+    }
+    stand.zeilen[eintrag.schluessel] = zeile;
+  });
+  return stand;
+}
+
+// Der ganze Stand: erst die Haken der Tabelle (``mitWahl``), dann die Zeitstrahlen.
+function mitZeitstrahl(abgleich, wahlTabelle, wahlZeit) {
+  const stand = mitWahl(abgleich.ergebnis, abgleich.konflikte, wahlTabelle || []);
+  for (const strahl of abgleich.strahlen) setzeZeitstrahl(stand, strahl, wahlZeit || {});
+  return stand;
+}
+
+// Was der Zeitstrahl eines Jahrgangs zeigt - nur die Schuljahre, in denen sich
+// die Seiten widersprechen (von der frühesten bis zur spätesten strittigen
+// Angabe); Schuljahre darin ohne „ab“ oder „bis“ sind eine Zeile „⋮“.
+//
+//   zeilen   - je Zeile: ``sj`` („2027/28“ oder „⋮“), ``titel`` (alle Schuljahre)
+//   kaesten  - je Zeile der Datei ein Kasten: ``seite`` neu | mitte | deins,
+//              ``von``/``bis`` (Zeilennummern), ``leihbar``, offene Kanten,
+//              ``halb`` (links | rechts, wenn sich die Auswahl überschneidet) und
+//              an den Seiten ``eintraege`` - „ab …“ oben, „bis …“ unten, mit
+//              ``wahl`` (die Kennung), wo ein Häkchen hingehört
+//   marken   - das Schuljahr in jedem Kasten der Mitte, ohne Kasten mittig
+//   leer     - Zeilen ohne Buch in der Mitte
+//   fehler   - Text, wenn sich die Auswahl überschneidet, sonst ``null``
+const zeitstrahlBild = (function () {
+  const kurz = (jahr) => jahr + "/" + String(jahr + 1).slice(2);
+
+  return function (strahl, stand, wahl) {
+    wahl = wahl || {};
+    const jahrgang = strahl.jahrgang;
+    const stelle = {};
+    const strittig = [];
+    strahl.eintraege.forEach((eintrag, nummer) => {
+      for (const feld of ZEITFELDER) {
+        const f = eintrag.felder[feld];
+        if (!f.wahl) continue;
+        const id = zeitwahlId(jahrgang, nummer, feld);
+        stelle["neu|" + eintrag.neuSchluessel + "|" + feld] = id;
+        stelle["deins|" + eintrag.deinsSchluessel + "|" + feld] = id;
+        for (const wert of [f.neu, f.deins]) {
+          const j = schuljahrZahl(wert);
+          // Ohne Schuljahr (seit jeher, für immer): ein Jahr davor bzw. danach zeigen.
+          if (j !== null) strittig.push(j);
+        }
+        if (!f.neu || !f.deins) strittig.push(feld === "ausgemustert_nach" ? Infinity : -Infinity);
+      }
+    });
+    const ergebnis = Object.values(stand.zeilen || {}).filter((z) => z.jahrgang === jahrgang);
+    const alle = Object.values(strahl.neu).concat(Object.values(strahl.deins), ergebnis);
+    let jahre = strittig.filter((j) => Number.isFinite(j));
+    if (!jahre.length) {
+      // Keine Wahl, aber eine Überschneidung: deren Schuljahre.
+      for (const z of alle) {
+        for (const feld of ZEITFELDER) {
+          const j = schuljahrZahl(z[feld]);
+          if (j !== null) jahre.push(j);
+        }
+      }
+    }
+    if (!jahre.length) return null;
+    let von = Math.min(...jahre);
+    let bis = Math.max(...jahre);
+    if (strittig.includes(Infinity)) bis += 1;
+    if (strittig.includes(-Infinity)) von -= 1;
+
+    // Spannend ist ein Schuljahr mit einem „ab“ oder „bis“ - sonst „⋮“.
+    const spannend = new Set();
+    for (const z of alle) {
+      for (const feld of ZEITFELDER) {
+        const j = schuljahrZahl(z[feld]);
+        if (j !== null) spannend.add(j);
+      }
+    }
+    const gruppen = [];
+    for (let j = von; j <= bis; j++) {
+      const letzte = gruppen[gruppen.length - 1];
+      if (!spannend.has(j) && letzte && !letzte.spannend) letzte.jahre.push(j);
+      else gruppen.push({ spannend: spannend.has(j), jahre: [j] });
+    }
+    const zeileVon = (j) => gruppen.findIndex((g) => g.jahre.includes(j));
+    const zeilen = gruppen.map((g) => ({
+      sj: g.spannend ? kurz(g.jahre[0]) : "⋮", ruhig: !g.spannend, titel: g.jahre.map(kurz).join(", "),
+    }));
+
+    function lage(zeile) {
+      const beginn = schuljahrZahl(zeile.eingefuehrt_ab);
+      const ende = schuljahrZahl(zeile.ausgemustert_nach);
+      if ((ende !== null && ende < von) || (beginn !== null && beginn > bis)) return null;
+      const offenOben = beginn === null || beginn < von;
+      const offenUnten = ende === null || ende > bis;
+      const oben = offenOben ? 0 : zeileVon(beginn);
+      return { von: oben, bis: Math.max(oben, offenUnten ? gruppen.length - 1 : zeileVon(ende)),
+               offenOben: offenOben, offenUnten: offenUnten };
+    }
+
+    const kaesten = [];
+    for (const seite of ["neu", "deins"]) {
+      for (const [schluessel, zeile] of Object.entries(strahl[seite])) {
+        const l = lage(zeile);
+        if (!l) continue;
+        const eintraege = ZEITFELDER.map((feld) => {
+          const id = stelle[seite + "|" + schluessel + "|" + feld] || null;
+          const j = schuljahrZahl(zeile[feld]);
+          const sichtbar = j !== null && j >= von && j <= bis;
+          if (!sichtbar && !id) return null;
+          return {
+            text: (feld === "eingefuehrt_ab" ? "ab " : "bis ") + (j === null ? "–" : kurz(j)),
+            wahl: id, gewaehlt: id !== null && (wahl[id] || "deins") === seite,
+          };
+        });
+        kaesten.push(Object.assign({
+          seite: seite, leihbar: Boolean(zeile.leihbar), halb: null, ueberschneidung: false,
+          eintraege: l.von === l.bis ? eintraege.filter(Boolean)
+            : eintraege.map((x) => x || { text: "", wahl: null, gewaehlt: false }),
+        }, l));
+      }
+    }
+
+    const lagen = ergebnis.map(lage);
+    const schneidet = (x, y) => x && y && y.von <= x.bis && x.von <= y.bis;
+    const mitte = [];
+    ergebnis.forEach((zeile, i) => {
+      const l = lagen[i];
+      if (!l) return;
+      const ueber = lagen.some((m, j) => j !== i && schneidet(l, m));
+      const zweiter = lagen.some((m, j) => j < i && schneidet(l, m));
+      const kasten = Object.assign({
+        seite: "mitte", leihbar: Boolean(zeile.leihbar), eintraege: [],
+        halb: ueber ? (zweiter ? "rechts" : "links") : null, ueberschneidung: ueber,
+      }, l);
+      mitte.push(kasten);
+      kaesten.push(kasten);
+    });
+    const marken = [];
+    const leer = [];
+    zeilen.forEach((z, i) => {
+      const dort = mitte.filter((k) => k.von <= i && i <= k.bis);
+      if (!dort.length) {
+        leer.push(i);
+        marken.push({ zeile: i, sj: z.sj, ruhig: z.ruhig, titel: z.titel, halb: null });
+      }
+      for (const k of dort) marken.push({ zeile: i, sj: z.sj, ruhig: z.ruhig, titel: z.titel, halb: k.halb });
+    });
+
+    const paar = ueberschneidung(ergebnis);
+    const art = (z) => (z.leihbar ? "leihbar" : "nicht leihbar");
+    const fehler = paar ? "Jg. " + jahrgang + ": „" + art(paar[1]) + "“"
+      + (paar[1].eingefuehrt_ab ? " ab " + kurz(schuljahrZahl(paar[1].eingefuehrt_ab)) : "")
+      + " beginnt, bevor „" + art(paar[0]) + "“ ausgemustert ist. Bitte „ab“ oder „bis“ anders wählen."
+      : null;
+    return { jahrgang: jahrgang, zeilen: zeilen, kaesten: kaesten, marken: marken, leer: leer, fehler: fehler };
+  };
+})();
+
 // Wie ein Konflikt im Menü „Unterschiede“ dasteht: was, und beide Werte als Text.
 const beschreibe = (function () {
   const namen = {
@@ -248,7 +550,9 @@ const beschreibe = (function () {
 })();
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { leihbarSchritt, dreiwege, mitWahl, beschreibe };
+  module.exports = {
+    leihbarSchritt, dreiwege, mitWahl, beschreibe, zeitstrahl, mitZeitstrahl, zeitstrahlBild,
+  };
 }
 
 // In der Bücherliste steht „Leihbar“ halb, wenn das Buch in den Jahrgängen
@@ -926,11 +1230,13 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
                   () => window.location.reload());
       return;
     }
-    const { ergebnis, konflikte } = dreiwege(fall.vorher, fall.aktuell, fall.eingabe);
-    abgleich = Object.assign({ ergebnis: ergebnis, konflikte: konflikte }, fall);
-    unterschiede.querySelector("[data-unterschiede-text]").textContent = konflikte.length
-      ? "Während dieses Menü offen war, wurde der Eintrag geändert. Bitte je Zeile " +
-        "anhaken, was bleiben soll; alles andere wird zusammengeführt."
+    const zusammen = zeitstrahl(fall.vorher, fall.aktuell, fall.eingabe);
+    const konflikte = zusammen.konflikte;
+    abgleich = Object.assign({ zusammen: zusammen, wahl: {} }, fall);
+    const fragen = konflikte.length || zusammen.strahlen.some((s) => s.zeigen);
+    unterschiede.querySelector("[data-unterschiede-text]").textContent = fragen
+      ? "Während dieses Menü offen war, wurde der Eintrag geändert. Bitte anhaken, " +
+        "was bleiben soll; alles andere wird zusammengeführt."
       : "Während dieses Menü offen war, wurde der Eintrag geändert. Die Änderungen " +
         "widersprechen sich nicht und werden zusammengeführt.";
     const koerper = unterschiede.querySelector("[data-unterschiede]");
@@ -958,8 +1264,120 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       koerper.appendChild(zeile);
     });
     unterschiede.querySelector("table").hidden = !konflikte.length;
+    zeichneZeitstrahlen();
     meldeImMenue(unterschiede, "");
     if (!unterschiede.open) unterschiede.showModal();
+  }
+
+  // Je Haken der Tabelle: "neu" oder "deins".
+  function tabellenwahl() {
+    return abgleich.zusammen.konflikte.map((_, i) => {
+      const neu = unterschiede.querySelector('[data-konflikt="' + i + '"][data-seite="neu"]');
+      return neu && neu.checked ? "neu" : "deins";
+    });
+  }
+
+  function element(tag, klasse, text) {
+    const knoten = document.createElement(tag);
+    if (klasse) knoten.className = klasse;
+    if (text !== undefined) knoten.textContent = text;
+    return knoten;
+  }
+  const reihe = (von, bis) => (von + 1) + " / " + (bis + 2);
+
+  // Die Zeitstrahlen der strittigen Jahrgänge (``zeitstrahlBild``), nach jeder
+  // Wahl neu - die Mitte zeigt, was gespeichert würde. Überschneidet sie sich,
+  // lässt sich nicht speichern; der Server prüft es trotzdem.
+  function zeichneZeitstrahlen() {
+    const ziel = unterschiede.querySelector("[data-zeitstrahl]");
+    const stand = mitZeitstrahl(abgleich.zusammen, tabellenwahl(), abgleich.wahl);
+    const bilder = abgleich.zusammen.strahlen.filter((s) => s.zeigen)
+      .map((s) => zeitstrahlBild(s, stand, abgleich.wahl)).filter(Boolean);
+    ziel.replaceChildren();
+    ziel.hidden = !bilder.length;
+    if (bilder.length) ziel.appendChild(zeitstrahlLegende());
+    for (const bild of bilder) ziel.appendChild(zeichneZeitstrahl(bild));
+    const speichern = unterschiede.querySelector('[data-planung="unterschiede-speichern"]');
+    if (speichern) speichern.disabled = bilder.some((b) => b.fehler);
+  }
+
+  function zeitstrahlLegende() {
+    const legende = element("p", "zeitstrahl-legende");
+    for (const [klasse, text] of [["ist-leihbar", "leihbar"], ["ist-kaufbuch", "nicht leihbar"],
+      ["ist-leer", "kein Buch"]]) {
+      const eintrag = element("span");
+      const muster = element("span", "zeitstrahl-muster " + klasse);
+      muster.setAttribute("aria-hidden", "true");
+      eintrag.append(muster, text);
+      legende.appendChild(eintrag);
+    }
+    return legende;
+  }
+
+  function zeichneZeitstrahl(bild) {
+    const teil = element("section", "zeitstrahl");
+    teil.appendChild(element("h4", "zeitstrahl-titel", "Jahrgang " + bild.jahrgang));
+    const kopf = element("div", "zeitstrahl-kopf");
+    for (const text of ["Neuer Stand", "Auswahl", "Deine Eingabe"]) kopf.appendChild(element("div", null, text));
+    const raster = element("div", "zeitstrahl-raster");
+    raster.style.gridTemplateRows = "repeat(" + bild.zeilen.length + ", minmax(28px, auto))";
+    bild.zeilen.forEach((_, i) => {
+      if (i === 0) return;
+      const linie = element("div", "zeitstrahl-linie");
+      linie.style.gridRow = reihe(i, i);
+      raster.appendChild(linie);
+    });
+    raster.appendChild(element("div", "zeitstrahl-mitte"));
+    for (const i of bild.leer) {
+      const leerKasten = element("div", "zeitstrahl-leer");
+      leerKasten.style.gridRow = reihe(i, i);
+      raster.appendChild(leerKasten);
+    }
+    for (const kasten of bild.kaesten) raster.appendChild(zeichneKasten(kasten));
+    for (const marke of bild.marken) {
+      const sj = element("div", "zeitstrahl-sj" + (marke.ruhig ? " ruhig" : "")
+        + (marke.halb ? " halb-" + marke.halb : ""), marke.sj);
+      sj.title = marke.titel;
+      sj.style.gridRow = reihe(marke.zeile, marke.zeile);
+      raster.appendChild(sj);
+    }
+    teil.append(kopf, raster);
+    if (bild.fehler) {
+      const fehler = element("p", "zeitstrahl-fehler", bild.fehler);
+      fehler.setAttribute("role", "alert");
+      teil.appendChild(fehler);
+    }
+    return teil;
+  }
+
+  // Ein Kasten: Häkchen außen, daneben „ab …“ / „bis …“, innen leihbar oder nicht.
+  function zeichneKasten(kasten) {
+    const klassen = ["zeitstrahl-kasten", "seite-" + kasten.seite,
+      kasten.leihbar ? "ist-leihbar" : "ist-kaufbuch"];
+    if (kasten.offenOben) klassen.push("offen-oben");
+    if (kasten.offenUnten) klassen.push("offen-unten");
+    if (kasten.halb) klassen.push("halb-" + kasten.halb);
+    if (kasten.ueberschneidung) klassen.push("ueberschneidung");
+    const knoten = element("div", klassen.join(" "));
+    knoten.style.gridRow = reihe(kasten.von, kasten.bis);
+    if (kasten.seite === "mitte") return knoten;
+    const daten = element("div", "zeitstrahl-daten");
+    for (const eintrag of kasten.eintraege) {
+      if (!eintrag.wahl) {
+        daten.appendChild(element("div", "zeitstrahl-fest", eintrag.text));
+        continue;
+      }
+      const label = element("label", "zeitstrahl-wahl");
+      const haken = document.createElement("input");
+      haken.type = "checkbox";
+      haken.dataset.zeitwahl = eintrag.wahl;
+      haken.dataset.seite = kasten.seite;
+      haken.checked = eintrag.gewaehlt;
+      label.append(haken, element("span", null, eintrag.text));
+      daten.appendChild(label);
+    }
+    knoten.append(daten, element("div", "zeitstrahl-art", kasten.leihbar ? "leihbar" : "nicht leihbar"));
+    return knoten;
   }
 
   if (unterschiede) {
@@ -967,7 +1385,20 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     // sich nur, indem man die andere Seite wählt.
     unterschiede.addEventListener("change", (ereignis) => {
       const haken = ereignis.target;
-      if (!haken.dataset || haken.dataset.konflikt === undefined) return;
+      if (!haken.dataset || !abgleich) return;
+      // Im Zeitstrahl genauso: je Paar ein Haken. Danach wird er neu gezeichnet;
+      // der Fokus bleibt auf dem eben gewählten Haken.
+      if (haken.dataset.zeitwahl !== undefined) {
+        const id = haken.dataset.zeitwahl;
+        const seite = haken.dataset.seite;
+        abgleich.wahl[id] = seite;
+        zeichneZeitstrahlen();
+        const wieder = unterschiede.querySelector(
+          '[data-zeitwahl="' + id + '"][data-seite="' + seite + '"]');
+        if (wieder) wieder.focus();
+        return;
+      }
+      if (haken.dataset.konflikt === undefined) return;
       if (!haken.checked) {
         haken.checked = true;
         return;
@@ -976,16 +1407,13 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
         '[data-konflikt="' + haken.dataset.konflikt + '"]')) {
         if (anderer !== haken) anderer.checked = false;
       }
+      zeichneZeitstrahlen();
     });
   }
 
   function speichereUnterschiede() {
     if (!abgleich) return;
-    const wahl = abgleich.konflikte.map((_, i) => {
-      const neu = unterschiede.querySelector('[data-konflikt="' + i + '"][data-seite="neu"]');
-      return neu && neu.checked ? "neu" : "deins";
-    });
-    const stand = mitWahl(abgleich.ergebnis, abgleich.konflikte, wahl);
+    const stand = mitZeitstrahl(abgleich.zusammen, tabellenwahl(), abgleich.wahl);
     const fall = abgleich;
     sende(fall.pfad, fall.koerper(stand, fall.aktuell), unterschiede, (aktuell) =>
       zeigeUnterschiede(Object.assign({}, fall, {
