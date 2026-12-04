@@ -180,9 +180,20 @@ async def api_abgleich(request: Request, anfrage: AbgleichAnfrage) -> JSONRespon
     einstellungen = aktuelle_einstellungen(request)
     client = request.app.state.anmeldung.client()
     try:
+        schuljahr = anfrage.schuljahr
+        if schuljahr is None:
+            # Ohne Angabe das Schuljahr des Reiters, nicht das laufende in
+            # IServ: Datei und Vergleich gehören zum selben Schuljahr.
+            ausgewaehlt = await run_in_threadpool(
+                lambda: request.app.state.schuljahr.ausgewaehltes(client))
+            if not ausgewaehlt.in_iserv:
+                return JSONResponse(
+                    {"fehler": f"Das {ausgewaehlt.name} gibt es in IServ noch nicht; "
+                               "abgleichen lässt es sich erst danach."}, status_code=400)
+            schuljahr = ausgewaehlt.kennung
         stand = await run_in_threadpool(
             lambda: domaene.gleiche_ab(client, einstellungen,
-                                       schuljahr=anfrage.schuljahr, vorjahr=anfrage.vorjahr)
+                                       schuljahr=schuljahr, vorjahr=anfrage.vorjahr)
         )
     except (EinstellungsFehler, OSError):
         raise

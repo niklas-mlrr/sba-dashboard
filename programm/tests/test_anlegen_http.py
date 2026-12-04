@@ -119,6 +119,17 @@ def test_eine_eingefuehrte_zeile_zeigt_ihr_jahr_statt_eingefuehrt(seiten: TestCl
     assert '<span class="klein grau">vor 2026/2027</span>' in text
 
 
+def test_das_buchmenue_nennt_keine_entscheidung_des_systems(seiten: TestClient) -> None:
+    """Keine Zeile „… genehmigt am … durch System“ (Vorgabe vom 2026-12-04),
+    weder zur Einführung noch zur Ausmusterung (Terra in Erdkunde Jg. 5)."""
+    _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
+    for fach in ("Deutsch", "Latein", "Erdkunde"):
+        text = seiten.get(f"/buecherliste/fach/{fach}").text
+        assert "<span>Einführung</span>" not in text
+        assert "<span>Ausmusterung</span>" not in text
+        assert "durch System" not in text
+
+
 def test_angelegt_wird_nie_ueber_eine_vorhandene_datei(seiten: TestClient) -> None:
     _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
     antwort = seiten.post("/api/buchplanung/anlegen",
@@ -193,6 +204,51 @@ def test_ohne_iserv_zeigen_die_seiten_die_datei_ohne_vergleich(seiten: TestClien
     # Verlag und Jahrgang drucken IServ - das gibt es hier nicht.
     antwort = seiten.get("/buecherliste/verlag/pdf?verlage_auswahl=alle")
     assert antwort.status_code == 409
+
+
+# ── Verglichen wird mit dem Schuljahr der Datei ───────────────────────────
+
+
+def test_ein_frueheres_schuljahr_wird_mit_seinen_listen_verglichen(seiten: TestClient) -> None:
+    """Vorgabe vom 2026-12-04: die Datei immer gegen das zugehörige Schuljahr.
+
+    2025/2026 führt das Chemiebuch noch und das Latein-Wörterbuch nicht -
+    gegen 2026/2027 verglichen, wäre beides eine Abweichung.
+    """
+    _waehle(seiten, "2025/2026")
+    _anlegen_wie_vorgeschlagen(seiten, "2025/2026", "iserv")
+    chemie = seiten.get("/buecherliste/fach/Chemie").text
+    assert 'data-schuljahr="2025/2026"' in chemie
+    tabelle = chemie.split("<table", 1)[1].split("</table>", 1)[0]
+    assert "Chemie heute 9" in tabelle
+    # Keine Markierung des Vergleichs (die Legende im Kopf zählt nicht).
+    assert 'class="markierung' not in tabelle and "nur in IServ" not in tabelle
+    assert seiten.get("/buecherliste/fach/Latein").status_code == 404
+
+
+def test_eine_umbenannte_datei_gilt_fuer_das_schuljahr_ihres_namens(
+    seiten: TestClient, einstellungen: Einstellungen,
+) -> None:
+    import shutil
+    _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
+    alt, neu = (einstellungen.buchplanung_pfad(k) for k in ("2026/2027", "2027/2028"))
+    assert alt is not None and neu is not None
+    shutil.copy(alt, neu)
+    planung = seiten.get("/api/buchplanung", params={"schuljahr": "2027/2028"}).json()["planung"]
+    assert (planung["schuljahr"], planung["vorjahr"]) == ("2027/2028", "2026/2027")
+
+
+def test_der_abgleich_ohne_angabe_nimmt_das_ausgewaehlte_schuljahr(
+    seiten: TestClient, einstellungen: Einstellungen,
+) -> None:
+    _waehle(seiten, "2025/2026")
+    antwort = seiten.post("/api/buchplanung/abgleich", json={})
+    assert antwort.status_code == 200, antwort.text
+    assert antwort.json()["planung"]["schuljahr"] == "2025/2026"
+    _waehle(seiten, "2027/2028")
+    antwort = seiten.post("/api/buchplanung/abgleich", json={})
+    assert antwort.status_code == 400
+    assert "noch nicht" in antwort.json()["fehler"]
 
 
 # ── Kopie ────────────────────────────────────────────────────────────────────

@@ -27,7 +27,7 @@ gerade nicht läuft.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -107,6 +107,25 @@ def _pfad(einstellungen: Einstellungen, schuljahr: str) -> Path:
     return pfad
 
 
+def im_schuljahr(stand: Buchplanung, schuljahr: str) -> Buchplanung:
+    """Der Stand, gerechnet für das Schuljahr, zu dem die Datei gehört.
+
+    Das ist das Schuljahr im Dateinamen - das, für das sie geöffnet wurde
+    und gegen dessen Bücherlisten in IServ verglichen wird (Vorgabe vom
+    2026-12-04: der Vergleich geht immer gegen das zugehörige Schuljahr).
+    Steht im Blatt „Info“ ein anderes, etwa weil jemand die Datei im
+    Explorer kopiert und umbenannt hat, gilt das des Namens; das nächste
+    Speichern schreibt es so in die Datei.
+    """
+    if stand.schuljahr == schuljahr:
+        return stand
+    try:
+        vorjahr = vorjahr_kennung(schuljahr)
+    except UnbekanntesSchuljahr:
+        vorjahr = stand.vorjahr
+    return replace(stand, schuljahr=schuljahr, vorjahr=vorjahr)
+
+
 def lies(einstellungen: Einstellungen, schuljahr: str) -> Stand | None:
     """Der Stand dieses Schuljahrs - oder ``None``, solange es die Datei nicht gibt.
 
@@ -118,7 +137,8 @@ def lies(einstellungen: Einstellungen, schuljahr: str) -> Stand | None:
         return None
     # Ohne Schloss: Lesen soll auch dann gehen, wenn die Datei gerade in Excel
     # offen ist - dieselbe Entscheidung wie bei der Mehrjahresbände-Übersicht.
-    return Stand(planung=lies_datei(pfad), pfad=pfad, zustand=Dateizustand.von(pfad))
+    return Stand(planung=im_schuljahr(lies_datei(pfad), schuljahr), pfad=pfad,
+                 zustand=Dateizustand.von(pfad))
 
 
 def gleiche_ab(
@@ -348,7 +368,7 @@ def _aendere(
             pruefe_dateiversion(zustand, erwartet)
         wb = lade_mappe(pfad)
         try:
-            vorher = lies_mappe(wb)
+            vorher = im_schuljahr(lies_mappe(wb), schuljahr)
         except MappeUnlesbar as exc:
             raise UngueltigeAenderung(str(exc)) from exc
         if eintrag is not None:

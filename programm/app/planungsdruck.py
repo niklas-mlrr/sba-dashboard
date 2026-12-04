@@ -56,7 +56,8 @@ Planungszeilen (Fach, ISBN, „leihbar“) eine Zeile mit den Zellen „Jahrgang
 „Einführung“/„Ausmusterung“, ESJ/ASJ, „genehmigt“/„abgelehnt“, „am <Datum>“,
 „durch <Signatur>“, „Begründung: <Text>“ - nur die angehakten der letzten
 drei. Dazu zählt jede Ausmusterung nach dem Vorjahr oder später und jede
-Einführung zu diesem Schuljahr oder später. Sortiert nach Jahrgang, dann
+Einführung zu diesem Schuljahr oder später - außer was das Programm beim
+Anlegen aus IServ genehmigt hat (Signatur „System“, Vorgabe vom 2026-12-04). Sortiert nach Jahrgang, dann
 Schuljahr, bei Gleichstand die Einführung zuerst; der Jahrgang steht nur in
 seiner ersten Zeile. Ein Antrag, bei dem alles Angehakte leer ist (etwa nur
 „Begründung“ und keine da), fehlt. Hinter „Begründung: “ steht
@@ -99,6 +100,7 @@ from buecherlisten.planung import (
     UngueltigesSchuljahr,
     aktive_eintraege,
     schuljahr_zahl,
+    vom_system_entschieden,
 )
 from buecherlisten.planung.farben import entschiedener_stand, ohne_abgelehnte_ausmusterungen
 from buecherlisten.planung.modelle import zeitfolge
@@ -148,6 +150,9 @@ def _anmerkungen(zeilen: Iterable[Planungszeile], jetzt: int,
             antrag = zeile.antrag(art)
             if jahr is None or jahr < ab or antrag.status not in (ANTRAG_GENEHMIGT,
                                                                    ANTRAG_ABGELEHNT):
+                continue
+            # Vom Programm beim Anlegen genehmigt: keine Anmerkung (2026-12-04).
+            if vom_system_entschieden(zeile, art):
                 continue
             angaben: list[str] = []
             if details.datum:

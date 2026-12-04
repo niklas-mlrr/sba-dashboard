@@ -65,6 +65,13 @@ gesehen hatte. Seitdem ist es umgekehrt:
   Planungsmenü. Die Übersichten markieren jede Gruppe, in der etwas abweicht.
   Ohne Datei zeigen die Seiten IServ wie vorher. Die PDFs bleiben beim Stand
   aus IServ, mit Titel, Verlag, Preisen und leihbar aus der Datei.
+* **Verglichen wird mit dem Schuljahr der Datei** (Vorgabe vom 2026-12-04):
+  die Seiten holen die Bücherlisten des ausgewählten Schuljahrs und lesen
+  dessen Datei; kennt IServ es noch nicht, wird nicht verglichen. Maßgeblich
+  ist das Schuljahr im Dateinamen - steht im Blatt „Info“ ein anderes (eine
+  im Explorer kopierte Datei), gilt es nicht (`im_schuljahr` in
+  `app/buchplanung.py`). Auch der Abgleich nimmt ohne Angabe das
+  ausgewählte Schuljahr.
 * **Gleich** ist ein Buch, wenn es in der Datei und in einer Bücherliste
   dieses Schuljahrs steht, Titel, Verlag, Neupreis, Leihgebühr und leihbar
   übereinstimmen und seine (Fach, Jahrgang)-Paare in IServ genau die sind, in
@@ -384,7 +391,10 @@ Buchreihe, auf `Fächer & Jahrgang` je Planungszeile) ist davon unberührt.
 Das Planungsmenü zeigt die Entscheidungen unter der Zeile, über die ganze
 Breite und nur zum Lesen: „Einführung [genehmigt] durch MÜ am 12.10.2026.
 Begründung: …“, je Antrag eine Zeile mit seiner Begründung; ein offener
-Antrag steht dort nur, wenn er begründet ist. Die Zeile ist in zwei Hälften hinterlegt - oben nach dem
+Antrag steht dort nur, wenn er begründet ist. Was das Programm beim Anlegen
+aus IServ genehmigt hat (Signatur „System“, Einführung wie Ausmusterung),
+steht dort nicht, und auch nicht in den Anmerkungen der PDFs
+(`vom_system_entschieden`, Vorgabe vom 2026-12-04). Die Zeile ist in zwei Hälften hinterlegt - oben nach dem
 Antrag auf Einführung, unten nach dem auf Ausmusterung: genehmigt in der Farbe
 ihres Status, offen weiß, abgelehnt grau überdeckt.
 

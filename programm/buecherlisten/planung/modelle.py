@@ -179,6 +179,18 @@ def vor_schuljahr(kennung: str) -> str:
     return f"vor {kennung_von(schuljahr_zahl(kennung))}"
 
 
+def vom_system_entschieden(zeile: Planungszeile, art: str) -> bool:
+    """Hat das Programm diesen Antrag (Einführung oder Ausmusterung) beim
+    Anlegen aus IServ genehmigt?
+
+    Über ihn hat niemand entschieden, IServ hatte es schon umgesetzt. Im
+    Buchmenü und in den Anmerkungen der PDFs steht dazu deshalb keine Zeile
+    „genehmigt am … durch …“ (Vorgabe vom 2026-12-04).
+    """
+    antrag = zeile.antrag(art)
+    return antrag.status == ANTRAG_GENEHMIGT and antrag.signatur.strip() == SIGNATUR_SYSTEM
+
+
 def ist_eingefuehrt(zeile: Planungszeile, schuljahr: str) -> bool:
     """Ist die Einführung dieser Zeile vergangen - nichts mehr zu entscheiden?
 

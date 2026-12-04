@@ -479,6 +479,24 @@ def test_anmerkungen_sortiert_und_jahrgang_nur_einmal(anmerkungs_planung):
          f"Begründung: {EINZUG}Veraltet."),)
 
 
+def test_vom_system_genehmigte_antraege_haben_keine_anmerkung():
+    """Beim Anlegen aus IServ genehmigt das Programm: dazu gibt es keine
+    Zeile „genehmigt am … durch System“, weder zur Einführung noch zur
+    Ausmusterung (Vorgabe vom 2026-12-04). Was ein Mensch genehmigt, behält
+    seine."""
+    system = _entschieden("genehmigt", "System")
+    planung = Buchplanung(schuljahr=SJ, buecher=(_buch(A, "Neu aus IServ"),), planung=(
+        _zeile(A, 5, eingefuehrt_ab=SJ, antrag_einfuehrung=system),
+        _zeile(A, 6, eingefuehrt_ab=SJ, antrag_einfuehrung=_entschieden("genehmigt"),
+               ausgemustert_nach="2027/2028", antrag_ausmusterung=system),
+    ))
+    leih = _je_titel(fach_tabellen(planung, antraege=True, details=ALLE_DETAILS)["Chemie"]["leih"])
+    assert leih["Neu aus IServ"]["anmerkungen"] == (
+        ("Jahrgang", "6", "Einführung", SJ, "genehmigt", "am 05.11.2026",
+         "durch max.mustermann", ""),
+    )
+
+
 def test_anmerkungen_nur_mit_dem_angehakten(anmerkungs_planung):
     nur_datum = _je_titel(fach_tabellen(anmerkungs_planung, antraege=True, details=Antragsdetails(
         datum=True))["Chemie"]["leih"])

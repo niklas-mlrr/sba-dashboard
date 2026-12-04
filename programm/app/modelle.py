@@ -104,8 +104,9 @@ class ErzeugenAnfrage(BaseModel):
 class AbgleichAnfrage(BaseModel):
     """``POST /api/buchplanung/abgleich`` - beide Schuljahre, beide freiwillig.
 
-    Wie ``ErzeugenAnfrage``: ohne Angabe gilt das laufende Schuljahr aus IServ
-    und das daraus abgeleitete Vorjahr.
+    Ohne Angabe gilt das ausgewählte Schuljahr (Reiter „Schuljahr“, seit
+    2026-12-04; vorher das laufende aus IServ) und das daraus abgeleitete
+    Vorjahr.
     """
 
     schuljahr: str | None = None
