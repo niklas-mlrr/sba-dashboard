@@ -740,7 +740,7 @@ def test_fachseite_hat_oben_die_farblegende(seiten: TestClient, abgeglichen: dic
     assert stellen == sorted(stellen)
     # Die rechte IServ-Spalte beginnt auf Höhe der Überschrift: die steht in der linken.
     links, rechts = legende.split('<div class="farblegende-spalten">', 1)[1].split("</div>\n      <div>", 1)
-    assert "IServ-Vergleich für 2026/2027</div>" in links and "Wert lautet in IServ anders" in rechts
+    assert "IServ-Vergleich für 2026/2027</label>" in links and "Wert lautet in IServ anders" in rechts
     # Rot am Jahrgang: ohne und mit Strich oben nebeneinander, in einer Zeile.
     assert ('<span class="markierung markierung-ausmusterung">7</span> <span class="markierung '
             'markierung-ausmusterung markierung-oben-unten">7</span></span> aus Bücherliste '
@@ -751,6 +751,30 @@ def test_fachseite_hat_oben_die_farblegende(seiten: TestClient, abgeglichen: dic
                    "markierung-einfuehrung markierung-oben", "markierung-ausmusterung markierung-oben-unten",
                    "markierung-aenderung"):
         assert klasse in legende, klasse
+
+
+def test_nur_der_iserv_vergleich_ist_abschaltbar_und_nach_dem_start_aus(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    """Ein Häkchen vor „IServ-Vergleich für …“, ungesetzt; Jahrgang und
+    Buchreihe haben keins (Entscheidung 2026-12-04). Ohne gesetztes Häkchen
+    (``body.iserv-vergleich``) blendet static/app.css die Markierungen aus.
+    Gesetzt gilt es bis zum nächsten Programmstart: static/buchplanung.js
+    merkt sich dafür das Kennzeichen des Starts, das auf jeder Seite gleich ist."""
+    text = seiten.get("/buecherliste/fach/Deutsch").text
+    legende = text[text.index('class="kopfmitte farblegende"'):text.index("</header>")]
+    assert legende.count('type="checkbox"') == 1
+    iserv = legende[legende.index("farblegende-iserv"):]
+    schalter = iserv[iserv.index("<label"):iserv.index("</label>")]
+    assert 'id="iserv-vergleich"' in schalter and "IServ-Vergleich für 2026/2027" in schalter
+    assert "checked" not in schalter
+    assert "<body>" in text  # ohne Klasse: der Vergleich ist aus
+    start = re.search(r'data-programmstart="(\d+)"', schalter).group(1)
+    nochmal = seiten.get("/buecherliste/fach/Deutsch").text
+    assert f'data-programmstart="{start}"' in nochmal
+    css = seiten.get("/static/app.css").text
+    assert "body:not(.iserv-vergleich) .fach-tabelle .markierung" in css
+    assert "body:not(.iserv-vergleich) .fach-tabelle tr.strich-gelb" in css
 
 
 @pytest.mark.parametrize("pfad", ["/buecherliste/verlag/Klett", "/buecherliste/fach"])

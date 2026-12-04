@@ -1767,3 +1767,32 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     oeffne(zeile);
   });
 })();
+
+// Das Häkchen „IServ-Vergleich“ in der Farblegende der Fach-Ansicht schaltet
+// die Markierungen nach IServ ein (``body.iserv-vergleich``, static/app.css).
+// Nach dem Start des Programms ist es aus; gesetzt gilt es für alle Fächer und
+// über das Neuladen hinweg (etwa nach dem Speichern im Planungsmenü), bis das
+// Programm neu startet. Gespeichert wird dafür das Kennzeichen des Programmstarts
+// (``data-programmstart``, app/api/gemeinsam.py): passt es nicht mehr, ist es aus.
+(function () {
+  if (typeof document === "undefined") return;
+  const schalter = document.getElementById("iserv-vergleich");
+  if (!schalter) return;
+  const SCHLUESSEL = "iserv-vergleich";
+  const start = schalter.dataset.programmstart;
+  function setze(an) {
+    schalter.checked = an;
+    document.body.classList.toggle("iserv-vergleich", an);
+  }
+  let an = false;
+  // Ohne Speicher (Privatmodus mit gesperrtem Speicher) gilt es nur für diese Seite.
+  try { an = window.localStorage.getItem(SCHLUESSEL) === start; } catch (e) { an = false; }
+  setze(an);
+  schalter.addEventListener("change", () => {
+    setze(schalter.checked);
+    try {
+      if (schalter.checked) window.localStorage.setItem(SCHLUESSEL, start);
+      else window.localStorage.removeItem(SCHLUESSEL);
+    } catch (e) { /* siehe oben */ }
+  });
+})();

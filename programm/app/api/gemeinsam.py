@@ -6,6 +6,7 @@ genau einen Router.
 """
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from fastapi import Request
@@ -21,6 +22,12 @@ _APP = Path(__file__).resolve().parent.parent
 # geparsten Vorlagen, und zwei App-Instanzen (zwei Fenster, jeder Test) sollen
 # ihn sich teilen statt jede ihren eigenen aufzubauen.
 vorlagen = Jinja2Templates(directory=str(_APP / "templates"))
+
+# Ein Kennzeichen je Programmstart (Prozess): Was die Seite im Browser für
+# „diesen Lauf“ speichert (das Häkchen „IServ-Vergleich“ der Fach-Ansicht,
+# static/buchplanung.js), gilt nur, solange es dazu passt - nach dem nächsten
+# Start ist es wieder aus, obwohl der Browser es behält.
+vorlagen.env.globals["programmstart"] = str(time.time_ns())
 
 
 def aktuelle_einstellungen(request: Request) -> Einstellungen:

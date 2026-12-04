@@ -296,6 +296,11 @@ body {
 .farblegende .flaeche.ganz-einfuehrung { background: var(--einfuehrung-reihe); }
 .farblegende .flaeche.ganz-ausmusterung { background: var(--ausmusterung-reihe); }
 .farblegende .flaeche.ganz-grau { background: var(--grau-reihe); }
+/* Das Häkchen vor „IServ-Vergleich für …“ (2026-12-04): aus, solange es nicht
+   gesetzt ist - dann stehen die Muster der Gruppe blass da. */
+.farblegende-schalter { display: block; margin: 0; cursor: pointer; }
+.farblegende-schalter input { margin: 0 4px 0 0; vertical-align: -2px; cursor: pointer; }
+body:not(.iserv-vergleich) .farblegende-iserv .farblegende-spalten > div > div { opacity: .4; }
 .meta { margin: 0; color: var(--text-leise); font-size: .875rem; }
 
 .hinweis {
@@ -734,6 +739,14 @@ tr.strich > td:first-child::before { background: var(--strich); }
 tr.strich-gelb > td:first-child::after { background: var(--aenderung-strich); }
 tr.strich.strich-gelb > td:first-child::after { left: 6px; }
 .iserv-tabelle > tbody > tr.strich.strich-gelb > td:first-child { padding-left: 16px; }
+/* Der IServ-Vergleich der Fach-Ansicht ist nach dem Programmstart aus, bis das
+   Häkchen in der Legende ihn einschaltet (``body.iserv-vergleich``,
+   static/buchplanung.js): ohne ihn
+   keine Markierung und kein gelber Strich. Die Schrift der Planung, die
+   Hinterlegung und die Tooltips bleiben. */
+body:not(.iserv-vergleich) .fach-tabelle .markierung { padding: 0; background: none; box-shadow: none; }
+body:not(.iserv-vergleich) .fach-tabelle tr.strich-gelb > td:first-child::after { content: none; }
+body:not(.iserv-vergleich) .iserv-tabelle.fach-tabelle > tbody > tr.strich.strich-gelb > td:first-child { padding-left: 8px; }
 /* Der Antrag an einer Jahreszahl im Zusatz hinter dem Jahrgang: ein Rahmen
    um die Jahreszahl in der Farbe des Status (grau offen, rot abgelehnt), unten
    ein Kasten mit dem Status, oben einer mit der Art (Einführung/Ausmusterung).
