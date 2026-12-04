@@ -276,3 +276,42 @@ def test_die_kopie_der_vorjahresdatei(seiten: TestClient, einstellungen: Einstel
     assert ("Erdkunde", 5, True, "vor 2026/2027", "2025/2026") in _zeilen(antwort, TERRA)
     pfad = einstellungen.buchplanung_pfad("2027/2028")
     assert pfad is not None and pfad.is_file()
+
+
+def test_alles_unter_buecherlisten_nimmt_das_ausgewaehlte_schuljahr(
+    seiten: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fach, Anträge, Verlag, Jahrgang - Übersichten, Einzelseiten und die
+    PDFs holen IServ für das ausgewählte Schuljahr (hier 2025/2026, nicht das
+    laufende 2026/2027) und lesen dessen Planungsdatei."""
+    from test_planung_http import _Schuljahre
+
+    from app.api import buecherliste
+
+    geholt: set[str] = set()
+    echte = _Schuljahre.get_booklists
+    monkeypatch.setattr(_Schuljahre, "get_booklists",
+                        lambda self, kennung: geholt.add(kennung) or echte(self, kennung))
+    pdf_jahre: list[str] = []
+
+    def erzeuge(daten, **_):
+        from buecherlisten.core.erzeugen import ErzeugtesPdf
+        pdf_jahre.append(daten.schuljahr_id)
+        return [ErzeugtesPdf(b"%PDF-1.4", "x.pdf", "t")]
+
+    monkeypatch.setattr(buecherliste, "erzeuge_buecherlisten_pdfs", erzeuge)
+    _waehle(seiten, "2025/2026")
+    _anlegen_wie_vorgeschlagen(seiten, "2025/2026", "iserv")
+    geholt.clear()
+    for pfad in ("/buecherliste/fach", "/buecherliste/fach/Chemie", "/buecherliste/aenderungen",
+                 "/buecherliste/verlag", "/buecherliste/verlag/Westermann",
+                 "/buecherliste/jahrgang", "/buecherliste/jahrgang/9"):
+        antwort = seiten.get(pfad)
+        assert antwort.status_code == 200, pfad
+        assert 'data-schuljahr="2025/2026"' in antwort.text, pfad
+    for pfad in ("/buecherliste/fach/pdf?faecher_auswahl=alle",
+                 "/buecherliste/verlag/pdf?verlage_auswahl=alle",
+                 "/buecherliste/jahrgang/pdf?jahrgaenge_auswahl=alle"):
+        assert seiten.get(pfad).status_code == 200, pfad
+    assert geholt == {"2025/2026"}
+    assert pdf_jahre == ["2025/2026"] * 3
