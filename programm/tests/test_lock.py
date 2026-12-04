@@ -125,6 +125,18 @@ def test_benutzername_acht_bit():
     assert _benutzer_aus_sperrdatei(roh) == name
 
 
+@pytest.mark.parametrize("name, kodierung", [
+    ("Niklas Müller", "mac_roman"),   # Excel für Mac, gemessen 2026-12-04
+    ("Jürgen Strauß", "mac_roman"),
+    ("Jürgen Strauß", "cp1252"),
+    ("Hélène Öztürk", "cp1252"),
+])
+def test_benutzername_acht_bit_umlaute(name, kodierung):
+    """Mac Roman und cp1252 legen Umlaute auf andere Bytes; beide müssen lesbar sein."""
+    roh = bytes([len(name)]) + name.encode(kodierung) + b"\x00" * 20
+    assert _benutzer_aus_sperrdatei(roh) == name
+
+
 @pytest.mark.parametrize("roh", [b"", b"\x07", b"\x00\x00", bytes([200]) + b"\x00" * 4])
 def test_unlesbare_sperrdatei_gibt_keinen_namen(roh):
     assert _benutzer_aus_sperrdatei(roh) is None

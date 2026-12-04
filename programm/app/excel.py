@@ -292,11 +292,34 @@ def sperrdatei(pfad: Path) -> Path | None:
     return kandidat if kandidat.exists() else None
 
 
+def _namensbuchstaben(text: str) -> int:
+    """Wie viele Zeichen in einem Personennamen gewöhnlich sind.
+
+    ASCII und die Buchstaben aus Latin-1 (ä, ö, ü, ß, é, ...) zählen; Zeichen
+    wie "Ÿ", "§" oder "÷" stehen in echten Namen praktisch nie.
+    """
+    return sum(1 for z in text if z.isascii() or ("\u00c0" <= z <= "\u00ff" and z.isalpha()))
+
+
+def _acht_bit_name(roh: bytes) -> str:
+    """8-Bit-Name: Windows schreibt cp1252, Excel für Mac Mac Roman.
+
+    Gemessen 2026-12-04: Excel für Mac legte "Müller" mit ü = 0x9F ab, cp1252
+    las das als "MŸller". Welche Kodierung es war, steht nicht in der Datei;
+    gewählt wird die, die mehr gewöhnliche Namensbuchstaben ergibt, bei
+    Gleichstand cp1252.
+    """
+    windows = roh.decode("cp1252", "ignore")
+    mac = roh.decode("mac_roman", "ignore")
+    return mac if _namensbuchstaben(mac) > _namensbuchstaben(windows) else windows
+
+
 def _benutzer_aus_sperrdatei(roh: bytes) -> str | None:
     """Der Name aus einer ``~$…``-Datei: Längenbyte, dann der Benutzername.
 
     Excel unter Windows legt den Namen als UTF-16LE ab Byte 2 ab, ältere und
-    Mac-Versionen als 8-Bit-Text ab Byte 1. Beides wird versucht; passt nichts,
+    Mac-Versionen als 8-Bit-Text ab Byte 1 (cp1252 oder Mac Roman, siehe
+    ``_acht_bit_name``). Beides wird versucht; passt nichts,
     bleibt es beim anonymen "ist geöffnet" - ein geratener Name wäre schlimmer
     als keiner.
     """
@@ -306,7 +329,7 @@ def _benutzer_aus_sperrdatei(roh: bytes) -> str | None:
     if not 1 <= laenge <= 54:
         return None
     utf16 = roh[2:2 + laenge * 2].decode("utf-16-le", "ignore")
-    acht_bit = roh[1:1 + laenge].decode("cp1252", "ignore")
+    acht_bit = _acht_bit_name(roh[1:1 + laenge])
     # Byte 1 entscheidet: in der UTF-16-Fassung ist es das Nullbyte des ersten
     # Zeichens, in der 8-Bit-Fassung schon der erste Buchstabe. Ohne diese Probe
     # liest sich "j.klein" als UTF-16 zu druckbarem CJK-Unsinn - und der wuerde
