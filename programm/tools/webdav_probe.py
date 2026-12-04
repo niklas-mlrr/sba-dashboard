@@ -685,15 +685,28 @@ def phase_excel(dav: Dav, ordner: str, name: str, bericht: Bericht) -> None:
         # Mensch beobachten - deshalb eine Anleitung, keine Messzeile. Vor dem
         # MOVE, denn der kann die Sperre aufheben.
         if sperr_token:
+            vorher = namen[name].geaendert
             print("\n  Die WebDAV-Sperre wird jetzt gehalten. Bitte in Excel eine Zelle der\n"
-                  "  Testkopie ändern und speichern. Notiere, was passiert (Speichern klappt /\n"
-                  "  Fehlermeldung / Hinweis 'Datei wurde geändert').")
-            input("  Danach Enter drücken: ")
-            bericht.notiere("Excel speichert trotz Sperre?", INFO,
-                            "Beobachtung bitte aus Excel mitteilen")
+                  "  Testkopie ändern und speichern (Excel offen lassen).")
+            beobachtung = input("  Was hat Excel gemacht? (z. B. 'gespeichert ohne Meldung' "
+                                "oder den Text der Meldung): ").strip()
+            bericht.notiere("Excel bei Skript-Sperre", INFO, beobachtung or "(keine Angabe)")
+            _, danach = dav.propfind(pfad, "0")
+            nachher = danach[0].geaendert if danach else None
+            if nachher and nachher != vorher:
+                bericht.notiere("Excel speichert trotz Sperre?", WARNUNG,
+                                f"ja - Änderungszeit {vorher} -> {nachher}")
+            else:
+                bericht.notiere("Excel speichert trotz Sperre?", INFO,
+                                f"Änderungszeit unverändert ({nachher or '?'}) - nicht gespeichert "
+                                "oder nicht über diesen Server")
             antwort = dav.anfrage("GET", pfad)
             if antwort.status_code == 200:
                 inhalt = antwort.content  # falls Excel gespeichert hat: dessen Fassung behalten
+        else:
+            bericht.notiere("Excel speichert trotz Sperre?", UEBERSPRUNGEN,
+                            "keine Frage an dich: das Skript bekam keine Sperre (siehe LOCK), "
+                            "meist weil Excel oder Finder die Datei schon sperrt")
 
         # 5. Überschreiben (gleiche Bytes), direkt und über Nachbardatei + MOVE
         # Getaggte If-Liste: das Token gilt nur für die Zieldatei. Ungetaggt
