@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 
 import pypdf
+import pytest
 
 from buecherlisten.core import layout as L
 
@@ -92,40 +93,87 @@ def _luecken(story: list) -> list[float]:
     return [f.hoehe for f in story if isinstance(f, L._Luecke)]
 
 
-def _fach_story(tabellen: dict, luecke: float) -> list:
+def _fach_story(tabellen: dict, luecken: tuple[float, float] | None) -> list:
     return L._fach_story(
         "Deutsch", tabellen, "2026/2027", confirmation=True, fkl_map={}, kollegium_map={},
         duplex=False, blank_pages=None, confirmation_page_count=None, return_by=None,
-        return_to=None, art=L.FACH_LISTE, zusammen=frozenset(), luecke=luecke)
+        return_to=None, art=L.FACH_LISTE, zusammen=frozenset(), luecken=luecken)
 
 
 def test_luecke_unter_beiden_tabellen_so_gross_wie_ohne_neue_seite():
     """Vorgabe vom 2026-12-05: gleich viel Platz unter den leihbaren und den selbst
     anzuschaffenden Buchreihen, so viel, wie ohne weitere Seite geht."""
     tabellen = _tabellen(3, 3)
-    luecken = _luecken(_story(tabellen))
+    leih, kauf = _luecken(_story(tabellen))
     # Die zweite Lücke gleicht aus, dass vor dem Bestätigungstext der Abstand vor
     # einer Überschrift fehlt: sichtbar sind beide gleich groß.
-    # Was sich nicht gleich teilen lässt, bekommt die zweite dazu.
-    leih, kauf = luecken
-    assert leih > 30 and leih == int(leih)
-    assert 0 <= kauf - L.LUECKE_VOR_BESTAETIGUNG - leih < 2
+    assert leih > 30
+    assert kauf - L.LUECKE_VOR_BESTAETIGUNG == pytest.approx(leih, abs=0.01)
+    # Mit Ausmusterung: Die selbst anzuschaffenden stehen mittig zwischen den
+    # leihbaren und der Ausmusterung, die unten über der Unterschrift hängt.
     tabellen["ausgemustert"] = [_zeile(200)]
     leih, kauf = _luecken(_story(tabellen))
-    assert 0 <= kauf - leih <= L.LUECKE_REST_HOECHSTENS
+    assert kauf == pytest.approx(leih, abs=0.01)
     assert len(_seiten(_story(tabellen))) == 1
-    # Ein Punkt mehr, und die Bestätigung rutscht auf eine zweite Seite.
-    assert L._seitenzahl(_fach_story(tabellen, leih + 1)) == 2
+    # Etwas mehr, und die Bestätigung rutscht auf eine zweite Seite.
+    assert L._seitenzahl(_fach_story(tabellen, (leih + 1, kauf + 1))) == 2
 
 
-def test_luecke_bringt_keine_weitere_seite():
-    for leih, kauf in ((0, 0), (8, 2), (16, 10), (40, 0), (20, 20)):
-        tabellen = _tabellen(leih, kauf)
-        ohne = L._seitenzahl(_fach_story(tabellen, 0.0))
-        story = _story(tabellen)
-        assert len(_seiten(story)) == ohne, (leih, kauf)
-        # Keine Lücke endet vorzeitig am Seitenende, sonst wären sie ungleich.
-        assert not any(f.gekappt for f in story if isinstance(f, L._Luecke)), (leih, kauf)
+def _mit_ausmusterung(leih: int, kauf: int, ausgemustert: int = 1) -> dict:
+    tabellen = _tabellen(leih, kauf)
+    tabellen["ausgemustert"] = [_zeile(200 + i) for i in range(ausgemustert)]
+    return tabellen
+
+
+def _ort(seiten: list[list[str]], titel: str) -> tuple[int, int] | None:
+    """(Seite, Zeile) der Überschrift, beide ab 0."""
+    for i, seite in enumerate(seiten):
+        for j, zeile in enumerate(seite):
+            if zeile.startswith(titel):
+                return i, j
+    return None
+
+
+def test_ausmusterung_bleibt_oben_wenn_sie_ohnehin_die_dritte_seite_beginnt():
+    """Leihbare bis fast ans Ende von Seite 1, selbst anzuschaffende bis Seite 2,
+    Ausmusterung und Unterschrift auf Seite 3 (Vorgabe vom 2026-12-05): Keine
+    Lücke schiebt etwas weg, jede endet spätestens mit ihrer Seite."""
+    tabellen = _mit_ausmusterung(25, 30)
+    assert L._seitenzahl(_fach_story(tabellen, None)) == 3
+    seiten = _seiten(_story(tabellen))
+    assert len(seiten) == 3
+    # Wer als Erstes auf einer Seite steht, steht ganz oben (Zeile 0 ist der Seitenkopf
+    # nur auf der ersten Seite).
+    assert _ort(seiten, "Selbst anzuschaffende Buchreihen") == (1, 0)
+    assert _ort(seiten, "Leihbare nach vorigem") == (2, 0)
+
+
+def test_selbst_anzuschaffende_oben_auf_der_seite_fuellen_den_platz_bis_zur_ausmusterung():
+    tabellen = _mit_ausmusterung(16, 10)
+    story = _story(tabellen)
+    leih, kauf = _luecken(story)
+    seiten = _seiten(story)
+    assert _ort(seiten, "Selbst anzuschaffende Buchreihen") == (1, 0)
+    # Die Lücke unter den leihbaren füllt Seite 1 (sie endet mit ihr), die darunter
+    # reicht bis zur Ausmusterung, die unten über der Unterschrift hängt.
+    assert leih == L.FRAME_TOP - L.BOTTOM_MARGIN
+    assert 200 < kauf < leih
+
+
+def test_selbst_anzuschaffende_stehen_mittig_zwischen_leihbaren_und_ausmusterung():
+    for leih, kauf, ausgemustert in ((28, 8, 1), (28, 8, 8), (20, 20, 8)):
+        story = _story(_mit_ausmusterung(leih, kauf, ausgemustert))
+        oben, unten = _luecken(story)
+        assert unten == pytest.approx(oben, abs=0.01), (leih, kauf, ausgemustert)
+
+
+def test_seitenzahl_bleibt_mit_und_ohne_luecken_gleich():
+    for leih, kauf, ausgemustert in ((0, 0, 0), (3, 3, 1), (16, 10, 0), (20, 20, 3),
+                                     (25, 30, 1), (30, 25, 8), (14, 35, 8), (40, 0, 2)):
+        tabellen = _mit_ausmusterung(leih, kauf, ausgemustert) if ausgemustert \
+            else _tabellen(leih, kauf)
+        ohne = L._seitenzahl(_fach_story(tabellen, None))
+        assert len(_seiten(_story(tabellen))) <= ohne, (leih, kauf, ausgemustert)
 
 
 def test_ohne_bestaetigung_keine_luecke():
