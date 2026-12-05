@@ -244,7 +244,7 @@ Rückgabe „bis“ (ein Datumsfeld).
   auch ein dafür offener Antrag, lässt es stehen; eine neue Zeile übernimmt
   Marke und Druckdatum des Fachs.
 * **Unverändert** lässt „Gesendet“ ein bestätigtes Fach und eines mit offenem
-  Antrag zum laufenden Schuljahr. „nicht versendete“ im Druckmenü sind die
+  Antrag zum laufenden Schuljahr. „offene“ im Druckmenü sind die
   Fächer im Stand `offen`: nicht bestätigt, ohne offenen Antrag, nicht wartend.
 * Die PDF-Route schreibt, ein **GET mit Schreibwirkung**, nur bei `gesendet=1`
   und nur, wenn `Sec-Fetch-Site` `same-origin` oder `none` ist; F5 im PDF-Tab

@@ -24,10 +24,14 @@
 //   * Die Auswahl steht bei jedem Öffnen auf "Alle".
 //   * Wechsel auf "Individuell": die Häkchen zeigen die Gruppen der zuletzt
 //     gewählten Option. "alle" heißt alle; sonst steht in data-gruppen die
-//     Liste der Namen (JSON), die der Server ausgerechnet hat. Eine solche
-//     Option schaltet selbst auf "Individuell": nur so steht die fertige
-//     Auswahl in der PDF-URL, und F5 im PDF-Tab zeigt dieselben Fächer.
-//     "nicht versendete" bringt die Fächer im Stand "offen" mit (data-gruppen).
+//     Liste der Namen (JSON), die der Server ausgerechnet hat. "offene" bringt
+//     so die Fächer im Stand "offen" mit.
+//   * Eine Option mit eigener Liste ("offene") und "Alle", solange Fächer
+//     wegen offener Anträge herausfallen, bleiben angewählt (Vorgabe vom
+//     2026-12-05), schicken aber wie "Individuell" die Namen der angehakten
+//     Fächer: beim Absenden steht in der URL "individuell" samt Liste. So
+//     zeigt F5 im PDF-Tab dieselben Fächer, auch wenn sich danach ein Stand
+//     ändert.
 //   * Fächer: mit "IServ-Stand benutzen" stehen nur die aus IServ zur Wahl,
 //     ohne nur die der Planungsdatei (data-quellen am Listeneintrag). Die
 //     übrigen sind ausgeblendet und gesperrt, also nicht in der PDF-URL, und
@@ -142,13 +146,26 @@
       if (alleHinweis) alleHinweis.hidden = !sichtbare().some(blockiert);
     }
 
+    // Geht die Auswahl als Namensliste in die URL? Bei "Individuell" immer,
+    // bei "Alle" nur, wenn Fächer wegen offener Anträge herausfallen.
+    const mitListe = () => individuell.checked || zuletzt.dataset.gruppen !== "alle"
+      || sichtbare().some(blockiert);
+
     auswahlPruefen = () => {
       quelleAnwenden();
       const liste = sichtbare();
       const angehakt = liste.filter((h) => h.checked).length;
       listenText.textContent = `${angehakt} von ${liste.length}`;
-      starten.disabled = liste.length === 0 || (individuell.checked && angehakt === 0);
+      starten.disabled = liste.length === 0 || (mitListe() && angehakt === 0);
     };
+
+    // Gesperrte Häkchen schickt der Browser nicht: die Liste kommt hier dazu.
+    formular.addEventListener("formdata", (ereignis) => {
+      if (individuell.checked || !mitListe()) return;
+      ereignis.formData.set(individuell.name, individuell.value);
+      ereignis.formData.delete(haekchen[0].name);
+      for (const h of sichtbare()) if (h.checked) ereignis.formData.append(h.name, h.value);
+    });
     // Nach sperren(): das ist zuerst eingetragen.
     if (iservStand) for (const feld of [iservStand, bestaetigung]) feld.addEventListener("change", () => auswahlPruefen());
 
@@ -179,15 +196,10 @@
         const eigene = option === individuell;
         if (eigene) uebernimm(zuletzt);
         else zuletzt = option;
-        // Eine Option mit fertiger Namensliste wählt sie selbst aus und gibt
-        // an "Individuell" ab - sonst stünde in der URL wieder "alle".
-        if (!eigene && option.dataset.gruppen && option.dataset.gruppen !== "alle") {
-          uebernimm(option);
-          individuell.checked = true;
-          listenKnopf.disabled = false;
-          auswahlPruefen();
-          return;
-        }
+        // Eine Option mit fertiger Namensliste hakt ihre Fächer an; die
+        // Häkchen bleiben gesperrt, zeigen aber "n von m" und gehen beim
+        // Absenden in die URL (formdata oben).
+        if (!eigene && option.dataset.gruppen !== "alle") uebernimm(option);
         listenKnopf.disabled = !eigene;
         if (!eigene) listeOffen(false);
         auswahlPruefen();

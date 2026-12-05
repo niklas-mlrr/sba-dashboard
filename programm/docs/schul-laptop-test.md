@@ -277,7 +277,7 @@ nichts zu sichern.
 | G5-11b | Im Feld „Verlag" einen Buchstaben tippen | Darunter alle Verlage, die damit anfangen; Klick oder ↑/↓ + Enter übernimmt; Esc schließt nur die Liste; ein neuer Verlag lässt sich frei eintippen |
 | G5-11c | Ins Feld „ISBN" klicken und tippen | Grau hinterlegt, nicht änderbar; markieren und kopieren geht |
 | G5-12 | Datei in Excel offen lassen und etwas eintragen | Meldung „Datei ist in Excel geöffnet" (423), nichts geht verloren |
-| G5-13 | Druckmenü der Fach-Übersicht: „nicht bestätigte" | Hakt genau die Fächer ohne Freigabe an und springt auf „Individuell"; die PDF-URL nennt sie |
+| G5-13 | Druckmenü der Fach-Übersicht: „offene", dann PDF öffnen; danach „Bestätigungsaufforderung" an, „Alle", PDF öffnen | „offene" bleibt angewählt, die Liste zeigt die Fächer im Stand „offen" angehakt; die PDF-URL nennt sie (`faecher_auswahl=individuell`). Bei „Alle" mit Bestätigung fehlen in der URL genau die Fächer mit offenen Anträgen |
 
 ### H. Beenden
 

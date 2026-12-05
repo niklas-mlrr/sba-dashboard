@@ -978,7 +978,7 @@ def test_scheitert_das_speichern_gibt_es_einen_hinweis_statt_pdf(
     assert "nicht gespeichert" in antwort.text and "in Excel geöffnet" in antwort.text
 
 
-def test_nicht_versendete_sind_die_faecher_im_stand_offen(
+def test_offene_sind_die_faecher_im_stand_offen(
     seiten: TestClient, planungsdatei,
 ):
     from datetime import date
@@ -990,10 +990,10 @@ def test_nicht_versendete_sind_die_faecher_im_stand_offen(
     stand, _, _ = sende_faecher(stand, faecher=["Deutsch"], abgabe=None, heute=date(2026, 12, 2))
     planungsdatei["planung"] = stand
     text = seiten.get("/buecherliste/fach").text
-    option = _menue(text).split('value="nicht_versendete"')[1].split("</label>")[0]
+    option = _menue(text).split('value="offene"')[1].split("</label>")[0]
     # Chemie ist bestätigt, Deutsch wartet, Mathematik hat einen offenen Antrag.
     assert "data-gruppen='[]'" in option
     planungsdatei["planung"] = _planung("Chemie", "Deutsch", "Mathematik")
-    option = _menue(seiten.get("/buecherliste/fach").text).split('value="nicht_versendete"')[1] \
+    option = _menue(seiten.get("/buecherliste/fach").text).split('value="offene"')[1] \
         .split("</label>")[0]
     assert 'data-gruppen=\'["Chemie", "Deutsch", "Mathematik"]\'' in option

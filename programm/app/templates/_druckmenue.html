@@ -89,11 +89,12 @@
         <label class="control-label spalte-beschriftung">{{ wort }}:</label>
         <div class="spalte-inhalt">
           {#
-            "nicht versendete": Fächer ohne Bestätigung, ohne offenen Antrag
-            und ohne Warten auf Rückmeldung (druck_nicht_versendet, Vorgabe vom
-            2026-11-06 und 2026-12-02). Die Option trägt ihre Namen in
-            data-gruppen: "Individuell" übernimmt sie als Vorauswahl der
-            Häkchen.
+            "offene": Fächer im Stand "offen", also ohne Bestätigung, ohne
+            offenen Antrag und ohne Warten auf Rückmeldung (druck_stand_offen,
+            Vorgabe vom 2026-11-06, 2026-12-02 und 2026-12-05). Die Option trägt
+            ihre Namen in data-gruppen; druckmenue.js hakt sie in der Liste an
+            und schreibt sie beim Drucken in die URL, ohne auf "Individuell"
+            zu springen.
           #}
           <div class="radio"><label><input type="radio" name="{{ feld }}_auswahl" value="alle"
             data-gruppen="alle" checked>Alle</label>
@@ -101,8 +102,8 @@
             <span class="small help-inline" id="druck-alle-hinweis" hidden>nur Fächer ohne offene Anträge</span>
             {%- endif %}</div>
           {% if druck_ansicht == "fach" %}
-          <div class="radio"><label><input type="radio" name="{{ feld }}_auswahl" value="nicht_versendete"
-            data-gruppen='{{ (druck_nicht_versendet or []) | tojson }}'>nicht versendete</label></div>
+          <div class="radio"><label><input type="radio" name="{{ feld }}_auswahl" value="offene"
+            data-gruppen='{{ (druck_stand_offen or []) | tojson }}'>offene</label></div>
           {% endif %}
           <div class="radio radio-mit-auswahl">
             <label><input type="radio" name="{{ feld }}_auswahl" value="individuell"

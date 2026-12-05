@@ -624,10 +624,12 @@ Offen:
 
 ### „veränderte" drucken — der Rest des geplanten Stands
 
-„Stand speichern" ist mit der Buchplanung gebaut (oben); „nicht bestätigte"
-folgt jetzt dem hier beschriebenen Muster — der Server legt die Fächerliste ins
-HTML, das Skript hakt sie an und schaltet auf „Individuell", damit die PDF-URL
-feste Fächer enthält. Offen ist nur noch „veränderte". Der PDF-Druck ist
+„Stand speichern" ist mit der Buchplanung gebaut (oben); „offene" (früher
+„nicht bestätigte", dann „nicht versendete") folgt jetzt dem hier beschriebenen
+Muster — der Server legt die Fächerliste ins HTML, das Skript hakt sie an und
+schreibt sie beim Absenden als „individuell" in die PDF-URL, damit sie feste
+Fächer enthält; die Option selbst bleibt angewählt (seit 2026-12-05, ebenso
+„Alle", wenn Fächer mit offenen Anträgen herausfallen). Offen ist nur noch „veränderte". Der PDF-Druck ist
 weiterhin darauf ausgelegt (seit
 2026-09-17 `GET /buecherliste/fach/pdf`, Optionen in der URL; die Auswahl
 heißt bei den anderen Ansichten `verlage`/`jahrgaenge`):
@@ -644,7 +646,7 @@ heißt bei den anderen Ansichten `verlage`/`jahrgaenge`):
   eine leere Auswahl heraus.
 - **Offen:** was als Änderung zählt (nur ISBN neu/entfallen oder auch Preis,
   Leihbar, Jahrgang); was angezeigt wird, wenn nichts geändert ist.
-  „nicht bestätigte" folgt demselben Muster.
+  „offene" folgt demselben Muster.
 
 ## Struktur-Backlog (Review vom 2026-09-05) — abgearbeitet
 

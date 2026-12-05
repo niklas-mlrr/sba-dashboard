@@ -850,8 +850,9 @@ def test_druckmenue_der_faecher_folgt_der_vorgabe_vom_2026_11_06(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
     """Felder und Reihenfolge: Stand, Fächer, Reihenfolge, Bestätigung, Rückgabe,
-    Gesendet, Anträge, Doppelseitig; "nicht versendete" ersetzt die alten
-    Optionen und bringt seit dem 2026-12-02 die Fächer im Stand "offen" mit."""
+    Gesendet, Anträge, Doppelseitig; "offene" (bis 2026-12-05 "nicht
+    versendete") ersetzt die alten Optionen und bringt seit dem 2026-12-02 die
+    Fächer im Stand "offen" mit."""
     text = seiten.get("/buecherliste/fach").text
     menue = text.split('<dialog id="druckmenue"')[1].split("</dialog>")[0]
     folge = ["Stand:", "Fächer:", "Reihenfolge:", "Bestätigung:", "Rückgabe:", "Gesendet:",
@@ -875,11 +876,12 @@ def test_druckmenue_der_faecher_folgt_der_vorgabe_vom_2026_11_06(
                           ("Begründung", "falls vorhanden")):
         assert (f'&nbsp;{name}</label>\n            <span class="small help-inline">{hinweis}</span>'
                 in antraege)
-    assert 'value="nicht_versendete"' in menue
+    assert 'value="offene"' in menue and ">offene</label>" in menue
     assert "nicht_bestaetigte" not in menue and "veraenderte" not in menue
-    nicht_versendete = menue.split('value="nicht_versendete"')[1].split("</label>")[0]
-    assert "disabled" not in nicht_versendete
-    assert "data-gruppen='[" in nicht_versendete
+    assert "nicht_versendete" not in menue
+    offene = menue.split('value="offene"')[1].split("</label>")[0]
+    assert "disabled" not in offene
+    assert "data-gruppen='[" in offene
     # "Gesendet" ist nutzbar; das Datum der Rückgabe kommt aus einem Datumsfeld.
     assert 'name="gesendet"' in menue
     assert "disabled" not in menue.split('name="gesendet"')[1].split(">")[0]

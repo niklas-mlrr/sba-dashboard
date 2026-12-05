@@ -327,11 +327,11 @@ def _offene_antraege(stand: Buchplanung | None, faecher: Iterable[str]) -> dict[
             if (anzahl := len(blockierende_antraege(stand, fach)))}
 
 
-def _nicht_versendete(stand: Buchplanung | None) -> list[str]:
+def _stand_offen(stand: Buchplanung | None) -> list[str]:
     """Die Fächer der Planungsdatei, die noch niemand bekommen hat (Vorgabe vom 2026-12-02).
 
     Nicht bestätigt, ohne offenen Antrag und nicht im Warten auf Rückmeldung -
-    also der Stand „offen“. Das Druckmenü hakt sie bei „nicht versendete“ an.
+    also der Stand „offen“. Das Druckmenü hakt sie bei „offene“ an.
     """
     if stand is None:
         return []
@@ -468,9 +468,10 @@ async def pdf_gruppen(request: Request, ansicht: str) -> Response:
     einer abgelaufenen Anmeldung genügt Neuladen.
 
     Die Gruppen kommen bei "Individuell" als fertige Liste. Das soll so
-    bleiben: "nicht versendete" hakt die Fächer später im Menü an, damit F5
+    bleiben: auch "offene" und "Alle" ohne die Fächer mit offenen Anträgen
+    schickt das Menü als "individuell" mit den Namen (druckmenue.js), damit F5
     dieselben Fächer zeigt, auch wenn sich danach etwas geändert hat
-    (docs/roadmap.md).
+    (docs/roadmap.md, Vorgabe vom 2026-12-05).
     """
     if ansicht not in _ANSICHTEN:
         return _unbekannte_ansicht(request, ansicht)
@@ -481,7 +482,7 @@ async def pdf_gruppen(request: Request, ansicht: str) -> Response:
         modus = abfrage.get("reihenfolge", "")
         if abfrage.get(f"{feld}_auswahl") == "individuell":
             return abfrage.getlist(feld), modus
-        # "Alle" sowie der Platzhalter "nicht versendete".
+        # "Alle" sowie alte Links mit "nicht_versendete" oder "offene".
         return alle, modus
 
     return await _pdf(request, cast(Ansicht, ansicht), auswahl)
@@ -720,7 +721,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
     )
     druck_quellen = None
     druck_offen: dict[str, int] = {}
-    druck_nicht_versendet: list[str] = []
+    druck_stand_offen: list[str] = []
     if ansicht == "fach":
         # Mit IServ-Stand stehen die Fächer aus IServ zur Wahl, ohne die der
         # Datei (druckmenue.js blendet je nach Häkchen um) - so viele, wie die
@@ -730,7 +731,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         druck_gruppen = sorted(set(druck_quellen["iserv"]) | set(druck_quellen["planung"]),
                                key=str.casefold)
         druck_offen = _offene_antraege(stand, druck_quellen["planung"])
-        druck_nicht_versendet = _nicht_versendete(stand)
+        druck_stand_offen = _stand_offen(stand)
     vergleich = _vergleich(request, daten, stand, ansicht)
     gruppen = aus_datei(vergleich) if vergleich and aus_datei else iserv_gruppen
     return _seite(request, "buecherliste_uebersicht.html", {
@@ -750,7 +751,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         "druck_gruppen": druck_gruppen,
         "druck_quellen": druck_quellen,
         "druck_offen": druck_offen,
-        "druck_nicht_versendet": druck_nicht_versendet,
+        "druck_stand_offen": druck_stand_offen,
     })
 
 
