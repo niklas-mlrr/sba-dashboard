@@ -213,20 +213,20 @@ genau vier Stände (`fach_status`):
 |-------|------|
 | `Antrag ausstehend` | ein Antrag auf Einführung **zum** laufenden oder Ausmusterung **nach dem** vorigen Schuljahr ist noch offen (`blockierende_antraege`) — angezeigt als „1 Antrag ausstehend" / „N Anträge ausstehend" |
 | `bestätigt` | sonst, wenn jede Zeile des Fachs ein echtes Kürzel trägt |
-| `Warten auf Rückmeldung` | sonst, wenn jede Zeile die Wartemarke trägt (siehe unten) — angezeigt als „Warten auf Rückmeldung", mit Abgabedatum als „Rücklauf in spätestens N Tagen" (0: „Rücklauf spätestens heute", 1: „Rücklauf spätestens morgen"), danach „Rücklauf seit heute überfällig" (1 Tag drüber), „… seit N Tagen überfällig" (N = Tage über dem Abgabetag) (gelb wie das Label „Bedarf" in IServ) |
+| `Warten auf Rücklauf` | sonst, wenn jede Zeile die Wartemarke trägt (siehe unten) — angezeigt als „Warten auf Rücklauf", mit Abgabedatum als „Rücklauf in spätestens N Tagen" (0: „Rücklauf spätestens heute", 1: „Rücklauf spätestens morgen"), danach „Rücklauf seit heute überfällig" (1 Tag drüber), „… seit N Tagen überfällig" (N = Tage über dem Abgabetag) (gelb wie das Label „Bedarf" in IServ) |
 | `offen` | sonst |
 
-### Warten auf Rückmeldung (seit 2026-12-02)
+### Warten auf Rücklauf (seit 2026-12-02)
 
 „Gesendet“ im Druckmenü der Fächer (nur ohne IServ-Stand) setzt die gedruckten
 Fächer auf diesen Stand (`sende_faecher`), nachdem das PDF erzeugt ist. Er ist
 **wie eine Bestätigung gespeichert**, in denselben zwei Spalten und in jeder
 Zeile des Fachs - nur mit anderem Inhalt:
 
-| Spalte | Bestätigung | Warten auf Rückmeldung |
+| Spalte | Bestätigung | Warten auf Rücklauf |
 |--------|-------------|------------------------|
 | `Fachlistenbestätigung Datum` | Tag der Bestätigung | Tag des Drucks |
-| `Fachlistenbestätigung Kürzel` | Kürzel der Fachkonferenzleitung | Abgabedatum (`dd.mm.yyyy`), sonst der Text „Warten auf Rückmeldung“ |
+| `Fachlistenbestätigung Kürzel` | Kürzel der Fachkonferenzleitung | Abgabedatum (`dd.mm.yyyy`), sonst der Text „Warten auf Rücklauf“ |
 
 Erkannt wird das Warten an der **Wartemarke** (`ist_wartemarke`): der Text oder
 ein Datum im Kürzel. Ein Kürzel ist nie beides, deshalb zählt

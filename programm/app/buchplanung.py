@@ -419,7 +419,7 @@ def schreibe_gesendet(
     einstellungen: Einstellungen, *, schuljahr: str, faecher: Sequence[str],
     abgabe: date | None, heute: date | None = None,
 ) -> tuple[Stand, list[str], dict[str, str]]:
-    """Setzt gedruckte Fächer auf „Warten auf Rückmeldung“ (Vorgabe vom 2026-12-02).
+    """Setzt gedruckte Fächer auf „Warten auf Rücklauf“ (Vorgabe vom 2026-12-02).
 
     Läuft nach dem Erzeugen des PDFs und ändert keinen Eintrag, den ein Menü
     gesehen hätte - deshalb ohne ``mtime`` (wie „Buchreihe hinzufügen“). Zurück

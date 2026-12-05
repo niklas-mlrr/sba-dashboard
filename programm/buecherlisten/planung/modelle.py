@@ -54,8 +54,11 @@ FACH_BESTAETIGT = "bestätigt"
 # das Abgabedatum (``dd.mm.yyyy``) oder, ohne eines, :data:`WARTEN_TEXT`.
 # Ein echtes Kürzel ist nie ein Datum (:func:`ist_wartemarke`), deshalb lässt
 # sich das eine nicht mit dem anderen verwechseln.
-FACH_WARTEN = "Warten auf Rückmeldung"
+FACH_WARTEN = "Warten auf Rücklauf"
 WARTEN_TEXT = FACH_WARTEN
+# Bis 2026-12-05 hieß der Stand „Warten auf Rückmeldung“; in älteren Dateien steht
+# dieser Text noch im Kürzel und gilt weiter als Wartemarke.
+_WARTEN_TEXT_ALT = "Warten auf Rückmeldung"
 
 # ── Status einer Planungszeile ───────────────────────────────────────────────
 
@@ -342,18 +345,18 @@ def lies_datum(text: str) -> date | None:
 
 
 def ist_wartemarke(kuerzel: str) -> bool:
-    """Ist das, was im Kürzel steht, die Marke „Warten auf Rückmeldung“?
+    """Ist das, was im Kürzel steht, die Marke „Warten auf Rücklauf“?
 
     Ja bei dem Text selbst und bei einem Datum (dem Abgabedatum). Kein Kürzel
     einer Fachkonferenzleitung ist je beides - darauf beruht, dass sich
     Warten und Bestätigung trennen lassen.
     """
     text = kuerzel.strip()
-    return bool(text) and (text.casefold() == WARTEN_TEXT.casefold() or lies_datum(text) is not None)
+    return bool(text) and (text.casefold() in (WARTEN_TEXT.casefold(), _WARTEN_TEXT_ALT.casefold()) or lies_datum(text) is not None)
 
 
 def wartemarke(abgabe: date | None) -> str:
-    """Was bei „Warten auf Rückmeldung“ im Kürzel steht."""
+    """Was bei „Warten auf Rücklauf“ im Kürzel steht."""
     return abgabe.strftime("%d.%m.%Y") if abgabe else WARTEN_TEXT
 
 
@@ -433,12 +436,12 @@ class Planungszeile:
 
     @property
     def bestaetigt(self) -> bool:
-        """Trägt ein echtes Kürzel - das Warten auf Rückmeldung zählt nicht."""
+        """Trägt ein echtes Kürzel - das Warten auf Rücklauf zählt nicht."""
         return bool(self.kuerzel) and not ist_wartemarke(self.kuerzel)
 
     @property
     def wartet(self) -> bool:
-        """Trägt die Marke „Warten auf Rückmeldung“ (:func:`ist_wartemarke`)."""
+        """Trägt die Marke „Warten auf Rücklauf“ (:func:`ist_wartemarke`)."""
         return ist_wartemarke(self.kuerzel)
 
 
@@ -746,7 +749,7 @@ class Fachstatus:
 
     ``ausstehend`` zählt die Anträge, die das Bestätigen aufhalten
     (:func:`blockierende_antraege`); ``text`` ist das, was im Label steht.
-    Bei „Warten auf Rückmeldung“ ist ``abgabe`` das Abgabedatum (``None``
+    Bei „Warten auf Rücklauf“ ist ``abgabe`` das Abgabedatum (``None``
     ohne), ``gesendet`` der Tag des Drucks und ``tage`` die Zahl der Tage bis
     zur Abgabe (am Abgabetag 0, danach negativ).
     """
@@ -768,9 +771,9 @@ class Fachstatus:
 
     @property
     def wartetext(self) -> str:
-        """Der Text im Label bei „Warten auf Rückmeldung“ (Vorgabe vom 2026-12-02).
+        """Der Text im Label bei „Warten auf Rücklauf“ (Vorgabe vom 2026-12-02).
 
-        Ohne Abgabedatum „Warten auf Rückmeldung“. Mit Abgabedatum zählt der
+        Ohne Abgabedatum „Warten auf Rücklauf“. Mit Abgabedatum zählt der
         Abgabetag noch mit: 0 Tage heißt „spätestens heute“, 1 Tag „spätestens morgen“, danach ist der
         Rücklauf seit heute (1 Tag drüber), seit 2 Tagen (2 Tage drüber) usw.
         überfällig - die Zahl ist die der Tage über dem Abgabetag.
@@ -799,7 +802,7 @@ def fach_status(stand: Buchplanung, fach: str, heute: date | None = None) -> Fac
     * Antrag ausstehend - ein Antrag, der die Liste dieses Schuljahrs ändert,
       ist noch offen. Das geht vor: bestätigen lässt sich die Liste so nicht.
     * bestätigt - jede Zeile des Fachs trägt ein Kürzel.
-    * Warten auf Rückmeldung - jede Zeile trägt die Wartemarke
+    * Warten auf Rücklauf - jede Zeile trägt die Wartemarke
       (:func:`ist_wartemarke`); ``heute`` rechnet die Tage bis zur Abgabe.
     * offen - sonst, auch wenn nur einige Zeilen eines tragen (etwa nach einem
       Abgleich, der ein Buch aus IServ mitgebracht hat).

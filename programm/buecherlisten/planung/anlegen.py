@@ -86,7 +86,7 @@ def kopiere_vorjahr(vorjahr: Buchplanung, *, schuljahr: str, abgelehnte_mitnehme
       ausgemustert wurde, bleibt: um genau diese Bücher geht es bei den
       Rücklagen. Eine abgelehnte Ausmusterung zählt dabei nicht - das Buch
       läuft weiter.
-    * **Fachlistenbestätigung und Warten auf Rückmeldung** werden geleert: sie
+    * **Fachlistenbestätigung und Warten auf Rücklauf** werden geleert: sie
       galten der Liste des Vorjahrs. Das gilt auch für Fächer ohne Buchreihe,
       die als solche mitgehen.
     * **Abgelehnte Anträge**, wenn ``abgelehnte_mitnehmen`` falsch ist: eine

@@ -872,7 +872,7 @@ def test_isbn_zahl(isbn, erwartet):
     assert isbn_zahl(isbn) == erwartet
 
 
-# ── Gesendet: Warten auf Rückmeldung (Vorgabe vom 2026-12-02) ───────────────
+# ── Gesendet: Warten auf Rücklauf (Vorgabe vom 2026-12-02) ───────────────
 
 @pytest.fixture()
 def gesendet(monkeypatch):

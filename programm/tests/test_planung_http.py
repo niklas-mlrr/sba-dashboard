@@ -2585,7 +2585,7 @@ def test_eine_verkehrte_zeile_aus_excel_wird_beim_laden_gemeldet() -> None:
     assert "„Deutsch 7“ in Deutsch, Jahrgang 8 (ab 2028/2029, nach 2027/2028)" in meldung
 
 
-# ── Warten auf Rückmeldung (Vorgabe vom 2026-12-02) ─────────────────────────
+# ── Warten auf Rücklauf (Vorgabe vom 2026-12-02) ─────────────────────────
 
 
 def _gesendet(einstellungen: Einstellungen, faecher: list[str], abgabe: date | None) -> None:
@@ -2628,7 +2628,7 @@ def test_die_seiten_zeigen_den_stand_mit_den_tagen(
     assert ">Rücklauf spätestens heute</span>" in seiten.get("/buecherliste/fach").text
     # Ohne Abgabedatum steht der Text selbst da.
     _gesendet(einstellungen, ["Deutsch"], None)
-    assert ">Warten auf Rückmeldung</span>" in seiten.get("/buecherliste/fach/Deutsch").text
+    assert ">Warten auf Rücklauf</span>" in seiten.get("/buecherliste/fach/Deutsch").text
 
 
 def test_warten_zuruecknehmen_und_bestaetigen_ueber_die_api(
@@ -2636,7 +2636,7 @@ def test_warten_zuruecknehmen_und_bestaetigen_ueber_die_api(
 ) -> None:
     _gesendet(einstellungen, ["Deutsch"], None)
     # Ein Datum oder der Text als „Kürzel“ würde wieder das Warten setzen: abgewiesen.
-    for kuerzel in ("15.12.2026", "Warten auf Rückmeldung"):
+    for kuerzel in ("15.12.2026", "Warten auf Rücklauf"):
         antwort = seiten.post("/api/buchplanung/fach", json={
             "schuljahr": "2026/2027", "fach": "Deutsch", "kuerzel": kuerzel,
             "datum": "2026-12-02", "mtime": None, "vorher": {"fach": {"kuerzel": "", "datum": None}}})
@@ -2678,7 +2678,7 @@ def test_eine_eintragung_fuer_spaeter_laesst_das_warten_stehen(
         "zeilen": [{"jahrgang": 5, "ausgemustert_nach": "2029/2030"}],
         "mtime": _mtime(einstellungen)})
     assert antwort.status_code == 200, antwort.text
-    assert _fach_stand(antwort.json(), "Deutsch")["status"] == "Warten auf Rückmeldung"
+    assert _fach_stand(antwort.json(), "Deutsch")["status"] == "Warten auf Rücklauf"
 
 
 def _mtime(einstellungen: Einstellungen) -> float:

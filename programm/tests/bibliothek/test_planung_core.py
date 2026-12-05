@@ -1729,7 +1729,7 @@ def test_eine_vertippte_isbn_wird_korrigiert_und_alles_zieht_mit(stand):
     assert ersetze_isbn(stand, alt=DEUTSCH, neu="978-3-06-000000-5") is stand
 
 
-# ── Warten auf Rückmeldung (Vorgabe vom 2026-12-02) ─────────────────────────
+# ── Warten auf Rücklauf (Vorgabe vom 2026-12-02) ─────────────────────────
 
 HEUTE = date(2026, 12, 2)
 
@@ -1741,7 +1741,7 @@ def _wartend(stand, abgabe=None, fach="Deutsch"):
 
 
 @pytest.mark.parametrize("text, ist", [
-    ("Warten auf Rückmeldung", True), ("warten auf rückmeldung", True),
+    ("Warten auf Rücklauf", True), ("warten auf rückmeldung", True),
     ("15.12.2026", True), ("2026-12-15", True), ("15.12.26", True),
     ("ABC", False), ("Mü", False), ("", False), ("  ", False),
 ])
@@ -1752,9 +1752,9 @@ def test_wartemarke_erkennt_datum_und_text_aber_kein_kuerzel(text, ist):
 def test_ohne_abgabedatum_steht_der_text_im_kuerzel_und_der_tag_im_datum(stand):
     neu = _wartend(stand)
     zeile = neu.planungszeile(DEUTSCH, "Deutsch", 5)
-    assert (zeile.kuerzel, zeile.datum) == ("Warten auf Rückmeldung", HEUTE)
+    assert (zeile.kuerzel, zeile.datum) == ("Warten auf Rücklauf", HEUTE)
     status = fach_status(neu, "Deutsch", HEUTE)
-    assert (status.status, status.text) == (FACH_WARTEN, "Warten auf Rückmeldung")
+    assert (status.status, status.text) == (FACH_WARTEN, "Warten auf Rücklauf")
     assert (status.abgabe, status.gesendet, status.tage) == (None, HEUTE, None)
 
 
@@ -1782,7 +1782,7 @@ def test_warten_gilt_nie_als_bestaetigt(stand):
     assert fach_bestaetigung(neu, "Deutsch") == ("", None)
 
 
-@pytest.mark.parametrize("kuerzel", ["15.12.2026", "Warten auf Rückmeldung"])
+@pytest.mark.parametrize("kuerzel", ["15.12.2026", "Warten auf Rücklauf"])
 def test_die_bestaetigung_kann_das_warten_nicht_ausloesen(stand, kuerzel):
     with pytest.raises(UngueltigeEingabe, match="kein Kürzel"):
         bestaetige_fach(stand, fach="Deutsch", kuerzel=kuerzel, datum=date(2026, 12, 2))
@@ -1802,7 +1802,7 @@ def test_ein_neuer_druck_ueberschreibt_die_werte(stand):
                                        heute=date(2026, 12, 9))
     assert gesetzt == ["Deutsch"]
     zeile = wieder.planungszeile(DEUTSCH, "Deutsch", 5)
-    assert (zeile.kuerzel, zeile.datum) == ("Warten auf Rückmeldung", date(2026, 12, 9))
+    assert (zeile.kuerzel, zeile.datum) == ("Warten auf Rücklauf", date(2026, 12, 9))
 
 
 def test_gesendet_laesst_bestaetigte_und_offene_antraege_in_ruhe(stand):

@@ -849,10 +849,10 @@ def bestaetige_fach(
         raise UngueltigeEingabe(f"„{fach}“ kommt in dieser Datei als Fach nicht vor.")
     if kuerzel.strip():
         if ist_wartemarke(kuerzel):
-            # Sonst gälte die Liste danach als „Warten auf Rückmeldung“ statt als bestätigt.
+            # Sonst gälte die Liste danach als „Warten auf Rücklauf“ statt als bestätigt.
             raise UngueltigeEingabe(
-                "Das ist kein Kürzel: ein Datum und der Text „Warten auf Rückmeldung“ "
-                "stehen für den Stand „Warten auf Rückmeldung“. Bitte das Kürzel der "
+                "Das ist kein Kürzel: ein Datum und der Text „Warten auf Rücklauf“ "
+                "stehen für den Stand „Warten auf Rücklauf“. Bitte das Kürzel der "
                 "Fachkonferenzleitung eintragen."
             )
         if datum is None:
@@ -928,11 +928,11 @@ def halte_bestaetigung(vorher: Buchplanung, nachher: Buchplanung) -> Buchplanung
 def sende_faecher(
     stand: Buchplanung, *, faecher: Sequence[str], abgabe: date | None, heute: date,
 ) -> tuple[Buchplanung, list[str], dict[str, str]]:
-    """Setzt Fächer auf „Warten auf Rückmeldung“ - ihre Listen sind gedruckt (Vorgabe vom 2026-12-02).
+    """Setzt Fächer auf „Warten auf Rücklauf“ - ihre Listen sind gedruckt (Vorgabe vom 2026-12-02).
 
     Gespeichert wie eine Bestätigung, in allen Zeilen des Fachs: im Datum der
     Tag des Drucks (``heute``), im Kürzel das Abgabedatum oder, ohne eines,
-    „Warten auf Rückmeldung“. Ein Fach, das schon wartet, bekommt die neuen
+    „Warten auf Rücklauf“. Ein Fach, das schon wartet, bekommt die neuen
     Werte.
 
     Unverändert bleibt ein Fach, das bestätigt ist (der Druck soll keine

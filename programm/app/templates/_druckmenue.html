@@ -90,7 +90,7 @@
         <div class="spalte-inhalt">
           {#
             "offene": Fächer im Stand "offen", also ohne Bestätigung, ohne
-            offenen Antrag und ohne Warten auf Rückmeldung (druck_stand_offen,
+            offenen Antrag und ohne Warten auf Rücklauf (druck_stand_offen,
             Vorgabe vom 2026-11-06, 2026-12-02 und 2026-12-05). Die Option trägt
             ihre Namen in data-gruppen; druckmenue.js hakt sie in der Liste an
             und schreibt sie beim Drucken in die URL, ohne auf "Individuell"
@@ -180,7 +180,7 @@
       </div>
 
       {#
-        "Gesendet" setzt die gedruckten Fächer auf "Warten auf Rückmeldung"
+        "Gesendet" setzt die gedruckten Fächer auf "Warten auf Rücklauf"
         (Vorgabe vom 2026-12-02): mit dem Tag des Drucks und, falls oben ein
         Abgabedatum steht, diesem. Wie die Bestätigung nur ohne IServ-Stand
         (druckmenue.js).
@@ -189,7 +189,7 @@
         <label class="control-label spalte-beschriftung" for="druck-gesendet">Gesendet:</label>
         <div class="spalte-inhalt">
           <div class="checkbox">
-            <label><input type="checkbox" name="gesendet" value="1" id="druck-gesendet">&nbsp;Fach auf „Warten auf Rückmeldung“ setzen</label>
+            <label><input type="checkbox" name="gesendet" value="1" id="druck-gesendet">&nbsp;Fach auf „Warten auf Rücklauf“ setzen</label>
           </div>
           <p class="small help-block">Setzt den Status der gedruckten Fächer auf „Warten auf
             Rückmeldung“, mit dem Abgabedatum von oben, falls vorhanden. Bestätigte Fächer und

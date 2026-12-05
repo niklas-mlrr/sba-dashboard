@@ -330,7 +330,7 @@ def _offene_antraege(stand: Buchplanung | None, faecher: Iterable[str]) -> dict[
 def _stand_offen(stand: Buchplanung | None) -> list[str]:
     """Die Fächer der Planungsdatei, die noch niemand bekommen hat (Vorgabe vom 2026-12-02).
 
-    Nicht bestätigt, ohne offenen Antrag und nicht im Warten auf Rückmeldung -
+    Nicht bestätigt, ohne offenen Antrag und nicht im Warten auf Rücklauf -
     also der Stand „offen“. Das Druckmenü hakt sie bei „offene“ an.
     """
     if stand is None:
@@ -534,7 +534,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
     gibt es kein "Doppelseitig".
 
     ``gesendet`` (nur Fach, ohne IServ-Stand; Vorgabe vom 2026-12-02) setzt die
-    gedruckten Fächer danach auf „Warten auf Rückmeldung“: mit dem Tag des
+    gedruckten Fächer danach auf „Warten auf Rücklauf“: mit dem Tag des
     Drucks und, mit ``bestaetigung``, dem Datum aus ``rueckgabe_bis`` (ein Datum
     ``yyyy-mm-dd`` wie aus dem Feld des Menüs). Geschrieben wird erst, wenn das
     PDF fertig ist, und nur auf eine Anfrage der Seite selbst
@@ -564,7 +564,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
         herkunft = request.headers.get("sec-fetch-site", "same-origin")
         if herkunft not in {"same-origin", "none"}:
             return _hinweis(request, "Nicht gesendet",
-                            "Der Stand „Warten auf Rückmeldung“ lässt sich nur aus dem "
+                            "Der Stand „Warten auf Rücklauf“ lässt sich nur aus dem "
                             "Druckmenü dieser Seite setzen.", 403)
         if eins("bestaetigung") and bis_text and abgabe is None:
             return _hinweis(request, "Abgabedatum nicht lesbar",
@@ -708,7 +708,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
                 faecher=gruppen, abgabe=abgabe if eins("bestaetigung") else None))
         except Exception as exc:  # noqa: BLE001 - jeder Fehler wird zur Seite
             return _hinweis(request, "Stand nicht gespeichert",
-                            "Das PDF ist erzeugt, aber „Warten auf Rückmeldung“ konnte nicht "
+                            "Das PDF ist erzeugt, aber „Warten auf Rücklauf“ konnte nicht "
                             f"gespeichert werden: {exc} Bitte noch einmal drucken.", 500)
 
     return Response(
