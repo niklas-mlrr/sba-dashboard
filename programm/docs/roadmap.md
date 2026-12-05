@@ -15,10 +15,10 @@ Planungsdatei an (Zeile ohne ISBN und Jahrgang auf `Fächer & Jahrgang`;
 `buecherlisten/planung/README.md`, „Ein Fach hinzufügen“). „+ Buch
 hinzufügen“ heißt seitdem „Buchreihe hinzufügen“ und ist grün.
 
-Das PDF eines leeren Fachs nimmt aus der Planungsdatei vorerst die gewohnten
-Texte (auch Prüfauftrag und Bestätigungsblock). Mit IServ-Stand heißt es „Die
-IServ-Bücherlisten führen für das Fach … im … keine Buchreihen.“ Ob die Texte
-aus der Planungsdatei für eine leere Liste eigene Sätze bekommen, ist offen.
+Das PDF eines leeren Fachs sagt „Für das Fach … sind im … derzeit keine
+Buchreihen vorgesehen.“, mit IServ-Stand „Die IServ-Bücherlisten führen für
+das Fach … im … keine Buchreihen.“ **Offen:** Prüfauftrag und
+Bestätigungsblock einer leeren Liste haben vorerst den gewohnten Text.
 
 ## Zeitstrahl im Menü „Inzwischen geändert" (2026-12-04) — Regel gebaut
 

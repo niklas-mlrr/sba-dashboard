@@ -856,10 +856,12 @@ Abgleich lässt ein leeres Fach stehen, die Kopie ins nächste Schuljahr nimmt e
 ohne Bestätigung mit. Die Wege aus IServ kennen es nicht.
 
 Gedruckt wird ein leeres Fach wie jedes andere, und das Druckmenü bietet es mit
-und ohne „IServ-Stand benutzen“ an. Aus der Planungsdatei stehen die
-gewohnten Texte da, mit leeren Tabellen. Mit IServ-Stand lautet die Einleitung
-„Die IServ-Bücherlisten führen für das Fach … im … keine Buchreihen.“ (bei
-genau einer Bücherliste im Schuljahr in der Einzahl; `Listenart.einleitung_leer`).
+und ohne „IServ-Stand benutzen“ an. Ohne leihbare und selbst anzuschaffende
+Buchreihe lautet die Einleitung aus der Planungsdatei „Für das Fach … sind im …
+derzeit keine Buchreihen vorgesehen.“, mit IServ-Stand „Die IServ-Bücherlisten
+führen für das Fach … im … keine Buchreihen.“ (bei genau einer Bücherliste im
+Schuljahr in der Einzahl; `Listenart.einleitung_leer`). Mit Prüfauftrag bleibt
+vorerst der gewohnte Text.
 
 ## Aufbau des Pakets
 

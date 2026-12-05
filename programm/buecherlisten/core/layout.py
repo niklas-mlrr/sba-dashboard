@@ -542,8 +542,9 @@ class Listenart:
     # Was die Anmerkungen zu Anträgen angeben, nach Auswahl im Druckmenü
     # („Bearbeitungsdatum“, „Bearbeitender“, „Begründung“; ANMERKUNGEN_HINWEIS).
     anmerkung_angaben: tuple[str, ...] = ()
-    # Die Einleitung einer Liste ohne jede Buchreihe (ein Fach aus „Fach
-    # hinzufügen“); leer heißt: dieselbe wie sonst.
+    # Die Einleitung einer Liste ohne leihbare und ohne selbst anzuschaffende
+    # Buchreihe (etwa ein Fach aus „Fach hinzufügen“); leer heißt: dieselbe wie
+    # sonst. Mit Prüfauftrag gilt sie nicht.
     einleitung_leer: str = ""
 
 
@@ -554,6 +555,8 @@ FACH_LISTE = Listenart(
     "Keine selbst anzuschaffenden Buchreihen in diesem Fach.",
     (KLASSE, TITEL, VERLAG, ISBN, NEUPREIS, LEIHGEBUEHR),
     planung=True,
+    # Ohne leihbare und selbst anzuschaffende Buchreihe (Vorgabe vom 2026-12-05).
+    einleitung_leer="Für das Fach {name} sind im {schuljahr} derzeit keine Buchreihen vorgesehen.",
 )
 # Verlag: der Verlag steht im Kopf, dafür das Fach - das neben dem Titel
 # umbrechen darf, weil fächerübergreifende Bücher mehrere Fächer tragen.
@@ -1722,8 +1725,8 @@ def _fach_story(
                        escape(return_to) if return_to else None))
         teil_stil, letzter_stil = INTRO_PART_STYLE, INTRO_CONFIRM_STYLE
     else:
-        leer = book_count == 0 and not tables.get("ausgemustert")
-        vorlage = art.einleitung_leer if leer and art.einleitung_leer else art.einleitung
+        vorlage = art.einleitung_leer if book_count == 0 and art.einleitung_leer \
+            else art.einleitung
         einleitung = vorlage.format(
             name=subject, schuljahr=schoolyear_name, **buchreihen_woerter(book_count))
         absaetze = [einleitung]

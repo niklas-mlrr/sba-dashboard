@@ -2802,14 +2802,15 @@ def _pdf_text(antwort: object) -> str:
 
 def test_das_pdf_eines_neuen_fachs(seiten: TestClient, abgeglichen: dict) -> None:
     _fach_neu(seiten, "Kunst")
-    # Aus der Planungsdatei: die gewohnten Texte, die Tabellen leer.
+    # Aus der Planungsdatei: ein eigener Satz, die Tabellen leer.
     text = _pdf_text(seiten.get("/buecherliste/fach/Kunst/pdf"))
-    assert "Folgende Buchreihen sind derzeit für das Fach Kunst im Schuljahr 26/27 " \
+    assert "Für das Fach Kunst sind im Schuljahr 26/27 derzeit keine Buchreihen " \
         "vorgesehen." in text
     assert "Keine leihbaren Buchreihen in diesem Fach." in text
-    # Mit Prüfauftrag ebenso.
+    # Mit Prüfauftrag vorerst der gewohnte Text.
     text = _pdf_text(seiten.get("/buecherliste/fach/Kunst/pdf?bestaetigung=1"))
     assert "Bitte prüfen Sie als Fachkonferenzleitung Kunst" in text
+    assert "keine Buchreihen vorgesehen" not in text
     # Mit IServ-Stand: IServ kennt das Fach nicht.
     text = _pdf_text(seiten.get("/buecherliste/fach/Kunst/pdf?iserv_stand=1"))
     assert "Die IServ-Bücherlisten führen für das Fach Kunst im Schuljahr 26/27 keine " \

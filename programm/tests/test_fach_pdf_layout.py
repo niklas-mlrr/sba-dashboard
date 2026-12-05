@@ -74,7 +74,15 @@ def test_eine_leere_iserv_liste_sagt_dass_iserv_keine_buchreihen_fuehrt() -> Non
     art = L.iserv_fach_liste("Schuljahr 26/27", 3)
     story = L.subject_story("Kunst", _tabellen(1, 0), "Schuljahr 26/27", art=art)
     assert "Folgende Buchreihe führen" in " ".join(" ".join(s) for s in _seiten(story))
-    # Ohne IServ-Stand: die gewohnten Texte, auch ganz ohne Buchreihe.
+    # Ohne IServ-Stand: ein eigener Satz aus der Planungsdatei …
     story = L.subject_story("Kunst", _tabellen(0, 0), "Schuljahr 26/27", art=L.FACH_LISTE)
-    assert "Folgende Buchreihen sind derzeit für das Fach Kunst" in \
-        " ".join(" ".join(s) for s in _seiten(story))
+    text = " ".join(" ".join(s) for s in _seiten(story))
+    assert "Für das Fach Kunst sind im Schuljahr 26/27 derzeit keine Buchreihen vorgesehen." \
+        in text
+    assert "Folgende" not in text
+    # … und mit Prüfauftrag bleibt es vorerst beim gewohnten Text.
+    story = L.subject_story("Kunst", _tabellen(0, 0), "Schuljahr 26/27", art=L.FACH_LISTE,
+                            confirmation=True, fkl_map={}, kollegium_map={})
+    text = " ".join(" ".join(s) for s in _seiten(story))
+    assert "Bitte prüfen Sie als Fachkonferenzleitung Kunst" in text
+    assert "keine Buchreihen vorgesehen" not in text
