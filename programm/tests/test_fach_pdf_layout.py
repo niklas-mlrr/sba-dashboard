@@ -104,17 +104,28 @@ def test_luecke_unter_beiden_tabellen_so_gross_wie_ohne_neue_seite():
     anzuschaffenden Buchreihen, so viel, wie ohne weitere Seite geht."""
     tabellen = _tabellen(3, 3)
     luecken = _luecken(_story(tabellen))
-    assert len(luecken) == 2 and luecken[0] == luecken[1] > 30
+    # Die zweite Lücke gleicht aus, dass vor dem Bestätigungstext der Abstand vor
+    # einer Überschrift fehlt: sichtbar sind beide gleich groß.
+    # Was sich nicht gleich teilen lässt, bekommt die zweite dazu.
+    leih, kauf = luecken
+    assert leih > 30 and leih == int(leih)
+    assert 0 <= kauf - L.LUECKE_VOR_BESTAETIGUNG - leih < 2
+    tabellen["ausgemustert"] = [_zeile(200)]
+    leih, kauf = _luecken(_story(tabellen))
+    assert 0 <= kauf - leih <= L.LUECKE_REST_HOECHSTENS
     assert len(_seiten(_story(tabellen))) == 1
     # Ein Punkt mehr, und die Bestätigung rutscht auf eine zweite Seite.
-    assert L._seitenzahl(_fach_story(tabellen, luecken[0] + 1)) == 2
+    assert L._seitenzahl(_fach_story(tabellen, leih + 1)) == 2
 
 
 def test_luecke_bringt_keine_weitere_seite():
     for leih, kauf in ((0, 0), (8, 2), (16, 10), (40, 0), (20, 20)):
         tabellen = _tabellen(leih, kauf)
         ohne = L._seitenzahl(_fach_story(tabellen, 0.0))
-        assert len(_seiten(_story(tabellen))) == ohne, (leih, kauf)
+        story = _story(tabellen)
+        assert len(_seiten(story)) == ohne, (leih, kauf)
+        # Keine Lücke endet vorzeitig am Seitenende, sonst wären sie ungleich.
+        assert not any(f.gekappt for f in story if isinstance(f, L._Luecke)), (leih, kauf)
 
 
 def test_ohne_bestaetigung_keine_luecke():
