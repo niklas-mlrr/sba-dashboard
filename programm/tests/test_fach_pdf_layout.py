@@ -86,3 +86,37 @@ def test_eine_leere_iserv_liste_sagt_dass_iserv_keine_buchreihen_fuehrt() -> Non
     text = " ".join(" ".join(s) for s in _seiten(story))
     assert "Bitte prüfen Sie als Fachkonferenzleitung Kunst" in text
     assert "keine Buchreihen vorgesehen" not in text
+
+
+def _luecken(story: list) -> list[float]:
+    return [f.hoehe for f in story if isinstance(f, L._Luecke)]
+
+
+def _fach_story(tabellen: dict, luecke: float) -> list:
+    return L._fach_story(
+        "Deutsch", tabellen, "2026/2027", confirmation=True, fkl_map={}, kollegium_map={},
+        duplex=False, blank_pages=None, confirmation_page_count=None, return_by=None,
+        return_to=None, art=L.FACH_LISTE, zusammen=frozenset(), luecke=luecke)
+
+
+def test_luecke_unter_beiden_tabellen_so_gross_wie_ohne_neue_seite():
+    """Vorgabe vom 2026-12-05: gleich viel Platz unter den leihbaren und den selbst
+    anzuschaffenden Buchreihen, so viel, wie ohne weitere Seite geht."""
+    tabellen = _tabellen(3, 3)
+    luecken = _luecken(_story(tabellen))
+    assert len(luecken) == 2 and luecken[0] == luecken[1] > 30
+    assert len(_seiten(_story(tabellen))) == 1
+    # Ein Punkt mehr, und die Bestätigung rutscht auf eine zweite Seite.
+    assert L._seitenzahl(_fach_story(tabellen, luecken[0] + 1)) == 2
+
+
+def test_luecke_bringt_keine_weitere_seite():
+    for leih, kauf in ((0, 0), (8, 2), (16, 10), (40, 0), (20, 20)):
+        tabellen = _tabellen(leih, kauf)
+        ohne = L._seitenzahl(_fach_story(tabellen, 0.0))
+        assert len(_seiten(_story(tabellen))) == ohne, (leih, kauf)
+
+
+def test_ohne_bestaetigung_keine_luecke():
+    """Eintragungen gibt es nur bei der Bestätigung (Vorgabe vom 2026-12-05)."""
+    assert _luecken(L.subject_story("Deutsch", _tabellen(3, 3), "2026/2027")) == []

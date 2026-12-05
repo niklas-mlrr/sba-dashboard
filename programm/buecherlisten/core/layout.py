@@ -1611,6 +1611,77 @@ class _RecordEndPage(Flowable):
         pass
 
 
+class _Luecke(Flowable):
+    """Leerraum unter einer Buchreihen-Tabelle, Platz für handschriftliche
+    Ergänzungen (Vorgabe vom 2026-12-05). Reicht die Seite nicht mehr, endet er
+    mit ihr: Der Rest beginnt keine neue Seite mit Leere oben."""
+
+    # Auch bei Resthöhe 0 wrap() aufrufen (siehe _RecordPage); sonst schöbe
+    # reportlab die Lücke auf die nächste Seite.
+    _ZEROSIZE = 1
+
+    def __init__(self, hoehe: float) -> None:
+        super().__init__()
+        self.width = 0
+        self.hoehe = hoehe
+
+    def wrap(self, availWidth: float, availHeight: float) -> tuple[float, float]:
+        self.height = max(0.0, min(self.hoehe, availHeight))
+        return 0, self.height
+
+    def draw(self) -> None:
+        pass
+
+
+class _RecordFree(Flowable):
+    """Nullgroßes Flowable (siehe `_RecordPage`): merkt sich in `holder[0]`,
+    wie viel Höhe auf der Seite an dieser Stelle noch frei ist, abzüglich
+    ``abzug`` (der Bestätigungsblock, der unten auf dieser Seite noch Platz
+    braucht)."""
+
+    _ZEROSIZE = 1
+
+    def __init__(self, holder: list, abzug: float = 0.0) -> None:
+        super().__init__()
+        self.width = self.height = 0
+        self.holder = holder
+        self.abzug = abzug
+
+    def wrap(self, availWidth: float, availHeight: float) -> tuple[float, float]:
+        self.holder[0] = availHeight - self.abzug
+        return 0, 0
+
+    def draw(self) -> None:
+        pass
+
+
+# Genauigkeit, mit der die Lücke unter den Tabellen gesucht wird, wenn sie sich
+# nicht direkt aus dem freien Platz ergibt (Fächer mit mehreren Seiten).
+LUECKE_GENAUIGKEIT = 1.0
+
+
+def _groesste_luecke(passt: Callable[[float], bool], schaetzung: float, *,
+                     eine_seite: bool) -> float:
+    """Die größte Lücke, mit der das Fach nicht mehr Seiten braucht.
+
+    ``schaetzung`` ist der freie Platz am Ende, auf beide Lücken verteilt. Bei
+    einer Seite stehen beide Lücken mit auf ihr, mehr als die Schätzung passt
+    also nicht. Sonst kann eine Lücke eine Tabelle auf die nächste Seite
+    schieben und dort Platz frei werden lassen; dann wird gesucht."""
+    unten, oben = 0.0, FRAME_TOP - BOTTOM_MARGIN
+    if schaetzung > 0 and passt(schaetzung):
+        if eine_seite:
+            return schaetzung
+        unten = schaetzung
+    while oben - unten > LUECKE_GENAUIGKEIT:
+        mitte = (unten + oben) / 2
+        if passt(mitte):
+            unten = mitte
+        else:
+            oben = mitte
+    return unten
+
+
 def subject_story(
     subject: str, tables: dict[str, list[dict]], schoolyear_name: str, *,
     confirmation: bool = False, fkl_map: dict[str, str] | None = None,
@@ -1620,17 +1691,21 @@ def subject_story(
 ) -> list:
     """Die Story eines Fachs. Eine Tabelle, die sonst über eine Seitengrenze liefe,
     beginnt mit ihrer Überschrift auf der nächsten Seite - aber nur, wenn das Fach
-    dadurch nicht mehr Blätter braucht (Vorgabe vom 2026-12-01)."""
-    def bauen(zusammen: frozenset[str], *, doppelseitig: bool,
-              leer: set[int] | None) -> list:
+    dadurch nicht mehr Blätter braucht (Vorgabe vom 2026-12-01). Mit Bestätigung
+    steht unter den leihbaren und den selbst anzuschaffenden Buchreihen je eine
+    gleich große Lücke für handschriftliche Eintragungen, so groß, wie es ohne
+    weitere Seite geht (Vorgabe vom 2026-12-05); ohne Bestätigung trägt niemand
+    etwas ein."""
+    def bauen(zusammen: frozenset[str], luecke: float = 0.0, *, doppelseitig: bool,
+              leer: set[int] | None, frei: list | None = None) -> list:
         return _fach_story(
             subject, tables, schoolyear_name, confirmation=confirmation, fkl_map=fkl_map,
             kollegium_map=kollegium_map, duplex=doppelseitig, blank_pages=leer,
             confirmation_page_count=confirmation_page_count, return_by=return_by,
-            return_to=return_to, art=art, zusammen=zusammen)
+            return_to=return_to, art=art, zusammen=zusammen, luecke=luecke, frei=frei)
 
-    def seiten(zusammen: frozenset[str]) -> int:
-        return _seitenzahl(bauen(zusammen, doppelseitig=False, leer=None))
+    def seiten(zusammen: frozenset[str], luecke: float = 0.0, frei: list | None = None) -> int:
+        return _seitenzahl(bauen(zusammen, luecke, doppelseitig=False, leer=None, frei=frei))
 
     zusammen: frozenset[str] = frozenset()
     kandidaten = [name for name in ("leih", "kauf", "ausgemustert") if tables.get(name)]
@@ -1641,7 +1716,15 @@ def subject_story(
             versuch = zusammen | {name}
             if seiten(versuch) <= beste:
                 zusammen = versuch
-    return bauen(zusammen, doppelseitig=duplex, leer=blank_pages)
+    if not confirmation:
+        return bauen(zusammen, doppelseitig=duplex, leer=blank_pages)
+    frei = [0.0]
+    grenze = seiten(zusammen, frei=frei)
+    # Ein Hundertstelpunkt Luft: Genau die Hälfte ließe durch Rundung 1e-13 pt
+    # zu wenig für den Bestätigungsblock, der dann auf eine neue Seite rutscht.
+    luecke = _groesste_luecke(lambda h: seiten(zusammen, h) <= grenze, frei[0] / 2 - 0.01,
+                              eine_seite=grenze == 1)
+    return bauen(zusammen, luecke, doppelseitig=duplex, leer=blank_pages)
 
 
 def _seitenzahl(story: list) -> int:
@@ -1665,10 +1748,12 @@ def _fach_story(
     kollegium_map: dict[str, str] | None, duplex: bool,
     blank_pages: set[int] | None, confirmation_page_count: int | None,
     return_by: str | None, return_to: str | None, art: Listenart,
-    zusammen: frozenset[str],
+    zusammen: frozenset[str], luecke: float = 0.0, frei: list | None = None,
 ) -> list:
     """``zusammen``: die Tabellen ("leih", "kauf", "ausgemustert"), die mit ihrer
-    Überschrift zusammenbleiben, solange sie auf eine Seite passen."""
+    Überschrift zusammenbleiben, solange sie auf eine Seite passen. ``luecke``:
+    der Leerraum unter den leihbaren und den selbst anzuschaffenden Buchreihen.
+    ``frei``: nimmt den am Ende noch freien Platz auf (für subject_story)."""
     def abschnitt(name: str, *teile: Any) -> list:
         return [KeepTogether(list(teile))] if name in zusammen else list(teile)
 
@@ -1749,6 +1834,8 @@ def _fach_story(
     else:
         story += [Paragraph("Leihbare Buchreihen", SECTION_STYLE),
                   Paragraph(art.leer_leih, EMPTY_STYLE)]
+    if luecke:
+        story.append(_Luecke(luecke))
 
     if tables["kauf"]:
         story += abschnitt("kauf", Paragraph("Selbst anzuschaffende Buchreihen", SECTION_STYLE),
@@ -1757,6 +1844,8 @@ def _fach_story(
     else:
         story += [Paragraph("Selbst anzuschaffende Buchreihen", SECTION_STYLE),
                   Paragraph(art.leer_kauf, EMPTY_STYLE)]
+    if luecke:
+        story.append(_Luecke(luecke))
 
     # Nur aus der Planungsdatei (app/planungsdruck.py) und nur, wenn es welche
     # gibt; Spalten wie die leihbaren (Vorgabe vom 2026-11-10).
@@ -1768,15 +1857,14 @@ def _fach_story(
             render_table(ausgemustert, with_fee=True,
                          spalten=leih_spalten(ausgemustert), weiter=weiter))
 
-    if confirmation:
-        story.append(
-            BottomAnchor(
-                ConfirmationBlock(
-                    subject, schoolyear_name, book_count, grade_count,
-                    teacher_kuerzel=teacher_kuerzel, confirm_page=confirmation_page_count,
-                )
-            )
-        )
+    bestaetigung = ConfirmationBlock(
+        subject, schoolyear_name, book_count, grade_count,
+        teacher_kuerzel=teacher_kuerzel, confirm_page=confirmation_page_count,
+    ) if confirmation else None
+    if frei is not None:
+        story.append(_RecordFree(frei, bestaetigung.height if bestaetigung else 0.0))
+    if bestaetigung:
+        story.append(BottomAnchor(bestaetigung))
 
     if duplex:
         story.append(_PadToEvenPages(start_page_holder, blank_pages))
