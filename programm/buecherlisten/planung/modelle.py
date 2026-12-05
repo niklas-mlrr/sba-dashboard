@@ -352,7 +352,11 @@ def ist_wartemarke(kuerzel: str) -> bool:
     Warten und Bestätigung trennen lassen.
     """
     text = kuerzel.strip()
-    return bool(text) and (text.casefold() in (WARTEN_TEXT.casefold(), _WARTEN_TEXT_ALT.casefold()) or lies_datum(text) is not None)
+    if not text:
+        return False
+    if text.casefold() in (WARTEN_TEXT.casefold(), _WARTEN_TEXT_ALT.casefold()):
+        return True
+    return lies_datum(text) is not None
 
 
 def wartemarke(abgabe: date | None) -> str:
