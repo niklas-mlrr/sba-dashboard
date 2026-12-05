@@ -87,7 +87,8 @@ def kopiere_vorjahr(vorjahr: Buchplanung, *, schuljahr: str, abgelehnte_mitnehme
       Rücklagen. Eine abgelehnte Ausmusterung zählt dabei nicht - das Buch
       läuft weiter.
     * **Fachlistenbestätigung und Warten auf Rückmeldung** werden geleert: sie
-      galten der Liste des Vorjahrs.
+      galten der Liste des Vorjahrs. Das gilt auch für Fächer ohne Buchreihe,
+      die als solche mitgehen.
     * **Abgelehnte Anträge**, wenn ``abgelehnte_mitnehmen`` falsch ist: eine
       Zeile mit abgelehnter Einführung fällt weg (das Buch kam dort nie), eine
       abgelehnte Ausmusterung wird geleert samt Begründung (das Buch läuft
@@ -129,6 +130,7 @@ def kopiere_vorjahr(vorjahr: Buchplanung, *, schuljahr: str, abgelehnte_mitnehme
         bemerkungen=tuple(b for b in vorjahr.bemerkungen if b.isbn in bleiben),
         planung=tuple(planung),
         ruecklagen=tuple(r for r in vorjahr.ruecklagen if r.isbn in bleiben),
+        leere_faecher=tuple(replace(f, kuerzel="", datum=None) for f in vorjahr.leere_faecher),
     )
 
 

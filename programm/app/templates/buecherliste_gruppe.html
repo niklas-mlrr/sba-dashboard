@@ -16,8 +16,18 @@
 
   Die Knöpfe der Buchplanung stehen links vom Drucker: erst bestätigen,
   dann drucken - in der Reihenfolge des Arbeitsablaufs.
+
+  „Buchreihe hinzufügen“ (bis 2026-12-05 „+ Buch hinzufügen“ unter der
+  Liste) steht grün wie „Liste hinzufügen“ bei IServ direkt links neben dem
+  Drucker. Es öffnet dasselbe Menü wie eine Buchzeile, nur mit freier ISBN;
+  die Buchreihe steht danach als Zeile in der Tabelle, auch wenn sie in
+  keiner Bücherliste aus IServ steht.
 #}
-{% block kopfaktionen %}{{ bp.kopfknoepfe(planung, ansicht, gruppe.name if gruppe else none) }}{% if druckbar %}
+{% set buchreihe_neu = ansicht == "fach" and not liste and gruppe and planung.mtime is not none %}
+{% block kopfaktionen %}{{ bp.kopfknoepfe(planung, ansicht, gruppe.name if gruppe else none) }}{% if buchreihe_neu %}
+<button type="button" class="btn btn-success" data-planung="buch-neu"
+  data-fach="{{ gruppe.name }}">Buchreihe hinzufügen</button>
+{% endif %}{% if druckbar %}
 <button type="button" class="btn btn-default" id="druck-oeffnen"
   {%- if druck_sperre %} disabled title="{{ druck_sperre }}" aria-label="Drucken ({{ druck_sperre }})"
   {%- else %} title="Drucken" aria-label="Drucken"{% endif %}><span
@@ -504,14 +514,8 @@
 {% else %}
   {{ buchtabelle(gruppe.buecher, true, ohne=ansicht,
                  fach=gruppe.name if ansicht == "fach" else none) }}
-  {#
-    „+ Buch hinzufügen“ öffnet dasselbe Menü wie eine Buchzeile, nur mit
-    freier ISBN. Das Buch steht danach als Zeile in dieser Tabelle, auch wenn
-    es in keiner Bücherliste aus IServ steht.
-  #}
+  {# Das Menü hinter „Buchreihe hinzufügen“ im Kopf. #}
   {% if ansicht == "fach" and planung.mtime is not none %}
-  <p class="planung-anfuegen"><button type="button" class="btn btn-default"
-    data-planung="buch-neu" data-fach="{{ gruppe.name }}">+ Buch hinzufügen</button></p>
   {{ bp.neuvorlage(planung, gruppe.name) }}
   {% endif %}
 {% endif %}

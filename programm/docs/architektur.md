@@ -641,7 +641,8 @@ Verlagsvorschläge im Feld „Verlag“ filtern auf
 Chrome auf „enthält“ und lässt sich nicht wie IServ gestalten.
 
 **Bücher hinzufügen (2026-09-25).** Mit „+ Buch hinzufügen“ unter der
-Fach-Liste öffnet sich dasselbe Menü mit freier ISBN
+Fach-Liste (seit 2026-12-05 „Buchreihe hinzufügen“, grün im Kopf neben dem
+Drucker wie die Hinzufügen-Knöpfe bei IServ) öffnet sich dasselbe Menü mit freier ISBN
 (`POST /api/buchplanung/buch/neu`, `abgleich.py::fuege_buch_hinzu`).
 Dasselbe Typeahead schlägt bei ISBN und Titel die Bücher anderer Fächer vor,
 und ein Treffer füllt die Buchreihe. Eine unbekannte ISBN legt ein Buch an, das

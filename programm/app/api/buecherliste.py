@@ -331,12 +331,14 @@ def _stand_offen(stand: Buchplanung | None) -> list[str]:
     """Die Fächer der Planungsdatei, die noch niemand bekommen hat (Vorgabe vom 2026-12-02).
 
     Nicht bestätigt, ohne offenen Antrag und nicht im Warten auf Rückmeldung -
-    also der Stand „offen“. Das Druckmenü hakt sie bei „offene“ an.
+    also der Stand „offen“. Das Druckmenü hakt sie bei „offene“ an. Ein Fach
+    ohne Buchreihe zählt nicht: sein PDF gibt es noch nicht.
     """
     if stand is None:
         return []
-    return sorted((fach for fach in stand.faecher
-                   if fach_status(stand, fach).status == FACH_OFFEN), key=str.casefold)
+    leer = {zeile.fach for zeile in stand.leere_faecher}
+    return sorted((fach for fach in stand.faecher if fach not in leer
+                   and fach_status(stand, fach).status == FACH_OFFEN), key=str.casefold)
 
 
 def _iserv_sperre(daten: Buecherlisten) -> str | None:
@@ -752,6 +754,8 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         "druck_quellen": druck_quellen,
         "druck_offen": druck_offen,
         "druck_stand_offen": druck_stand_offen,
+        # Für „Fach hinzufügen“: die Fächer aus IServ gibt es schon.
+        "iserv_faecher": [g.name for g in iserv_gruppen] if ansicht == "fach" else [],
     })
 
 

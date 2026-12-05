@@ -36,6 +36,10 @@ je eine eigene (``Einführung Bemerkung``, ``Ausmusterung Bemerkung``). Eine
 ältere Datei wird gelesen, als stünde ihre Bemerkung bei der Einführung - hat
 die Zeile nur eine Ausmusterung, bei der (``_alte_bemerkung``).
 
+Ein Fach ohne Buchreihe („Fach hinzufügen“, seit 2026-12-05) steht auf
+``Fächer & Jahrgang`` als Zeile mit Fach, aber ohne ISBN und ohne Jahrgang;
+sie trägt nur die Fachlistenbestätigung (``Fachzeile``).
+
 Unverändert gilt die Regel, die die Mappe widerspruchsfrei hält:
 
     Aus jedem Blatt wird nur seine eigene Eintragungs-Spalte zurückgelesen;
@@ -78,6 +82,7 @@ from .modelle import (
     Buch,
     Buchbemerkung,
     Buchplanung,
+    Fachzeile,
     Planungszeile,
     Ruecklage,
     zeitfolge,
@@ -336,11 +341,20 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
 
     kombinationen: dict[str, set[tuple[str, int]]] = {}
     planung: list[Planungszeile] = []
+    leere_faecher: list[Fachzeile] = []
     gesehen: set[tuple[str, str, int, object]] = set()
     for zeile in planung_roh:
         isbn = _text(zeile.get("ISBN"))
         fach = _text(zeile.get("Fach")) or OHNE_FACH
         jahrgang = _ganzzahl(zeile.get("Jahrgang"))
+        if not isbn and jahrgang is None and _text(zeile.get("Jahrgang")) == "" \
+                and _text(zeile.get("Fach")):
+            # Ein Fach ohne Buchreihe („Fach hinzufügen“): nur der Name, dazu
+            # die Fachlistenbestätigung.
+            leere_faecher.append(Fachzeile(
+                fach=fach, kuerzel=_text(_wert(zeile, SPALTE_BESTAETIGUNG_KUERZEL)),
+                datum=_datum(_wert(zeile, SPALTE_BESTAETIGUNG_DATUM))))
+            continue
         if not isbn or jahrgang is None:
             continue
         eintrag = Planungszeile(
@@ -409,6 +423,7 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
     return Buchplanung(
         schuljahr=schuljahr, vorjahr=vorjahr, stand=stand, buecher=buecher,
         bemerkungen=bemerkungen, planung=tuple(planung), ruecklagen=ruecklagen,
+        leere_faecher=tuple(leere_faecher),
     )
 
 
@@ -550,12 +565,28 @@ def _buchzeilen(stand: Buchplanung) -> list[dict[str, object]]:
 
 def _planungszeilen(stand: Buchplanung) -> list[dict[str, object]]:
     """Jede Planungszeile eines Buchs der Datei - sortiert nach Fach, Jahrgang,
-    Titel und, bei mehreren Zeilen eines Paars, nach der Einführung."""
+    Titel und, bei mehreren Zeilen eines Paars, nach der Einführung.
+
+    Ein Fach ohne Buchreihe steht als Zeile mit leerer ISBN und leerem
+    Jahrgang an seiner Stelle im Alphabet (:class:`Fachzeile`)."""
     titel = {buch.isbn: buch.titel.casefold() for buch in stand.buecher}
     zeilen: list[dict[str, object]] = []
-    for zeile in sorted((z for z in stand.planung if z.isbn in titel),
-                        key=lambda z: (z.fach.casefold(), z.jahrgang, titel[z.isbn], z.isbn,
-                                       zeitfolge(z))):
+    eintraege: list[Planungszeile | Fachzeile] = [
+        *(z for z in stand.planung if z.isbn in titel), *stand.leere_faecher]
+
+    def reihenfolge(z: Planungszeile | Fachzeile) -> tuple:
+        if isinstance(z, Fachzeile):
+            return (z.fach.casefold(), -1, "", "", (0, 0, ""))
+        return (z.fach.casefold(), z.jahrgang, titel[z.isbn], z.isbn, zeitfolge(z))
+
+    for zeile in sorted(eintraege, key=reihenfolge):
+        if isinstance(zeile, Fachzeile):
+            zeilen.append({
+                "ISBN": "", "Fach": zeile.fach, "Jahrgang": None,
+                SPALTE_BESTAETIGUNG_KUERZEL: zeile.kuerzel,
+                SPALTE_BESTAETIGUNG_DATUM: zeile.datum,
+            })
+            continue
         zeilen.append({
             "ISBN": zeile.isbn,
             "Fach": zeile.fach,

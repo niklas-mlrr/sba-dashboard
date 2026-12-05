@@ -3,7 +3,7 @@
 Die Bücherlisten-Seiten (``app/api/buecherliste.py``) zeigen die
 Buchplanungs-Datei und das Planungsmenü je Buch. Was die Vorlagen dafür
 brauchen, entsteht hier aus einer :class:`Buchplanung`: je Buch und Fach die
-Zeilen des Menüs, die Rücklagen, die Vorschläge für „+ Buch hinzufügen“ und
+Zeilen des Menüs, die Rücklagen, die Vorschläge für „Buchreihe hinzufügen“ und
 der Status je Fach.
 
 Die Status werden nicht aus der Datei gelesen, sondern hier gerechnet - mit
@@ -198,7 +198,7 @@ def _ruecklagen(planung: Buchplanung) -> dict[str, dict[str, Any]]:
 
 
 def _vorschlaege(planung: Buchplanung, bemerkungen: dict[str, str]) -> list[dict[str, Any]]:
-    """Die Vorschläge für „+ Buch hinzufügen“: jedes Buch der Datei.
+    """Die Vorschläge für „Buchreihe hinzufügen“: jedes Buch der Datei.
 
     Mit dem, was das Menü bei einem Treffer übernimmt.
     """

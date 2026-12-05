@@ -285,6 +285,19 @@ class BuchHinzufuegenAnfrage(_BuchplanungAnfrage):
     verfall_ok: bool = False
 
 
+class FachHinzufuegenAnfrage(_BuchplanungAnfrage):
+    """``POST /api/buchplanung/fach/neu`` - ein Fach ohne Buchreihe anlegen.
+
+    ``fach`` darf hier leer ankommen: dass ein Name fehlt, sagt der Kern
+    (``fuege_fach_hinzu``) als Satz im Menü. ``vorhandene`` sind die Fächer aus
+    IServ, die die Übersicht zeigt - auch sie gibt es schon. Ohne ``mtime``:
+    das Menü ändert keinen bestehenden Eintrag.
+    """
+
+    fach: str = ""
+    vorhandene: list[str] = []
+
+
 class RuecklageAnfrage(_BuchplanungAnfrage):
     """``POST /api/buchplanung/ruecklage`` - der Wunsch einer Fachschaft."""
 

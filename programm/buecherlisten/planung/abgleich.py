@@ -18,7 +18,7 @@ Dashboard.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from itertools import pairwise
@@ -44,6 +44,7 @@ from .modelle import (
     Buch,
     Buchbemerkung,
     Buchplanung,
+    Fachzeile,
     Planungszeile,
     Ruecklage,
     UngueltigesSchuljahr,
@@ -133,6 +134,7 @@ def zusammenfuehren(vorher: Buchplanung | None, schnappschuss: Schnappschuss) ->
         planung=tuple(planung),
         ruecklagen=alt.ruecklagen,
         warnungen=tuple(schnappschuss.warnungen),
+        leere_faecher=alt.leere_faecher,
     )
 
 
@@ -806,6 +808,32 @@ def fuege_buch_hinzu(
     return _mit_planung(neu, isbn, neu.planung + tuple(neue))
 
 
+def fuege_fach_hinzu(
+    stand: Buchplanung, *, fach: str, vorhandene: Iterable[str] = (),
+) -> Buchplanung:
+    """Legt ein Fach ohne Buchreihe an - „Fach hinzufügen“ (Vorgabe vom 2026-12-05).
+
+    Es steht danach als eigene Zeile ohne ISBN und Jahrgang auf ``Fächer &
+    Jahrgang`` (:class:`~buecherlisten.planung.modelle.Fachzeile`) und
+    bekommt seine Buchreihen wie jedes andere Fach über „Buchreihe hinzufügen“.
+
+    Abgelehnt wird ein leerer Name, „(ohne Fach)“ und ein Fach, das es schon
+    gibt - in der Datei oder unter ``vorhandene`` (die Fächer aus IServ).
+    Groß- und Kleinschreibung zählt dabei nicht: „deutsch“ neben „Deutsch“
+    wären zwei Listen für dieselbe Fachschaft.
+    """
+    name = " ".join((fach or "").split())
+    if not name:
+        raise UngueltigeEingabe("Bitte den Namen des Fachs eintragen.")
+    if name.casefold() == OHNE_FACH.casefold():
+        raise UngueltigeEingabe(f"„{OHNE_FACH}“ ist kein Name für ein Fach.")
+    gleich = next((f for f in (*stand.faecher, *vorhandene) if f.casefold() == name.casefold()),
+                  None)
+    if gleich is not None:
+        raise UngueltigeEingabe(f"Das Fach {gleich} gibt es schon.")
+    return _ersetzt(stand, leere_faecher=stand.leere_faecher + (Fachzeile(fach=name),))
+
+
 def bestaetige_fach(
     stand: Buchplanung, *, fach: str, kuerzel: str, datum: date | None,
 ) -> tuple[Buchplanung, int]:
@@ -841,8 +869,15 @@ def bestaetige_fach(
 
 def _mit_bestaetigung(stand: Buchplanung, fach: str, kuerzel: str,
                       datum: date | None) -> tuple[Buchplanung, int]:
-    """Kürzel und Datum in jede Zeile des Fachs - leer nimmt die Bestätigung zurück."""
+    """Kürzel und Datum in jede Zeile des Fachs - leer nimmt die Bestätigung zurück.
+
+    Ein Fach ohne Buchreihe trägt sie in seiner einen Zeile (:class:`Fachzeile`).
+    """
     betroffen = {z.schluessel for z in zeilen_des_fachs(stand, fach)}
+    if not betroffen and stand.leeres_fach(fach) is not None:
+        leere = tuple(replace(z, kuerzel=kuerzel, datum=datum) if z.fach == fach else z
+                      for z in stand.leere_faecher)
+        return _ersetzt(stand, leere_faecher=leere), 1
     planung = tuple(replace(z, kuerzel=kuerzel, datum=datum) if z.schluessel in betroffen else z
                     for z in stand.planung)
     return _ersetzt(stand, planung=planung), len(betroffen)

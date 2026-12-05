@@ -8,6 +8,18 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## Fach hinzufügen (2026-12-05) — gebaut, PDF offen
+
+„Fach hinzufügen“ in der Fach-Übersicht legt ein Fach ohne Buchreihe in der
+Planungsdatei an (Zeile ohne ISBN und Jahrgang auf `Fächer & Jahrgang`;
+`buecherlisten/planung/README.md`, „Ein Fach hinzufügen“). „+ Buch
+hinzufügen“ heißt seitdem „Buchreihe hinzufügen“ und steht grün im Kopf.
+
+**Offen (Niklas macht es später):** der Text des Fach-PDFs für eine Liste ohne
+Buchreihen - Einleitung, Prüfauftrag und Bestätigungsblock. Bis dahin bietet
+das Druckmenü leere Fächer nicht an; über die Fach-Seite gedruckt, sagt die
+Seite „keine Bücherliste“.
+
 ## Zeitstrahl im Menü „Inzwischen geändert" (2026-12-04) — Regel gebaut
 
 Hat jemand anderes einen Eintrag geändert, während sein Buchmenü offen war,

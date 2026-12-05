@@ -28,7 +28,7 @@ alles andere darunter.
 
 | Blatt | Schlüssel | eintragbar |
 | `Buchreihen` | ISBN | Bemerkung; Titel, Verlag, Neupreis, Leihpreis (das Soll, ohne Kommentar) |
-| `Fächer & Jahrgang` | (ISBN, Fach, Jahrgang, Einführung) | leihbar, Einführung, Einführung Bemerkung, Ausmusterung nach Schuljahr, Ausmusterung Bemerkung, je Antrag Entscheidung/Signatur/Datum, Begründung, Fachlistenbestätigung Kürzel/Datum |
+| `Fächer & Jahrgang` | (ISBN, Fach, Jahrgang, Einführung); ein Fach ohne Buchreihe: nur Fach (siehe „Ein Fach hinzufügen“) | leihbar, Einführung, Einführung Bemerkung, Ausmusterung nach Schuljahr, Ausmusterung Bemerkung, je Antrag Entscheidung/Signatur/Datum, Begründung, Fachlistenbestätigung Kürzel/Datum |
 | `Rücklage` | (ISBN, Fach) | Anzahl, Kürzel, Datum, Status, Signatur, Bemerkung |
 | `Info` | — | (nichts; Schuljahr, Stand und Legende) |
 
@@ -793,9 +793,11 @@ sobald irgendeine Zeile des Buchs leihbar ist.
 Eine ältere Datei (mit `leihbar` auf `Buchreihen`) wird gelesen, als stünde
 der Wert in jeder Zeile des Buchs, und beim nächsten Speichern umgestellt.
 
-## Ein Buch hinzufügen
+## Eine Buchreihe hinzufügen
 
-Unter der Fach-Liste steht „+ Buch hinzufügen“: dasselbe Menü, aber die ISBN
+Im Kopf der Fach-Seite steht links neben dem Drucker „Buchreihe hinzufügen“,
+grün wie die Hinzufügen-Knöpfe bei IServ (bis 2026-12-05 „+ Buch hinzufügen“
+unter der Liste). Es öffnet dasselbe Menü, aber die ISBN
 ist frei. ISBN und Titel schlagen die Bücher der Datei vor, die zu diesem Fach
 noch nicht gehören. `fuege_buch_hinzu` nimmt das Buch über seine Jahrgänge auf,
 und jeder Jahrgang braucht ein Schuljahr der Einführung, weil eine leere
@@ -827,6 +829,34 @@ Die Fach-Seite zeigt solche Bücher in ihrer Liste, weil sie aus der Datei
 kommt (`gruppen_nach_fach_aus_datei` in `app/buecherlisten.py`); ein erst
 künftig eingeführtes Buch steht dort mit „(ab …)“. Das PDF bleibt beim Stand
 aus IServ.
+
+## Ein Fach hinzufügen
+
+Vorgabe vom 2026-12-05. In der Fach-Übersicht steht links neben dem Drucker
+„Fach hinzufügen“, grün wie „Liste hinzufügen“ bei IServ. Das Menü fragt nur
+nach dem Namen; abgelehnt wird ein leerer, „(ohne Fach)“ und einer, den es
+schon gibt - in der Datei oder in IServ (die Übersicht schickt die Fächer aus
+IServ mit), Groß- und Kleinschreibung zählt nicht (`fuege_fach_hinzu`).
+Danach geht die Seite zum neuen Fach, und dort kommen mit „Buchreihe
+hinzufügen“ die Bücher dazu. Ohne Planungsdatei ist der Knopf gesperrt.
+
+Ein Fach gibt es sonst nur über seine Bücher. Das neue steht deshalb als
+eigene Zeile auf `Fächer & Jahrgang`: Fach ausgefüllt, **ISBN und Jahrgang
+leer** (`Fachzeile`, `Buchplanung.leere_faecher`). Eine Zeile ohne ISBN, aber
+mit Jahrgang ist kein Fach und wird wie bisher übergangen. Die Zeile trägt
+Kürzel und Datum der Fachlistenbestätigung wie jede Zeile des Fachs; so lässt
+sich auch eine leere Liste bestätigen, zurückziehen und auf Rückmeldung setzen
+(`bestaetigungszeilen`).
+
+Mit der ersten Buchreihe fällt die Zeile weg: dann steht das Fach über deren
+Zeilen in der Datei. Die Bestätigung geht dabei nach denselben Regeln über wie
+bei jeder neuen Zeile (`halte_bestaetigung`): eine Buchreihe erst für ein
+späteres Schuljahr übernimmt sie, eine zum laufenden lässt sie verfallen. Der
+Abgleich lässt ein leeres Fach stehen, die Kopie ins nächste Schuljahr nimmt es
+ohne Bestätigung mit. Die Wege aus IServ kennen es nicht.
+
+Gedruckt wird ein leeres Fach noch nicht: das Druckmenü bietet es nicht an,
+weil der Text des PDFs für eine Liste ohne Buchreihen noch fehlt.
 
 ## Aufbau des Pakets
 

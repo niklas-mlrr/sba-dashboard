@@ -745,6 +745,9 @@ def gruppen_nach_fach_aus_datei(v: Vergleich) -> tuple[Gruppe, ...]:
     stehen wieder darin (die Entscheidung vom 2026-10-30 ist damit
     aufgehoben): rot markiert sind ihre Jahrgänge, und steht die ISBN dieses
     Schuljahr nur in IServ, jedes Feld. Ein Planungsmenü haben sie nicht.
+
+    Ein Fach ohne Buchreihe (``Buchplanung.leere_faecher``, „Fach
+    hinzufügen“) ist eine Gruppe ohne Bücher.
     """
     zeilen: dict[str, dict[str, Buch]] = {}
     gezeigt: set[tuple[str, str]] = set()
@@ -772,6 +775,9 @@ def gruppen_nach_fach_aus_datei(v: Vergleich) -> tuple[Gruppe, ...]:
             zeilen.setdefault(fach, {})[isbn] = replace(_aus_iserv(
                 v, ist, frozenset(paar for paar in ist.paare if paar[0] == fach),
             ), farben=farben)
+    # Ein Fach ohne Buchreihe („Fach hinzufügen“) steht mit leerer Liste da.
+    for leer in v.planung.leere_faecher:
+        zeilen.setdefault(leer.fach, {})
     return tuple(Gruppe(name=name, buecher=tuple(sorted(je_isbn.values(), key=_fach_reihenfolge)))
                  for name, je_isbn in sorted(zeilen.items(), key=lambda e: e[0].casefold()))
 

@@ -42,6 +42,7 @@ from ..modelle import (
     BuchHinzufuegenAnfrage,
     BuchplanungsAnfrage,
     FachbestaetigungAnfrage,
+    FachHinzufuegenAnfrage,
     JahrgangEingabe,
     PlanungsAnfrage,
     RuecklageAnfrage,
@@ -336,7 +337,7 @@ def api_buch(request: Request, anfrage: BuchplanungsAnfrage) -> JSONResponse:
 
 @router.post("/api/buchplanung/buch/neu")
 def api_buch_neu(request: Request, anfrage: BuchHinzufuegenAnfrage) -> JSONResponse:
-    """„+ Buch hinzufügen“ unter der Fach-Liste: Buchreihe und Jahrgänge in einem Zug."""
+    """„Buchreihe hinzufügen“ auf der Fach-Seite: Buchreihe und Jahrgänge in einem Zug."""
     return _menueantwort(lambda: domaene.schreibe_neues_buch(
         aktuelle_einstellungen(request),
         schuljahr=anfrage.schuljahr, isbn=anfrage.isbn, fach=anfrage.fach,
@@ -348,6 +349,20 @@ def api_buch_neu(request: Request, anfrage: BuchHinzufuegenAnfrage) -> JSONRespo
         zeilen=_jahrgaenge(anfrage.zeilen),
         mtime=anfrage.mtime, verfall_ok=anfrage.verfall_ok, ohne_mtime=anfrage.mtime is None,
     ))
+
+
+@router.post("/api/buchplanung/fach/neu")
+def api_fach_neu(request: Request, anfrage: FachHinzufuegenAnfrage) -> JSONResponse:
+    """„Fach hinzufügen“ in der Fach-Übersicht: ein Fach ohne Buchreihe.
+
+    ``fach`` in der Antwort ist der Name, wie er gespeichert ist - die Seite
+    geht danach zu ihm.
+    """
+    stand = domaene.schreibe_neues_fach(
+        aktuelle_einstellungen(request), schuljahr=anfrage.schuljahr, fach=anfrage.fach,
+        vorhandene=anfrage.vorhandene,
+    )
+    return _antwort(stand, fach=" ".join(anfrage.fach.split()))
 
 
 @router.post("/api/buchplanung/planung")

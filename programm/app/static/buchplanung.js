@@ -17,9 +17,11 @@
 //      dieses Buchs in diesem Fach.
 //      Gespeichert wird alles auf einmal - ein Menü, ein Knopf, eine Anfrage
 //      (POST /api/buchplanung/buch). Abbrechen verwirft.
-//   4. „+ Buch hinzufügen“ unter der Fach-Liste: dasselbe Menü mit freier
+//   4. „Buchreihe hinzufügen“ im Kopf der Fach-Seite: dasselbe Menü mit freier
 //      ISBN, deren Vorschläge die Bücher anderer Fächer sind
-//      (POST /api/buchplanung/buch/neu).
+//      (POST /api/buchplanung/buch/neu). „Fach hinzufügen“ in der
+//      Fach-Übersicht: nur ein Name (POST /api/buchplanung/fach/neu), danach
+//      geht die Seite zum neuen Fach.
 //   5. Die Änderungsliste: ein Klick auf eine Jahrgangszeile öffnet ihr Buchmenü
 //      (<template id="antrag-N">); darin Genehmigen, Ablehnen, Zurücksetzen
 //      und die Begründung (POST /api/buchplanung/antrag). Kürzel und Datum
@@ -1023,7 +1025,9 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   //   ``warnung``  - die Bestätigung der Liste würde verfallen (zeigeWarnung);
   //   ``konflikt`` - der Eintrag wurde inzwischen geändert: ``beiKonflikt``
   //                  bekommt den neuen Stand und legt ihn neben die Eingabe.
-  async function sende(pfad, koerper, dialog, beiKonflikt) {
+  // ``weiter``: macht aus der Antwort die Adresse, zu der es nach dem
+  // Speichern geht - ohne lädt die Seite neu.
+  async function sende(pfad, koerper, dialog, beiKonflikt, weiter) {
     if (dialog && dialog.dataset.verfallOk) koerper = Object.assign({ verfall_ok: true }, koerper);
     const stand = mtime();
     if (stand === null && pfad !== "/api/buchplanung/abgleich") {
@@ -1072,7 +1076,10 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     }
     wurzel.dataset.mtime = daten.mtime;
     schleier.text(dialog ? "Gespeichert" : "Aus IServ übernommen");
-    setTimeout(() => window.location.reload(), 600);
+    setTimeout(() => {
+      if (weiter) window.location.href = weiter(daten);
+      else window.location.reload();
+    }, 600);
   }
 
   function heute() {
@@ -1126,7 +1133,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (!menue.open) menue.showModal();
   }
 
-  // „+ Buch hinzufügen“: dasselbe Menü, ohne Buch. Die ISBN kommt beim
+  // „Buchreihe hinzufügen“: dasselbe Menü, ohne Buch. Die ISBN kommt beim
   // Speichern aus dem Feld, nicht aus der Zeile; eine erste leere
   // Jahrgangszeile steht schon da, denn ohne Jahrgang gibt es nichts zu speichern.
   function oeffneNeu(knopf) {
@@ -1879,6 +1886,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       return;
     }
     if (art === "unterschiede-speichern") { speichereUnterschiede(); return; }
+    if (art === "fach-anlegen") { legeFachAn(knopf.closest("dialog")); return; }
 
     if (art === "antrag") {
       const zeile = knopf.closest("[data-antrag]");
@@ -1896,6 +1904,24 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
         begruendung: begruendung ? begruendung.value.trim() : null,
       }, knopf.closest("dialog"));
     }
+  });
+
+  // „Fach hinzufügen“: ob der Name taugt, sagt der Server; leer schickt das
+  // Menü gar nicht erst. Danach geht es zur Seite des neuen Fachs.
+  function legeFachAn(dialog) {
+    const name = felder(dialog).fach || "";
+    if (!name) {
+      meldeImMenue(dialog, "Bitte den Namen des Fachs eintragen.");
+      return;
+    }
+    sende("/api/buchplanung/fach/neu", {
+      fach: name, vorhandene: JSON.parse(dialog.dataset.vorhandene || "[]"),
+    }, dialog, null, (daten) => "/buecherliste/fach/" + encodeURIComponent(daten.fach));
+  }
+  document.addEventListener("keydown", (ereignis) => {
+    if (ereignis.key !== "Enter" || ereignis.target.id !== "fach-neu-name") return;
+    ereignis.preventDefault();
+    legeFachAn(ereignis.target.closest("dialog"));
   });
 
   // Die Bemerkung wächst beim Bearbeiten und klappt danach wieder ein.

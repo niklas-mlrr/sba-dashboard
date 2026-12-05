@@ -1264,7 +1264,7 @@ def test_leerer_titel_wird_mit_einem_satz_abgewiesen(
     assert antwort.json()["fehler"] == "Bitte einen Titel eintragen."
 
 
-# ── Ein Buch hinzufügen ──────────────────────────────────────────────────────
+# ── Eine Buchreihe hinzufügen ────────────────────────────────────────────────
 
 NEU = "9783161484100"
 
@@ -1375,7 +1375,7 @@ def test_das_menue_heisst_wie_in_iserv_und_fragt_nach_leihbar(
     assert "checked" in leihbar and "disabled" not in leihbar
     assert 'data-bisher-ab=""' in zeile and "data-alt" in zeile
     neu = text.split('id="planung-neu-vorlage"')[1].split("</template>")[0]
-    assert "Buch hinzufügen" in neu
+    assert "Buchreihe hinzufügen" in neu
     assert "<th>Leihbar</th>" in neu and 'data-buchreihe-feld="leihbar"' not in neu
     leer = text.split('id="planung-leerzeile"')[1].split("</template>")[0]
     assert 'data-planung-feld="leihbar"' in leer
@@ -1528,7 +1528,7 @@ def test_neues_buch_bringt_seine_bemerkung_mit(seiten: TestClient, abgeglichen: 
     assert antwort.status_code == 200, antwort.text
     buch = next(b for b in antwort.json()["planung"]["buecher"] if b["isbn"] == NEU)
     assert buch["bemerkung"] == "nur Klassensatz"
-    # Und „+ Buch hinzufügen“ schlägt sie in anderen Fächern mit vor.
+    # Und „Buchreihe hinzufügen“ schlägt sie in anderen Fächern mit vor.
     text = seiten.get("/buecherliste/fach/Latein").text
     vorschlaege = json.loads(text.split('id="planung-buecher">')[1].split("</script>")[0])
     assert next(b for b in vorschlaege if b["isbn"] == NEU)["bemerkung"] == "nur Klassensatz"
@@ -2400,7 +2400,7 @@ def test_die_kopfmenues_vergleichen_die_bestaetigung(
 
 
 def test_ein_neues_buch_kommt_ohne_mtime_dazu(seiten: TestClient, abgeglichen: dict) -> None:
-    """„+ Buch hinzufügen“ ändert keinen bestehenden Eintrag."""
+    """„Buchreihe hinzufügen“ ändert keinen bestehenden Eintrag."""
     seiten.post("/api/buchplanung/planung", json={
         "schuljahr": "2026/2027", "isbn": DEUTSCH, "fach": "Deutsch", "jahrgang": 5,
         "bemerkung_einfuehrung": "derweil", "mtime": abgeglichen["mtime"],
@@ -2682,3 +2682,105 @@ def test_eine_eintragung_fuer_spaeter_laesst_das_warten_stehen(
 
 def _mtime(einstellungen: Einstellungen) -> float:
     return _datei(einstellungen).stat().st_mtime
+
+
+# ── Fach hinzufügen (Vorgabe vom 2026-12-05) ─────────────────────────────────
+
+
+def _fach_neu(seiten: TestClient, fach: str, vorhandene: list[str] | None = None) -> object:
+    return seiten.post("/api/buchplanung/fach/neu", json={
+        "schuljahr": "2026/2027", "fach": fach, "vorhandene": vorhandene or [],
+    })
+
+
+def test_die_fachuebersicht_hat_den_gruenen_knopf_fach_hinzufuegen(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    text = seiten.get("/buecherliste/fach").text
+    kopf = text.split('class="kopfaktionen')[1].split("</div>")[0]
+    knopf = kopf.split('data-menue="fach-neu-menue"')[0].rsplit("<button", 1)[1]
+    assert 'class="btn btn-success"' in knopf
+    assert "disabled" not in kopf.split('data-menue="fach-neu-menue"')[1].split(">")[0]
+    # Ohne Plus, links neben dem Drucker.
+    assert ">Fach hinzufügen</button>" in kopf
+    assert kopf.index("Fach hinzufügen") < kopf.index('id="druck-oeffnen"')
+    # Das Menü kennt die Fächer aus IServ - die gibt es schon.
+    menue = text.split('id="fach-neu-menue"')[1].split("</dialog>")[0]
+    vorhandene = json.loads(menue.split("data-vorhandene='")[1].split("'")[0])
+    assert vorhandene == ["Deutsch", "Erdkunde", "Latein", "Politik"]
+    assert 'id="fach-neu-name"' in menue and 'data-planung="fach-anlegen"' in menue
+    # Nur in der Fach-Ansicht.
+    assert "Fach hinzufügen" not in seiten.get("/buecherliste/verlag").text
+
+
+def test_ohne_datei_ist_fach_hinzufuegen_gesperrt(seiten: TestClient) -> None:
+    _anmelden(seiten)
+    text = seiten.get("/buecherliste/fach").text
+    knopf = text.split('data-menue="fach-neu-menue"')[1].split(">")[0]
+    assert "disabled" in knopf and "Planungsdatei" in knopf
+    assert 'id="fach-neu-menue"' not in text
+    antwort = _fach_neu(seiten, "Kunst")
+    assert antwort.status_code == 503
+    assert "Planungsdatei anlegen" in antwort.json()["fehler"]
+
+
+def test_ein_neues_fach_steht_in_datei_uebersicht_und_eigener_seite(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    antwort = _fach_neu(seiten, " Darstellendes  Spiel ")
+    assert antwort.status_code == 200, antwort.text
+    daten = antwort.json()
+    assert daten["fach"] == "Darstellendes Spiel"
+    assert _fach_stand(daten, "Darstellendes Spiel")["status"] == "offen"
+
+    # In Excel: eine Zeile mit Fach, ohne ISBN und Jahrgang.
+    ws = openpyxl.load_workbook(_datei(einstellungen))["Fächer & Jahrgang"]
+    zeilen = [(z[0].value, z[1].value, z[2].value) for z in ws.iter_rows(min_row=2)]
+    assert (None, "Darstellendes Spiel", None) in zeilen
+
+    uebersicht = seiten.get("/buecherliste/fach").text
+    assert '<a href="/buecherliste/fach/Darstellendes%20Spiel">Darstellendes Spiel</a>' \
+        in uebersicht
+    seite = seiten.get("/buecherliste/fach/Darstellendes%20Spiel")
+    assert seite.status_code == 200
+    assert 'data-planung="buch-neu"' in seite.text
+    assert "Liste bestätigen" in seite.text
+    # Gedruckt wird es noch nicht: das PDF eines leeren Fachs kommt später.
+    menue = uebersicht.split('id="druckmenue"')[1].split("</dialog>")[0]
+    assert "Darstellendes Spiel" not in menue
+
+
+def test_ein_vorhandenes_fach_wird_abgelehnt(seiten: TestClient, abgeglichen: dict) -> None:
+    # In der Datei (auch klein geschrieben) …
+    antwort = _fach_neu(seiten, "deutsch")
+    assert antwort.status_code == 400
+    assert antwort.json()["fehler"] == "Das Fach Deutsch gibt es schon."
+    # … oder nur in IServ.
+    antwort = _fach_neu(seiten, "Kunst", vorhandene=["Kunst"])
+    assert antwort.status_code == 400
+    assert "Kunst gibt es schon" in antwort.json()["fehler"]
+    antwort = _fach_neu(seiten, "")
+    assert antwort.status_code == 400
+    assert "Bitte den Namen des Fachs eintragen" in antwort.json()["fehler"]
+
+
+def test_ein_leeres_fach_bekommt_seine_erste_buchreihe(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    mtime = _fach_neu(seiten, "Kunst").json()["mtime"]
+    antwort = _hinzufuegen(seiten, mtime, NEU, "Kunst", titel="Kunst entdecken")
+    assert antwort.status_code == 200, antwort.text
+    text = seiten.get("/buecherliste/fach/Kunst").text
+    assert "Kunst entdecken" in text
+
+
+def test_buchreihe_hinzufuegen_steht_gruen_im_kopf_ohne_plus(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    text = seiten.get("/buecherliste/fach/Deutsch").text
+    kopf = text.split('class="kopfaktionen')[1].split("</div>")[0]
+    knopf = kopf.split('data-planung="buch-neu"')[0].rsplit("<button", 1)[1]
+    assert 'class="btn btn-success"' in knopf
+    assert ">Buchreihe hinzufügen</button>" in kopf
+    assert kopf.index("Buchreihe hinzufügen") < kopf.index('id="druck-oeffnen"')
+    assert "+ Buch" not in text and "Buch hinzufügen" not in text

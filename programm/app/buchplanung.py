@@ -52,6 +52,7 @@ from buecherlisten.planung import (
     fach_status,
     frueheste_kennungen,
     fuege_buch_hinzu,
+    fuege_fach_hinzu,
     halte_bestaetigung,
     jahresstand,
     kandidaten,
@@ -421,7 +422,7 @@ def schreibe_gesendet(
     """Setzt gedruckte Fächer auf „Warten auf Rückmeldung“ (Vorgabe vom 2026-12-02).
 
     Läuft nach dem Erzeugen des PDFs und ändert keinen Eintrag, den ein Menü
-    gesehen hätte - deshalb ohne ``mtime`` (wie „+ Buch hinzufügen“). Zurück
+    gesehen hätte - deshalb ohne ``mtime`` (wie „Buchreihe hinzufügen“). Zurück
     kommen die gesetzten Fächer und, je übersprungenem, der Grund
     (:func:`~buecherlisten.planung.sende_faecher`).
     """
@@ -493,7 +494,7 @@ def schreibe_neues_buch(
 ) -> Stand:
     """Nimmt ein Buch in die Liste eines Fachs auf - aus einem anderen Fach oder neu.
 
-    ``ohne_mtime``: das Menü „+ Buch hinzufügen“ ändert keinen bestehenden
+    ``ohne_mtime``: das Menü „Buchreihe hinzufügen“ ändert keinen bestehenden
     Eintrag, also gibt es auch keinen, der sich inzwischen geändert haben
     könnte. Steht das Buch schon im Fach, sagt :func:`fuege_buch_hinzu` das.
     """
@@ -501,6 +502,21 @@ def schreibe_neues_buch(
     return _aendere(einstellungen, schuljahr, mtime, lambda stand: fuege_buch_hinzu(
         stand, isbn=isbn, fach=fach, buchreihe=buchreihe, zeilen=zeilen,
     ), eintrag=eintrag, verfall_fach=fach, verfall_ok=verfall_ok)
+
+
+def schreibe_neues_fach(
+    einstellungen: Einstellungen, *, schuljahr: str, fach: str, vorhandene: Sequence[str] = (),
+) -> Stand:
+    """Legt ein Fach ohne Buchreihe an - „Fach hinzufügen“ in der Fach-Übersicht.
+
+    Ohne ``mtime`` wie „Buchreihe hinzufügen“: das Menü ändert keinen
+    bestehenden Eintrag. Gibt es das Fach inzwischen, sagt
+    :func:`fuege_fach_hinzu` das - geprüft unter dem Schloss, gegen die Datei
+    und gegen ``vorhandene``, die Fächer aus IServ, die die Seite zeigt.
+    """
+    return _aendere(einstellungen, schuljahr, None, lambda stand: fuege_fach_hinzu(
+        stand, fach=fach, vorhandene=vorhandene,
+    ), eintrag=Eintrag(vorher=None, stand_von=lambda stand: None))
 
 
 def schreibe_antrag(

@@ -139,6 +139,38 @@
 {% endmacro %}
 
 {#
+  „Fach hinzufügen“ in der Fach-Übersicht (Vorgabe vom 2026-12-05): nur der
+  Name. Das Fach steht danach ohne Buchreihe in der Planungsdatei
+  (``Fachzeile``); die Seite geht zu ihm, dort kommen die Buchreihen dazu.
+  ``vorhandene`` sind die Fächer aus IServ - die gibt es schon, auch wenn die
+  Datei sie nicht führt. Ob der Name taugt, sagt der Server.
+#}
+{% macro fachmenue(vorhandene) %}
+<dialog id="fach-neu-menue" class="iserv-modal" aria-labelledby="fach-neu-titel"
+  data-vorhandene='{{ vorhandene | list | tojson }}'>
+  <div class="modal-header">
+    <h3 class="modal-title" id="fach-neu-titel">Fach hinzufügen</h3>
+  </div>
+  <div class="modal-body">
+    <div class="form-group">
+      <label class="control-label spalte-beschriftung" for="fach-neu-name">Name:</label>
+      <div class="spalte-inhalt">
+        <input type="text" class="form-control" id="fach-neu-name" data-planung-feld="fach"
+          maxlength="100" autocomplete="off">
+        <p class="small help-block">Das Fach steht danach ohne Buchreihen in der
+          Planungsdatei; die Buchreihen kommen auf seiner Seite dazu.</p>
+      </div>
+    </div>
+  </div>
+  <div class="modal-footer">
+    <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>
+    <button type="button" class="btn btn-default" data-planung="abbrechen">Abbrechen</button>
+    <button type="button" class="btn btn-primary" data-planung="fach-anlegen">Hinzufügen</button>
+  </div>
+</dialog>
+{% endmacro %}
+
+{#
   „Planungsdatei anlegen“ (Vorgabe vom 2026-12-04): solange es für das
   ausgewählte Schuljahr keine Datei gibt, auf einem von drei Wegen - Kopie der
   Vorjahresdatei, die Bücherlisten dieses Schuljahrs oder die des Vorjahrs aus
@@ -450,7 +482,7 @@
 {%- endmacro %}
 
 {#
-  ``buch`` ist ``none`` im Menü „+ Buch hinzufügen“ (``neuvorlage``): dort ist
+  ``buch`` ist ``none`` im Menü „Buchreihe hinzufügen“ (``neuvorlage``): dort ist
   die ISBN frei, und ISBN wie Titel schlagen beim Tippen die Bücher anderer
   Fächer vor (``static/buchplanung.js``). Ein Treffer füllt die übrigen Felder.
 #}
@@ -654,7 +686,7 @@
   Seite, als JSON - das Skript filtert sie, der Server wählt sie aus.
 #}
 {#
-  Das Menü „+ Buch hinzufügen“ - dieselben Blöcke wie ``planungsvorlage``,
+  Das Menü „Buchreihe hinzufügen“ - dieselben Blöcke wie ``planungsvorlage``,
   aber ohne Buch: die ISBN ist frei, die Jahrgangs-Tabelle beginnt mit einer
   leeren Zeile (das Skript fügt sie beim Öffnen an), und eine Rücklage gibt es
   nicht - zurückgelegt wird, was die Schule schon besitzt, nicht was sie erst
@@ -663,7 +695,7 @@
 {% macro neuvorlage(planung, fach) %}
 <template id="planung-neu-vorlage" data-fach="{{ fach }}">
   <div class="modal-header">
-    <h3 class="modal-title">Buch hinzufügen<small>&nbsp;–&nbsp;</small><small class="label-text">{{ fach }}</small></h3>
+    <h3 class="modal-title">Buchreihe hinzufügen<small>&nbsp;–&nbsp;</small><small class="label-text">{{ fach }}</small></h3>
   </div>
   <div class="modal-body">
     {{ buchreihe(none) }}
@@ -691,7 +723,7 @@
 
 {% macro planungsmenue(verlage=(), buecher=()) %}
 <script type="application/json" id="planung-verlage">{{ verlage | list | tojson }}</script>
-{# Die Bücher, die „+ Buch hinzufügen“ bei ISBN und Titel vorschlägt. #}
+{# Die Bücher, die „Buchreihe hinzufügen“ bei ISBN und Titel vorschlägt. #}
 <script type="application/json" id="planung-buecher">{{ buecher | list | tojson }}</script>
 <template id="planung-leerzeile">
   <tbody data-planung-zeile><tr class="planung-eingabe">

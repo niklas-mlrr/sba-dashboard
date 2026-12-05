@@ -5,7 +5,15 @@
 {# Kopf wie bei IServ (app.css, .listenkopf): Knöpfe oben bündig rechts, Strich darunter. #}
 {% block kopfklasse %} listenkopf{% endblock %}
 {% block ueberschrift %}Bücherliste nach {{ ansicht_name }}{% endblock %}
-{% block kopfaktionen %}{{ bp.kopfknoepfe(planung, ansicht, none) }}{% if druckbar %}
+{#
+  „Fach hinzufügen“ (Vorgabe vom 2026-12-05) grün wie „Liste hinzufügen“ bei
+  IServ, links neben dem Drucker. Ohne Planungsdatei gesperrt: das neue Fach
+  steht nur dort (``bp.fachmenue``).
+#}
+{% block kopfaktionen %}{{ bp.kopfknoepfe(planung, ansicht, none) }}{% if ansicht == "fach" %}
+<button type="button" class="btn btn-success" data-planung="menue-oeffnen" data-menue="fach-neu-menue"
+  {%- if planung.mtime is none %} disabled title="Ein Fach hinzufügen braucht die Planungsdatei dieses Schuljahrs"{% endif %}>Fach hinzufügen</button>
+{% endif %}{% if druckbar %}
 <button type="button" class="btn btn-default" id="druck-oeffnen"
   {%- if druck_sperre %} disabled title="{{ druck_sperre }}" aria-label="Drucken ({{ druck_sperre }})"
   {%- else %} title="Drucken" aria-label="Drucken"{% endif %}><span
@@ -18,6 +26,7 @@
   data-ansicht="{{ ansicht }}"></div>
 {{ bp.fehlermenue(planung) }}
 {% if planung.mtime is none and anlegen %}{{ bp.anlegemenue(anlegen) }}{% endif %}
+{% if ansicht == "fach" and planung.mtime is not none %}{{ bp.fachmenue(iserv_faecher) }}{% endif %}
 {% endblock %}
 
 {#

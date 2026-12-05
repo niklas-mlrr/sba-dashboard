@@ -465,6 +465,34 @@ class Ruecklage:
         return self.anzahl is None and not self.status and not self.bemerkung
 
 
+@dataclass(frozen=True)
+class Fachzeile:
+    """Ein Fach ohne Buchreihe - eine Zeile auf ``Fächer & Jahrgang`` ohne ISBN
+    und ohne Jahrgang (Vorgabe vom 2026-12-05, „Fach hinzufügen“).
+
+    Ein Fach gibt es sonst nur über seine Bücher. Ein neues Fach hat noch
+    keines; damit es trotzdem in der Datei steht, angezeigt und gedruckt
+    werden kann, steht es als eigene Zeile da. Sie trägt wie jede Zeile des
+    Fachs Kürzel und Datum der Fachlistenbestätigung - so lässt sich auch eine
+    leere Liste bestätigen oder auf Rückmeldung warten.
+
+    Bekommt das Fach seine erste Buchreihe, fällt die Zeile weg
+    (:class:`Buchplanung`): dann steht das Fach über seine Bücher in der Datei.
+    """
+
+    fach: str
+    kuerzel: str = ""
+    datum: date | None = None
+
+    @property
+    def bestaetigt(self) -> bool:
+        return bool(self.kuerzel) and not ist_wartemarke(self.kuerzel)
+
+    @property
+    def wartet(self) -> bool:
+        return ist_wartemarke(self.kuerzel)
+
+
 # ── Der ganze Stand ──────────────────────────────────────────────────────────
 
 
@@ -480,6 +508,8 @@ class Buchplanung:
     planung: tuple[Planungszeile, ...] = ()
     ruecklagen: tuple[Ruecklage, ...] = ()
     warnungen: tuple[str, ...] = field(default_factory=tuple)
+    # Fächer ohne Buchreihe (:class:`Fachzeile`), je Fach höchstens eines.
+    leere_faecher: tuple[Fachzeile, ...] = ()
 
     def __post_init__(self) -> None:
         """Jedes eingeführte Paar eines Buchs hat eine Planungszeile.
@@ -487,7 +517,23 @@ class Buchplanung:
         Seit ``leihbar`` je Zeile steht, ist auch eine Zeile ohne jede
         Eintragung ein Wert der Datei. Fehlt sie (ein Buch, das nur mit
         ``kombinationen`` angelegt wurde), kommt sie hier dazu - nicht leihbar.
+
+        Ein Fach ohne Buchreihe (``leere_faecher``) bleibt nur, solange das
+        Fach sonst nirgends vorkommt: mit der ersten Buchreihe steht es über
+        deren Zeilen in der Datei. Ein Fach, das zweimal dasteht, steht einmal da.
         """
+        if self.leere_faecher:
+            mit_buch = {fach.casefold() for fach in self._faecher_mit_buch()}
+            gesehen: set[str] = set()
+            leer: list[Fachzeile] = []
+            for zeile in self.leere_faecher:
+                schluessel = zeile.fach.casefold()
+                if schluessel in mit_buch or schluessel in gesehen:
+                    continue
+                gesehen.add(schluessel)
+                leer.append(zeile)
+            if len(leer) != len(self.leere_faecher):
+                object.__setattr__(self, "leere_faecher", tuple(leer))
         vorhanden = {(z.isbn, z.fach, z.jahrgang) for z in self.planung if not z.eingefuehrt_ab}
         fehlend = tuple(
             Planungszeile(isbn=buch.isbn, fach=fach, jahrgang=jahrgang)
@@ -599,11 +645,19 @@ class Buchplanung:
         Der zweite Teil ist kein Sonderfall, sondern der Normalfall nach einer
         Umbenennung: verschwindet ein Fach aus IServ, soll der Wunsch der
         Fachschaft trotzdem in der Datei bleiben, statt still wegzufallen.
+        Dazu die Fächer ohne Buchreihe (``leere_faecher``).
         """
+        leer = {zeile.fach for zeile in self.leere_faecher}
+        return tuple(sorted(self._faecher_mit_buch() | leer, key=str.casefold))
+
+    def _faecher_mit_buch(self) -> set[str]:
         aus_buechern = {fach for b in self.buecher for fach in (b.faecher or (OHNE_FACH,))}
         aus_planung = {z.fach for z in self.planung}
-        return tuple(sorted(aus_buechern | aus_planung | {r.fach for r in self.ruecklagen},
-                            key=str.casefold))
+        return aus_buechern | aus_planung | {r.fach for r in self.ruecklagen}
+
+    def leeres_fach(self, fach: str) -> Fachzeile | None:
+        """Die Zeile des Fachs, wenn es keine Buchreihe hat (:class:`Fachzeile`)."""
+        return next((zeile for zeile in self.leere_faecher if zeile.fach == fach), None)
 
     @property
     def jahrgaenge(self) -> tuple[int, ...]:
@@ -652,6 +706,18 @@ def zeilen_des_fachs(stand: Buchplanung, fach: str) -> tuple[Planungszeile, ...]
     Fachs zu einem Buch, das die Datei kennt."""
     bekannt = {buch.isbn for buch in stand.buecher}
     return tuple(z for z in stand.planung_des_fachs(fach) if z.isbn in bekannt)
+
+
+def bestaetigungszeilen(stand: Buchplanung,
+                        fach: str) -> tuple[Planungszeile, ...] | tuple[Fachzeile, ...]:
+    """Die Zeilen, die Kürzel und Datum der Fachlistenbestätigung tragen: die
+    des Fachs (:func:`zeilen_des_fachs`), bei einem Fach ohne Buchreihe seine
+    eine :class:`Fachzeile`."""
+    zeilen = zeilen_des_fachs(stand, fach)
+    if zeilen:
+        return zeilen
+    leer = stand.leeres_fach(fach)
+    return (leer,) if leer else ()
 
 
 def blockierende_antraege(stand: Buchplanung, fach: str) -> tuple[tuple[Planungszeile, str], ...]:
@@ -741,7 +807,7 @@ def fach_status(stand: Buchplanung, fach: str, heute: date | None = None) -> Fac
     ausstehend = len(blockierende_antraege(stand, fach))
     if ausstehend:
         return Fachstatus(FACH_AUSSTEHEND, ausstehend)
-    zeilen = zeilen_des_fachs(stand, fach)
+    zeilen = bestaetigungszeilen(stand, fach)
     if zeilen and all(zeile.bestaetigt for zeile in zeilen):
         return Fachstatus(FACH_BESTAETIGT)
     if zeilen and all(zeile.wartet for zeile in zeilen):
@@ -811,7 +877,7 @@ def fach_bestaetigung(stand: Buchplanung, fach: str) -> tuple[str, date | None]:
     kommt nichts zurück: ein herausgegriffenes davon wäre eine Behauptung über
     die anderen.
     """
-    zeilen = [zeile for zeile in zeilen_des_fachs(stand, fach) if zeile.bestaetigt]
+    zeilen = [zeile for zeile in bestaetigungszeilen(stand, fach) if zeile.bestaetigt]
     kuerzel = {zeile.kuerzel for zeile in zeilen}
     daten = {zeile.datum for zeile in zeilen}
     return (
@@ -826,7 +892,7 @@ def fach_wartemarke(stand: Buchplanung, fach: str) -> tuple[str, date | None]:
     Das Gegenstück zu :func:`fach_bestaetigung`: Wer ein Buch nachträglich in
     ein wartendes Fach bekommt, übernimmt es.
     """
-    zeilen = [zeile for zeile in zeilen_des_fachs(stand, fach) if zeile.wartet]
+    zeilen = [zeile for zeile in bestaetigungszeilen(stand, fach) if zeile.wartet]
     if not zeilen:
         return "", None
     abgaben = [d for zeile in zeilen if (d := lies_datum(zeile.kuerzel)) is not None]

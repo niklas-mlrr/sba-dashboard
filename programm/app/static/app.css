@@ -881,6 +881,10 @@ tr.zeile-ausmusterung > td:first-child { box-shadow: inset 4px 0 0 var(--ausmust
 .btn-default:hover:not(:disabled) { background-color: #e6e6e6; border-color: #adadad; }
 .btn-primary { color: #fff; background-color: #337ab7; border-color: #2e6da4; }
 .btn-primary:hover:not(:disabled) { background-color: #286090; border-color: #204d74; }
+/* Grün wie die Hinzufügen-Knöpfe bei IServ („Liste hinzufügen“): „Fach
+   hinzufügen“, „Buchreihe hinzufügen“, dazu „Genehmigen“ im Antragsmenü. */
+.btn-success { color: #fff; background-color: #5cb85c; border-color: #4cae4c; }
+.btn-success:hover:not(:disabled) { background-color: #449d44; border-color: #398439; }
 .btn .caret { margin-left: 0; }
 .kopfaktionen .btn .glyphicon { top: 2px; }
 /* Einzelne Bücherliste: das Drucksymbol wie bei IServ (Bootstraps .glyphicon, top: 1px). */
@@ -1753,8 +1757,6 @@ tr.aufklappbar:focus-visible { outline: 2px solid var(--akzent); outline-offset:
 .aenderungen-tabelle td.mitte-wert.paar .neben { position: static; display: block; transform: none; }
 
 /* Das Buchmenü eines Antrags. */
-.btn-success { color: #fff; background-color: #5cb85c; border-color: #4cae4c; }
-.btn-success:hover:not(:disabled) { background-color: #449d44; border-color: #398439; }
 .btn-danger { color: #fff; background-color: #d9534f; border-color: #d43f3a; }
 .btn-danger:hover:not(:disabled) { background-color: #c9302c; border-color: #ac2925; }
 .antrag-menue .modal-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; }
