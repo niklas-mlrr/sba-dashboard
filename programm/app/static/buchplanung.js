@@ -17,7 +17,7 @@
 //      dieses Buchs in diesem Fach.
 //      Gespeichert wird alles auf einmal - ein Menü, ein Knopf, eine Anfrage
 //      (POST /api/buchplanung/buch). Abbrechen verwirft.
-//   4. „Buchreihe hinzufügen“ im Kopf der Fach-Seite: dasselbe Menü mit freier
+//   4. „Buchreihe hinzufügen“ unter der Fach-Liste: dasselbe Menü mit freier
 //      ISBN, deren Vorschläge die Bücher anderer Fächer sind
 //      (POST /api/buchplanung/buch/neu). „Fach hinzufügen“ in der
 //      Fach-Übersicht: nur ein Name (POST /api/buchplanung/fach/neu), danach

@@ -2774,13 +2774,16 @@ def test_ein_leeres_fach_bekommt_seine_erste_buchreihe(
     assert "Kunst entdecken" in text
 
 
-def test_buchreihe_hinzufuegen_steht_gruen_im_kopf_ohne_plus(
+def test_buchreihe_hinzufuegen_steht_gruen_unter_der_liste_ohne_plus(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
     text = seiten.get("/buecherliste/fach/Deutsch").text
     kopf = text.split('class="kopfaktionen')[1].split("</div>")[0]
-    knopf = kopf.split('data-planung="buch-neu"')[0].rsplit("<button", 1)[1]
-    assert 'class="btn btn-success"' in knopf
-    assert ">Buchreihe hinzufügen</button>" in kopf
-    assert kopf.index("Buchreihe hinzufügen") < kopf.index('id="druck-oeffnen"')
+    assert "buch-neu" not in kopf
+    davor, danach = text.split('data-planung="buch-neu"')
+    # Unter der Tabelle der Fach-Liste, wie vorher „+ Buch hinzufügen“.
+    assert davor.rindex("</table>") > davor.index("fach-tabelle")
+    assert davor.rsplit("<p", 1)[1].startswith(' class="planung-anfuegen"')
+    assert 'class="btn btn-success"' in davor.rsplit("<button", 1)[1]
+    assert danach.split("</button>")[0].endswith(">Buchreihe hinzufügen")
     assert "+ Buch" not in text and "Buch hinzufügen" not in text

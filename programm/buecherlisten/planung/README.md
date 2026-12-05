@@ -795,9 +795,9 @@ der Wert in jeder Zeile des Buchs, und beim nächsten Speichern umgestellt.
 
 ## Eine Buchreihe hinzufügen
 
-Im Kopf der Fach-Seite steht links neben dem Drucker „Buchreihe hinzufügen“,
-grün wie die Hinzufügen-Knöpfe bei IServ (bis 2026-12-05 „+ Buch hinzufügen“
-unter der Liste). Es öffnet dasselbe Menü, aber die ISBN
+Unter der Fach-Liste steht „Buchreihe hinzufügen“, grün wie die
+Hinzufügen-Knöpfe bei IServ (bis 2026-12-05 „+ Buch hinzufügen“). Es öffnet
+dasselbe Menü, aber die ISBN
 ist frei. ISBN und Titel schlagen die Bücher der Datei vor, die zu diesem Fach
 noch nicht gehören. `fuege_buch_hinzu` nimmt das Buch über seine Jahrgänge auf,
 und jeder Jahrgang braucht ein Schuljahr der Einführung, weil eine leere

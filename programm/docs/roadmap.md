@@ -13,7 +13,7 @@ Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 „Fach hinzufügen“ in der Fach-Übersicht legt ein Fach ohne Buchreihe in der
 Planungsdatei an (Zeile ohne ISBN und Jahrgang auf `Fächer & Jahrgang`;
 `buecherlisten/planung/README.md`, „Ein Fach hinzufügen“). „+ Buch
-hinzufügen“ heißt seitdem „Buchreihe hinzufügen“ und steht grün im Kopf.
+hinzufügen“ heißt seitdem „Buchreihe hinzufügen“ und ist grün.
 
 **Offen (Niklas macht es später):** der Text des Fach-PDFs für eine Liste ohne
 Buchreihen - Einleitung, Prüfauftrag und Bestätigungsblock. Bis dahin bietet
