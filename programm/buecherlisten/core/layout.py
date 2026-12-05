@@ -542,6 +542,9 @@ class Listenart:
     # Was die Anmerkungen zu Anträgen angeben, nach Auswahl im Druckmenü
     # („Bearbeitungsdatum“, „Bearbeitender“, „Begründung“; ANMERKUNGEN_HINWEIS).
     anmerkung_angaben: tuple[str, ...] = ()
+    # Die Einleitung einer Liste ohne jede Buchreihe (ein Fach aus „Fach
+    # hinzufügen“); leer heißt: dieselbe wie sonst.
+    einleitung_leer: str = ""
 
 
 _ZWEITE_TABELLE = "Bücher, die selbst anzuschaffen sind, werden gesondert in der zweiten Tabelle ausgewiesen."
@@ -588,6 +591,9 @@ def iserv_fach_liste(schoolyear_name: str, listen_anzahl: int) -> Listenart:
         FACH_LISTE,
         einleitung=(f"{{folgende_buchreihen}} {fuehren} die {iserv_quelle(listen_anzahl)} "
                     f"für das Fach {{name}} im {schuljahr}."),
+        # Ein Fach, das nur die Planungsdatei kennt (Vorgabe vom 2026-12-05).
+        einleitung_leer=(f"Die {iserv_quelle(listen_anzahl)} {fuehren} für das Fach "
+                         f"{{name}} im {schuljahr} keine Buchreihen."),
         sternchen=True,
         planung=False,
     )
@@ -1716,7 +1722,9 @@ def _fach_story(
                        escape(return_to) if return_to else None))
         teil_stil, letzter_stil = INTRO_PART_STYLE, INTRO_CONFIRM_STYLE
     else:
-        einleitung = art.einleitung.format(
+        leer = book_count == 0 and not tables.get("ausgemustert")
+        vorlage = art.einleitung_leer if leer and art.einleitung_leer else art.einleitung
+        einleitung = vorlage.format(
             name=subject, schuljahr=schoolyear_name, **buchreihen_woerter(book_count))
         absaetze = [einleitung]
         if any(erklaerungen.values()):

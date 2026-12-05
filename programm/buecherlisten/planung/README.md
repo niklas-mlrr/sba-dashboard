@@ -855,8 +855,11 @@ späteres Schuljahr übernimmt sie, eine zum laufenden lässt sie verfallen. Der
 Abgleich lässt ein leeres Fach stehen, die Kopie ins nächste Schuljahr nimmt es
 ohne Bestätigung mit. Die Wege aus IServ kennen es nicht.
 
-Gedruckt wird ein leeres Fach noch nicht: das Druckmenü bietet es nicht an,
-weil der Text des PDFs für eine Liste ohne Buchreihen noch fehlt.
+Gedruckt wird ein leeres Fach wie jedes andere, und das Druckmenü bietet es mit
+und ohne „IServ-Stand benutzen“ an. Aus der Planungsdatei stehen die
+gewohnten Texte da, mit leeren Tabellen. Mit IServ-Stand lautet die Einleitung
+„Die IServ-Bücherlisten führen für das Fach … im … keine Buchreihen.“ (bei
+genau einer Bücherliste im Schuljahr in der Einzahl; `Listenart.einleitung_leer`).
 
 ## Aufbau des Pakets
 

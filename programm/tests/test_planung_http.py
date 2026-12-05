@@ -18,6 +18,7 @@ Was diese Datei festhält, sind die Zusagen der Schreibkette: ohne gültige
 """
 from __future__ import annotations
 
+import io
 import json
 import re
 from datetime import date
@@ -2745,9 +2746,12 @@ def test_ein_neues_fach_steht_in_datei_uebersicht_und_eigener_seite(
     assert seite.status_code == 200
     assert 'data-planung="buch-neu"' in seite.text
     assert "Liste bestätigen" in seite.text
-    # Gedruckt wird es noch nicht: das PDF eines leeren Fachs kommt später.
+    # Im Druckmenü steht es mit und ohne IServ-Stand zur Wahl.
     menue = uebersicht.split('id="druckmenue"')[1].split("</dialog>")[0]
-    assert "Darstellendes Spiel" not in menue
+    eintrag = menue.split('value="Darstellendes Spiel"')[0].rsplit("<li", 1)[1]
+    assert 'data-quellen="iserv planung"' in eintrag
+    offene = json.loads(menue.split('data-gruppen=\'')[1].split("'")[0])
+    assert "Darstellendes Spiel" in offene
 
 
 def test_ein_vorhandenes_fach_wird_abgelehnt(seiten: TestClient, abgeglichen: dict) -> None:
@@ -2787,3 +2791,31 @@ def test_buchreihe_hinzufuegen_steht_gruen_unter_der_liste_ohne_plus(
     assert 'class="btn btn-success"' in davor.rsplit("<button", 1)[1]
     assert danach.split("</button>")[0].endswith(">Buchreihe hinzufügen")
     assert "+ Buch" not in text and "Buch hinzufügen" not in text
+
+
+def _pdf_text(antwort: object) -> str:
+    from pypdf import PdfReader
+    assert antwort.status_code == 200, antwort.text
+    return " ".join(" ".join(seite.extract_text().split())
+                    for seite in PdfReader(io.BytesIO(antwort.content)).pages)
+
+
+def test_das_pdf_eines_neuen_fachs(seiten: TestClient, abgeglichen: dict) -> None:
+    _fach_neu(seiten, "Kunst")
+    # Aus der Planungsdatei: die gewohnten Texte, die Tabellen leer.
+    text = _pdf_text(seiten.get("/buecherliste/fach/Kunst/pdf"))
+    assert "Folgende Buchreihen sind derzeit für das Fach Kunst im Schuljahr 26/27 " \
+        "vorgesehen." in text
+    assert "Keine leihbaren Buchreihen in diesem Fach." in text
+    # Mit Prüfauftrag ebenso.
+    text = _pdf_text(seiten.get("/buecherliste/fach/Kunst/pdf?bestaetigung=1"))
+    assert "Bitte prüfen Sie als Fachkonferenzleitung Kunst" in text
+    # Mit IServ-Stand: IServ kennt das Fach nicht.
+    text = _pdf_text(seiten.get("/buecherliste/fach/Kunst/pdf?iserv_stand=1"))
+    assert "Die IServ-Bücherlisten führen für das Fach Kunst im Schuljahr 26/27 keine " \
+        "Buchreihen." in text
+    assert "Folgende" not in text
+    # Auch im Sammeldruck aus der Übersicht.
+    text = _pdf_text(seiten.get("/buecherliste/fach/pdf?iserv_stand=1&faecher_auswahl=alle"))
+    assert "für das Fach Kunst im Schuljahr 26/27 keine Buchreihen" in text
+    assert "Folgende Buchreihe führen die IServ-Bücherlisten für das Fach Deutsch" in text

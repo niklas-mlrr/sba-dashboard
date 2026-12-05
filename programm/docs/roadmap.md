@@ -8,17 +8,17 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
-## Fach hinzufügen (2026-12-05) — gebaut, PDF offen
+## Fach hinzufügen (2026-12-05) — gebaut
 
 „Fach hinzufügen“ in der Fach-Übersicht legt ein Fach ohne Buchreihe in der
 Planungsdatei an (Zeile ohne ISBN und Jahrgang auf `Fächer & Jahrgang`;
 `buecherlisten/planung/README.md`, „Ein Fach hinzufügen“). „+ Buch
 hinzufügen“ heißt seitdem „Buchreihe hinzufügen“ und ist grün.
 
-**Offen (Niklas macht es später):** der Text des Fach-PDFs für eine Liste ohne
-Buchreihen - Einleitung, Prüfauftrag und Bestätigungsblock. Bis dahin bietet
-das Druckmenü leere Fächer nicht an; über die Fach-Seite gedruckt, sagt die
-Seite „keine Bücherliste“.
+Das PDF eines leeren Fachs nimmt aus der Planungsdatei vorerst die gewohnten
+Texte (auch Prüfauftrag und Bestätigungsblock). Mit IServ-Stand heißt es „Die
+IServ-Bücherlisten führen für das Fach … im … keine Buchreihen.“ Ob die Texte
+aus der Planungsdatei für eine leere Liste eigene Sätze bekommen, ist offen.
 
 ## Zeitstrahl im Menü „Inzwischen geändert" (2026-12-04) — Regel gebaut
 

@@ -60,3 +60,21 @@ def test_tabelle_laenger_als_eine_seite_bleibt_geteilt():
     assert "Leihbare Buchreihen" in seiten[0]
     assert any(z.startswith("Buch Nummer") for z in seiten[0])
     assert any(z.startswith("Buch Nummer") for z in seiten[1])
+
+
+def test_eine_leere_iserv_liste_sagt_dass_iserv_keine_buchreihen_fuehrt() -> None:
+    """Ein Fach aus „Fach hinzufügen“ mit IServ-Stand (Vorgabe vom 2026-12-05);
+    Einzahl wie die Einleitung, wenn das Schuljahr nur eine Bücherliste hat."""
+    for anzahl, satz in ((3, "Die IServ-Bücherlisten führen"), (1, "Die IServ-Bücherliste führt")):
+        art = L.iserv_fach_liste("Schuljahr 26/27", anzahl)
+        story = L.subject_story("Kunst", _tabellen(0, 0), "Schuljahr 26/27", art=art)
+        text = " ".join(" ".join(seite) for seite in _seiten(story))
+        assert f"{satz} für das Fach Kunst im Schuljahr 26/27 keine Buchreihen." in text
+    # Mit Buchreihen bleibt es beim gewohnten Satz.
+    art = L.iserv_fach_liste("Schuljahr 26/27", 3)
+    story = L.subject_story("Kunst", _tabellen(1, 0), "Schuljahr 26/27", art=art)
+    assert "Folgende Buchreihe führen" in " ".join(" ".join(s) for s in _seiten(story))
+    # Ohne IServ-Stand: die gewohnten Texte, auch ganz ohne Buchreihe.
+    story = L.subject_story("Kunst", _tabellen(0, 0), "Schuljahr 26/27", art=L.FACH_LISTE)
+    assert "Folgende Buchreihen sind derzeit für das Fach Kunst" in \
+        " ".join(" ".join(s) for s in _seiten(story))

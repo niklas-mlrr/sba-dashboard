@@ -435,7 +435,9 @@ def fach_tabellen(planung: Buchplanung, *, antraege: bool,
     Druckmenü ohne IServ-Stand zur Wahl stellt. Ein Fach, das ohne
     Antragsinformationen nichts Genehmigtes hat (nur beantragt), bekommt leere
     Tabellen; eines, das es nur in IServ gibt, keine. Ein Fach, dessen
-    Buchreihen alle ausgemustert sind, steht nur mit ``ausgemustert`` da.
+    Buchreihen alle ausgemustert sind, steht nur mit ``ausgemustert`` da. Ein
+    Fach ohne Buchreihe („Fach hinzufügen“) hat leere Tabellen und die
+    gewohnten Texte (Vorgabe vom 2026-12-05).
     """
     jetzt = _jahr(planung.schuljahr)
     alle = _mit_antraegen(planung, jetzt) if jetzt is not None else _ohne_antraege(planung)
@@ -460,6 +462,8 @@ def fach_tabellen(planung: Buchplanung, *, antraege: bool,
         return {**zeile, "anmerkungen": anmerkungen} if anmerkungen else zeile
 
     tabellen: dict[str, dict[str, list[dict]]] = {fach: leer() for fach, _, _ in alle}
+    for ohne_buch in planung.leere_faecher:
+        tabellen.setdefault(ohne_buch.fach, leer())
     for (fach, isbn, leihbar), eintraege in werte.items():
         buch = planung.buch(isbn)
         if buch is None:

@@ -331,14 +331,20 @@ def _stand_offen(stand: Buchplanung | None) -> list[str]:
     """Die Fächer der Planungsdatei, die noch niemand bekommen hat (Vorgabe vom 2026-12-02).
 
     Nicht bestätigt, ohne offenen Antrag und nicht im Warten auf Rückmeldung -
-    also der Stand „offen“. Das Druckmenü hakt sie bei „offene“ an. Ein Fach
-    ohne Buchreihe zählt nicht: sein PDF gibt es noch nicht.
+    also der Stand „offen“. Das Druckmenü hakt sie bei „offene“ an.
     """
     if stand is None:
         return []
-    leer = {zeile.fach for zeile in stand.leere_faecher}
-    return sorted((fach for fach in stand.faecher if fach not in leer
-                   and fach_status(stand, fach).status == FACH_OFFEN), key=str.casefold)
+    return sorted((fach for fach in stand.faecher
+                   if fach_status(stand, fach).status == FACH_OFFEN), key=str.casefold)
+
+
+def _mit_leeren_faechern(faecher: list[str], stand: Buchplanung | None) -> list[str]:
+    """Die Fächer aus IServ und dazu die Fächer ohne Buchreihe der Datei."""
+    bekannt = {fach.casefold() for fach in faecher}
+    leer = [zeile.fach for zeile in (stand.leere_faecher if stand else ())
+            if zeile.fach.casefold() not in bekannt]
+    return sorted([*faecher, *leer], key=str.casefold)
 
 
 def _iserv_sperre(daten: Buecherlisten) -> str | None:
@@ -599,6 +605,15 @@ async def _pdf(request: Request, ansicht: Ansicht,
                         "Bücherlisten angelegt.", 409)
     angaben: tuple[str, ...] = ()
     gesperrt: dict[str, int] = {}
+    if iserv_stand:
+        # Ein Fach ohne Buchreihe („Fach hinzufügen“) kennt IServ nicht; es
+        # bekommt den Satz, dass die IServ-Bücherlisten keine Buchreihen führen.
+        datei = _planung_zum_druck(request, str(daten.schuljahr_id))
+        if not isinstance(datei, str) and datei.leere_faecher:
+            bekannt = {fach.casefold() for fach in daten.je_fach}
+            daten = replace(daten, je_fach={**daten.je_fach, **{
+                zeile.fach: {"leih": [], "kauf": []} for zeile in datei.leere_faecher
+                if zeile.fach.casefold() not in bekannt}})
     if aus_planung:
         planung = _planung_zum_druck(request, str(daten.schuljahr_id))
         if isinstance(planung, str):
@@ -728,7 +743,9 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         # Mit IServ-Stand stehen die Fächer aus IServ zur Wahl, ohne die der
         # Datei (druckmenue.js blendet je nach Häkchen um) - so viele, wie die
         # PDF dann Fächer hat (Vorgabe vom 2026-11-10).
-        druck_quellen = {"iserv": druck_gruppen,
+        # Ein Fach ohne Buchreihe gibt es nur in der Datei; mit IServ-Stand
+        # druckt es den Satz, dass IServ für es keine Buchreihen führt.
+        druck_quellen = {"iserv": _mit_leeren_faechern(druck_gruppen, stand),
                          "planung": list(fach_tabellen(stand, antraege=True)) if stand else []}
         druck_gruppen = sorted(set(druck_quellen["iserv"]) | set(druck_quellen["planung"]),
                                key=str.casefold)
