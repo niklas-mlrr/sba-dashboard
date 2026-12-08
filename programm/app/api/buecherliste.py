@@ -57,6 +57,7 @@ from buecherlisten.planung import (
 )
 
 from .. import buchplanung as planungsdomaene
+from ..ablage import buchplanung_datei
 from ..aenderungsliste import baue_tabelle
 from ..buecherlisten import (
     Buch,
@@ -291,11 +292,11 @@ def _anlegen(request: Request, kennung: str, name: str, in_iserv: bool) -> dict[
     """
     try:
         vorjahr = vorjahr_kennung(kennung)
-        pfad = aktuelle_einstellungen(request).buchplanung_pfad(vorjahr)
+        datei = buchplanung_datei(aktuelle_einstellungen(request), vorjahr)
     except Exception:  # noqa: BLE001 - ohne lesbares Schuljahr oder Ordner kein Menü
         return None
     return {"schuljahr": kennung, "name": name, "vorjahr": vorjahr,
-            "vorjahr_name": kurzname(vorjahr), "kopie": bool(pfad and pfad.is_file()),
+            "vorjahr_name": kurzname(vorjahr), "kopie": bool(datei and datei.gibt_es()),
             "in_iserv": in_iserv}
 
 

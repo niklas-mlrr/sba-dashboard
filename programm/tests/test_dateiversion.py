@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from app import buchplanung, excel, mehrjahresbaende
+from app import ablage, buchplanung, excel, mehrjahresbaende
 from app.excel import (
     Dateizustand,
     ExcelFehlt,
@@ -64,7 +64,7 @@ def test_ungueltige_version_wird_vor_dem_sperren_abgelehnt(schreibpfad, monkeypa
     def unerwartetes_sperren(*args, **kwargs):
         pytest.fail("Eine ungültige Änderungszeit darf die Mappe nicht sperren.")
 
-    monkeypatch.setattr(modul, "arbeitsmappe_sperren", unerwartetes_sperren)
+    monkeypatch.setattr(ablage, "arbeitsmappe_sperren", unerwartetes_sperren)
     with pytest.raises(UngueltigeAenderung) as fehler:
         schreiben(mtime)
     assert str(fehler.value) == _UNGUELTIG
@@ -103,9 +103,9 @@ def test_version_wird_unter_dem_schloss_vor_dem_laden_verglichen(
         assert datei == pfad
         raise LadenErreicht
 
-    monkeypatch.setattr(modul, "arbeitsmappe_sperren", sperren)
+    monkeypatch.setattr(ablage, "arbeitsmappe_sperren", sperren)
     monkeypatch.setattr(Dateizustand, "von", classmethod(dateizustand))
-    monkeypatch.setattr(modul, "lade_mappe", laden)
+    monkeypatch.setattr(ablage, "lade_mappe", laden)
     if abs(abweichung) > 1e-6:
         with pytest.raises(Konflikt) as fehler:
             schreiben(1.0 + abweichung)

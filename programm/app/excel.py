@@ -44,7 +44,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from math import isfinite
 from pathlib import Path
-from typing import IO
+from typing import IO, TYPE_CHECKING
 from zipfile import BadZipFile
 
 from openpyxl import Workbook, load_workbook
@@ -54,6 +54,9 @@ from openpyxl.worksheet.worksheet import Worksheet
 # Aus bestand.core, nicht mehr aus dem IServ-Client: dauerhaftes Speichern
 # einer Mappe kennt weder IServ noch HTTP (siehe docs/verteilung.md).
 from bestand.core import GridEntry, atomic_save_workbook, parse_grid
+
+if TYPE_CHECKING:
+    from .ablage import Datei
 
 # Nur diese eine Spalte ist von Hand änderbar.
 #
@@ -277,7 +280,8 @@ class Schreibergebnis:
     alt: object
     neu: int | None
     zustand: Dateizustand
-    backup: Path | None
+    # Name der Sicherung (``backups/…``), None ohne Sicherung.
+    backup: str | None
     # Blatt und Rastereintrag der geschriebenen Zeile. Der Aufrufer baut daraus
     # die aktualisierte Tabellenzeile, ohne die Mappe ein zweites Mal zu laden.
     # Ohne Vorgabewert: ``schreibe_zelle`` ist der einzige Erzeuger und setzt
@@ -498,7 +502,7 @@ def speichere_mappe(wb: Workbook, pfad: Path, *, backups_behalten: int = 30) -> 
 
 
 def schreibe_zelle(
-    pfad: Path,
+    ziel: Path | Datei,
     blattname: str,
     *,
     key: str,
@@ -521,14 +525,17 @@ def schreibe_zelle(
         )
     neuer_wert = pruefe_wert(wert)
     erwartet = validiere_mtime(mtime)
+    # Spät importiert: app/ablage.py baut auf dieser Datei auf.
+    from .ablage import als_datei
 
-    with arbeitsmappe_sperren(pfad):
-        if not pfad.is_file():
-            raise ExcelFehlt(f"Excel-Datei nicht gefunden: {pfad}")
-        zustand = Dateizustand.von(pfad)
+    datei = als_datei(ziel)
+    with datei.sperren():
+        if not datei.gibt_es():
+            raise ExcelFehlt(f"Excel-Datei nicht gefunden: {datei.ort}")
+        zustand = datei.zustand()
         pruefe_dateiversion(zustand, erwartet)
 
-        wb = lade_mappe(pfad)
+        wb = datei.lade()
         ws = raster_blatt(wb, blattname)
         grid = parse_grid(ws)
         eintrag = grid.entry(key)
@@ -544,9 +551,9 @@ def schreibe_zelle(
 
         alt = ws[slot.ref].value
         ws[slot.ref].value = neuer_wert
-        backup = speichere_mappe(wb, pfad, backups_behalten=backups_behalten)
+        backup = datei.speichere(wb, backups_behalten=backups_behalten)
         return Schreibergebnis(
             ref=slot.ref, alt=alt, neu=neuer_wert,
-            zustand=Dateizustand.von(pfad), backup=backup,
+            zustand=datei.zustand(), backup=backup,
             ws=ws, eintrag=eintrag,
         )

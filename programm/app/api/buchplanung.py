@@ -156,7 +156,7 @@ def _jahrgaenge(zeilen: list[JahrgangEingabe]) -> list[Jahrgangseingabe]:
 def _antwort(stand: domaene.Stand, **zusatz: object) -> JSONResponse:
     return JSONResponse({
         "ok": True,
-        "datei": str(stand.pfad),
+        "datei": stand.datei.ort,
         "mtime": stand.zustand.mtime,
         "geaendert": stand.zustand.geaendert.isoformat(timespec="seconds"),
         "planung": _als_dict(stand.planung),

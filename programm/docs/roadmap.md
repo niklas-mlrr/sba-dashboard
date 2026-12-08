@@ -170,7 +170,14 @@ Offen:
    `…@SSL\DavWWWRoot` für WebDAV - die Messung spricht für SMB). Ob IServ nach
    mehreren Fehlversuchen zusätzlich sperrt, ist nicht gemessen.
 
-### Umbauplan (Entwurf 2026-12-04, angepasst 2026-12-08, wartet auf Freigabe)
+### Umbauplan (Entwurf 2026-12-04, angepasst 2026-12-08, freigegeben 2026-12-08)
+
+Stand: Schritt 1 ist gebaut (`app/ablage.py`, nur die Pfad-Umsetzung, Verhalten
+unverändert). Alle Lese- und Schreibstellen der Bestandsmappe, der
+Planungsdatei und der Mehrjahresbände gehen über eine `Datei`
+(`gibt_es`, `zustand`, `lade`, `sperren`, `speichere`, `lege_an`, `geoeffnet`,
+`geoeffnet_von`, `cache_anker`). Noch auf Pfaden: die Suche nach der Mappe im
+Ordner (`settings.mappe_im_ordner`) und die Einrichtung.
 
 1. **Schicht „Ablage"** (`app/ablage.py`), Umsetzungen Pfad (heutiges
    Verhalten) und WebDAV (`requests`). Darüber läuft alles, was das Dashboard

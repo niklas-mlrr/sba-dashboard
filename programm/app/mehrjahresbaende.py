@@ -21,7 +21,6 @@ nachkorrigiert, und genau der korrigierte Stand soll auf der Seite stehen.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
 from buecherlisten.core.erzeugen import aufgabenfeld_zuordnung
 from mehrjahresbaende.core import (
@@ -30,9 +29,7 @@ from mehrjahresbaende.core import (
     erlaubte_marken,
     lade_schuljahr,
     lies_blatt,
-    lies_uebersicht,
     schreibe_blatt,
-    schreibe_datei,
     setze_marke,
     vergleiche,
     vorjahr_kennung,
@@ -41,15 +38,14 @@ from mehrjahresbaende.core import (
     blatt as _blatt,
 )
 from mehrjahresbaende.core.laden import AusleiheClient
+from mehrjahresbaende.core.mappe import neue_mappe
 
+from .ablage import Datei, mehrjahresbaende_datei
 from .excel import (
     Dateizustand,
     ExcelFehlt,
     UngueltigeAenderung,
-    arbeitsmappe_sperren,
-    lade_mappe,
     pruefe_dateiversion,
-    speichere_mappe,
     validiere_mtime,
 )
 from .settings import Einstellungen
@@ -63,7 +59,7 @@ class Stand:
     """Die Übersicht samt dem Versionsstand, den der Browser zurückschicken muss."""
 
     uebersicht: Uebersicht
-    pfad: Path
+    datei: Datei
     zustand: Dateizustand
 
 
@@ -73,10 +69,14 @@ def lies(einstellungen: Einstellungen) -> Stand | None:
     ``None`` ist kein Fehler, sondern der Zustand vor dem ersten Erzeugen: die
     Seite zeigt dann den Knopf und sonst nichts.
     """
-    pfad = einstellungen.mehrjahresbaende_pfad()
-    if pfad is None or not pfad.is_file():
+    datei = mehrjahresbaende_datei(einstellungen)
+    if datei is None or not datei.gibt_es():
         return None
-    return Stand(uebersicht=lies_uebersicht(pfad), pfad=pfad, zustand=Dateizustand.von(pfad))
+    return Stand(uebersicht=_lies(datei), datei=datei, zustand=datei.zustand())
+
+
+def _lies(datei: Datei) -> Uebersicht:
+    return lies_blatt(_blatt(datei.lade(nur_werte=True)))
 
 
 def erzeuge(
@@ -96,8 +96,8 @@ def erzeuge(
     Was erhalten bleibt, ist die **Spaltenfolge** der vorhandenen Datei: wer
     sie kennt, soll seine Fächer wiederfinden.
     """
-    pfad = einstellungen.mehrjahresbaende_pfad()
-    if pfad is None:
+    datei = mehrjahresbaende_datei(einstellungen)
+    if datei is None:
         raise ExcelFehlt(
             "Es ist kein Ordner für die Mehrjahresbände-Datei bekannt. Bitte zuerst im "
             "Programmfenster den Ordner der Bestandsmappe einstellen."
@@ -109,7 +109,7 @@ def erzeuge(
     warnungen: list[str] = []
     aufgabenfelder = aufgabenfeld_zuordnung(None, warnungen, rueckfall=_RUECKFALL)
 
-    bestehende = lies_uebersicht(pfad).spalten if pfad.is_file() else ()
+    bestehende = _lies(datei).spalten if datei.gibt_es() else ()
     uebersicht = vergleiche(
         alt, neu,
         bestehende_spalten=bestehende,
@@ -118,16 +118,17 @@ def erzeuge(
         warnungen=tuple(warnungen),
     )
 
-    if not pfad.is_file():
-        pfad.parent.mkdir(parents=True, exist_ok=True)
-        schreibe_datei(pfad, uebersicht)
-        return Stand(uebersicht=uebersicht, pfad=pfad, zustand=Dateizustand.von(pfad))
+    if not datei.gibt_es():
+        wb = neue_mappe()
+        schreibe_blatt(wb.worksheets[0], uebersicht)
+        datei.lege_an(wb)
+        return Stand(uebersicht=uebersicht, datei=datei, zustand=datei.zustand())
 
-    with arbeitsmappe_sperren(pfad):
-        wb = lade_mappe(pfad)
+    with datei.sperren():
+        wb = datei.lade()
         schreibe_blatt(_blatt(wb), uebersicht)
-        speichere_mappe(wb, pfad, backups_behalten=einstellungen.backups_behalten)
-    return Stand(uebersicht=uebersicht, pfad=pfad, zustand=Dateizustand.von(pfad))
+        datei.speichere(wb, backups_behalten=einstellungen.backups_behalten)
+    return Stand(uebersicht=uebersicht, datei=datei, zustand=datei.zustand())
 
 
 def schreibe_marke(
@@ -144,17 +145,17 @@ def schreibe_marke(
     Datei** eine Legendenzeile haben: ein Buchstabe ohne Erklärung wäre für
     jeden, der die Datei ohne das Dashboard öffnet, nicht auflösbar.
     """
-    pfad = einstellungen.mehrjahresbaende_pfad()
-    if pfad is None or not pfad.is_file():
+    datei = mehrjahresbaende_datei(einstellungen)
+    if datei is None or not datei.gibt_es():
         raise ExcelFehlt(
             "Es gibt noch keine Mehrjahresbände-Datei. Bitte zuerst „Aus IServ erzeugen“."
         )
     erwartet = validiere_mtime(mtime)
 
-    with arbeitsmappe_sperren(pfad):
-        zustand = Dateizustand.von(pfad)
+    with datei.sperren():
+        zustand = datei.zustand()
         pruefe_dateiversion(zustand, erwartet)
-        wb = lade_mappe(pfad)
+        wb = datei.lade()
         ws = _blatt(wb)
         vorher = lies_blatt(ws)
         if marke not in erlaubte_marken(vorher):
@@ -167,7 +168,7 @@ def schreibe_marke(
             ref = setze_marke(ws, jahrgang, fach, marke)
         except MappeUnlesbar as exc:
             raise UngueltigeAenderung(str(exc)) from exc
-        speichere_mappe(wb, pfad, backups_behalten=einstellungen.backups_behalten)
+        datei.speichere(wb, backups_behalten=einstellungen.backups_behalten)
         nachher = lies_blatt(ws)
 
-    return Stand(uebersicht=nachher, pfad=pfad, zustand=Dateizustand.von(pfad)), ref
+    return Stand(uebersicht=nachher, datei=datei, zustand=datei.zustand()), ref

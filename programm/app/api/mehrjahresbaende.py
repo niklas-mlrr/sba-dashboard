@@ -19,7 +19,8 @@ from starlette.responses import Response
 from mehrjahresbaende.core import Uebersicht
 
 from .. import mehrjahresbaende as domaene
-from ..excel import UngueltigeAenderung, sperrdatei
+from ..ablage import mehrjahresbaende_datei
+from ..excel import UngueltigeAenderung
 from ..modelle import ErzeugenAnfrage, MarkenAnfrage
 from ..settings import EinstellungsFehler
 from .gemeinsam import aktuelle_einstellungen, vorlagen
@@ -63,7 +64,7 @@ def _als_dict(uebersicht: Uebersicht) -> dict[str, Any]:
 def _antwort(stand: domaene.Stand, **zusatz: object) -> JSONResponse:
     return JSONResponse({
         "ok": True,
-        "datei": str(stand.pfad),
+        "datei": stand.datei.ort,
         "mtime": stand.zustand.mtime,
         "geaendert": stand.zustand.geaendert.isoformat(timespec="seconds"),
         "uebersicht": _als_dict(stand.uebersicht),
@@ -94,13 +95,13 @@ def seite(request: Request) -> Response:
             status_code=500,
         )
 
-    pfad = einstellungen.mehrjahresbaende_pfad()
+    ziel = mehrjahresbaende_datei(einstellungen)
     return vorlagen.TemplateResponse(request, "mehrjahresbaende.html", {
         **werte,
         "uebersicht": stand.uebersicht if stand else None,
-        "datei": stand.pfad if stand else pfad,
+        "datei": stand.datei if stand else ziel,
         "mtime": stand.zustand.mtime if stand else None,
-        "in_excel_geoeffnet": bool(stand and sperrdatei(stand.pfad)),
+        "in_excel_geoeffnet": bool(stand and stand.datei.geoeffnet()),
     })
 
 

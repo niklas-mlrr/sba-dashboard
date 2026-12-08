@@ -17,7 +17,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from starlette.responses import Response
 
-from ..excel import BlattFehlt, ExcelFehlt, sperr_benutzer, sperrdatei, validiere_excel_mappe
+from ..excel import BlattFehlt, ExcelFehlt, validiere_excel_mappe
 from ..modelle import EinstellungenAnfrage
 from ..paths import benutzer_konfigurationspfad
 from ..rows import lies_tabelle
@@ -169,12 +169,12 @@ def index(request: Request) -> Response:
         )
     return vorlagen.TemplateResponse(request, "index.html", {
         "zeilen": stand.zeilen,
-        "datei": stand.pfad,
+        "datei": stand.datei,
         "zustand": stand.zustand,
         "cache": stand.cache,
         # Nur, was index.html liest: ein Vorlagenwert, den keine Vorlage
         # benutzt, sieht bei der nächsten Änderung aus wie eine Zusage.
-        "in_excel_geoeffnet": sperrdatei(stand.pfad) is not None,
-        "sperr_benutzer": sperr_benutzer(stand.pfad),
+        "in_excel_geoeffnet": stand.datei.geoeffnet(),
+        "sperr_benutzer": stand.datei.geoeffnet_von(),
         "bedarf_gesamt": stand.bedarf_gesamt,
     })

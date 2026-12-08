@@ -15,7 +15,6 @@ Zwei Regeln bestimmen die Umrechnung:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from openpyxl.worksheet.worksheet import Worksheet
@@ -23,8 +22,9 @@ from openpyxl.worksheet.worksheet import Worksheet
 from bestand.core import Grid, GridEntry, parse_grid
 
 from . import cache as cache_modul
+from .ablage import Datei, bestandsmappe
 from .cache import Cache
-from .excel import Dateizustand, lade_mappe, raster_blatt
+from .excel import Dateizustand, raster_blatt
 from .settings import Einstellungen
 
 
@@ -135,7 +135,7 @@ class Tabellenstand:
     Rückgabetyp statt als ``None`` in jedem einzelnen Feld.
     """
 
-    pfad: Path
+    datei: Datei
     zeilen: list[Zeile]
     zustand: Dateizustand
     cache: Cache
@@ -157,12 +157,12 @@ def lies_tabelle(einstellungen: Einstellungen) -> Tabellenstand | None:
     Geladen wird ohne Schreibsperre. Das ist Absicht: ein Leser soll nie auf
     einen Schreiber warten müssen (siehe ``docs/architektur.md``).
     """
-    pfad = einstellungen.excel_pfad()
-    if pfad is None:
+    datei = bestandsmappe(einstellungen)
+    if datei is None:
         return None
-    wb = lade_mappe(pfad)
+    wb = datei.lade()
     ws = raster_blatt(wb, einstellungen.blatt_raster)
     grid = parse_grid(ws)
-    cache = cache_modul.laden(pfad)
-    return Tabellenstand(pfad=pfad, zeilen=baue_zeilen(ws, grid, cache),
-                         zustand=Dateizustand.von(pfad), cache=cache)
+    cache = cache_modul.laden(datei.cache_anker)
+    return Tabellenstand(datei=datei, zeilen=baue_zeilen(ws, grid, cache),
+                         zustand=datei.zustand(), cache=cache)

@@ -34,7 +34,8 @@ from bestand.core import (
 )
 
 from . import cache as cache_modul
-from .excel import Gesperrt, arbeitsmappe_sperren, lade_mappe, raster_blatt, speichere_mappe
+from .ablage import Datei, bestandsmappe
+from .excel import Gesperrt, raster_blatt
 from .settings import Einstellungen
 
 _PHASEN = {
@@ -238,8 +239,8 @@ class RefreshManager:
               sy_id: str | None) -> None:
         """Der eigentliche Abruf. Der Thread lässt keine Ausnahme durch."""
         try:
-            pfad = einstellungen.excel_pfad()
-            if pfad is None:
+            datei = bestandsmappe(einstellungen)
+            if datei is None:
                 self._abschluss(fehler="Die Excel-Datei wurde nicht gefunden.", fehlercode=503)
                 return
             config = einstellungen.bestand_config()
@@ -261,13 +262,13 @@ class RefreshManager:
             self._setze(phase="excel", text=_PHASEN["excel"][1],
                         fortschritt=_PHASEN["excel"][0])
             aktualisierung = self._aktualisiere_mappe(
-                pfad, einstellungen, snapshot, config, warnungen,
+                datei, einstellungen, snapshot, config, warnungen,
             )
             if aktualisierung is None:
                 return
             result, zeilen, backup = aktualisierung
             try:
-                self._schreibe_cache(pfad, result, snapshot)
+                self._schreibe_cache(datei.cache_anker, result, snapshot)
             except cache_modul.CacheFehler:
                 # Die Bestandszahlen stehen bereits sicher in der Mappe - ein
                 # kaputter Cache ist keine Zahl, sondern nur eine leere Anzeige.
@@ -292,7 +293,7 @@ class RefreshManager:
                     "stueckzahl": sum(z.stueckzahl for z in zeilen),
                     "stand": result.stand.isoformat(timespec="seconds") if result.stand else None,
                     "schuljahr": snapshot.schoolyear_id,
-                    "backup": backup.name if backup else None,
+                    "backup": backup,
                 },
             )
         except Gesperrt as exc:
@@ -304,12 +305,12 @@ class RefreshManager:
             self._lauf_lock.release()
 
     def _aktualisiere_mappe(
-        self, pfad: Path, einstellungen: Einstellungen, snapshot: Snapshot,
+        self, datei: Datei, einstellungen: Einstellungen, snapshot: Snapshot,
         config: BestandConfig, warnungen: list[str],
-    ) -> tuple[UpdateResult, list[ZuBestellenRow], Path | None] | None:
+    ) -> tuple[UpdateResult, list[ZuBestellenRow], str | None] | None:
         """Schreibt den fertigen Snapshot unter derselben Sperre wie manuelle Änderungen."""
-        with arbeitsmappe_sperren(pfad):
-            wb = lade_mappe(pfad)
+        with datei.sperren():
+            wb = datei.lade()
             ws = raster_blatt(wb, einstellungen.blatt_raster)
             if "bestellt" not in wb.sheetnames:
                 self._abschluss(fehler="Das Blatt 'bestellt' fehlt in der Mappe.", fehlercode=422,
@@ -343,7 +344,7 @@ class RefreshManager:
                 self._abschluss(fehler=f"Das Blatt 'zu Bestellen' ließ sich nicht aufbauen: {exc}",
                                 fehlercode=422, warnungen=warnungen)
                 return None
-            backup = speichere_mappe(wb, pfad, backups_behalten=einstellungen.backups_behalten)
+            backup = datei.speichere(wb, backups_behalten=einstellungen.backups_behalten)
         return result, zeilen, backup
 
     def _schreibe_cache(self, pfad: Path, result: UpdateResult, snapshot: Snapshot) -> None:

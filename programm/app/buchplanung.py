@@ -29,7 +29,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 from buecherlisten.core.daten import UnbekanntesSchuljahr, vorjahr_kennung
@@ -59,7 +58,6 @@ from buecherlisten.planung import (
     kopiere_vorjahr,
     lade_schnappschuss,
     lade_verlauf,
-    lies_datei,
     lies_mappe,
     neue_mappe,
     plane_aus_iserv,
@@ -75,14 +73,12 @@ from buecherlisten.planung import (
 )
 from buecherlisten.planung.laden import AusleiheClient
 
+from .ablage import Datei, buchplanung_datei
 from .excel import (
     Dateizustand,
     ExcelFehlt,
     UngueltigeAenderung,
-    arbeitsmappe_sperren,
-    lade_mappe,
     pruefe_dateiversion,
-    speichere_mappe,
     validiere_mtime,
 )
 from .planungsstand import EintragStand, FachStand, eintrag_stand, fach_stand
@@ -94,18 +90,18 @@ class Stand:
     """Der Stand samt der Version, die der Browser zurückschicken muss."""
 
     planung: Buchplanung
-    pfad: Path
+    datei: Datei
     zustand: Dateizustand
 
 
-def _pfad(einstellungen: Einstellungen, schuljahr: str) -> Path:
-    pfad = einstellungen.buchplanung_pfad(schuljahr)
-    if pfad is None:
+def _datei(einstellungen: Einstellungen, schuljahr: str) -> Datei:
+    datei = buchplanung_datei(einstellungen, schuljahr)
+    if datei is None:
         raise ExcelFehlt(
             "Es ist kein Ordner für die Buchplanungs-Datei bekannt. Bitte zuerst im "
             "Programmfenster den Ordner der Bestandsmappe einstellen."
         )
-    return pfad
+    return datei
 
 
 def im_schuljahr(stand: Buchplanung, schuljahr: str) -> Buchplanung:
@@ -133,13 +129,14 @@ def lies(einstellungen: Einstellungen, schuljahr: str) -> Stand | None:
     ``None`` ist kein Fehler, sondern der Zustand vor dem ersten Abgleich: die
     Seite zeigt dann den Knopf und sonst nichts.
     """
-    pfad = _pfad(einstellungen, schuljahr)
-    if not pfad.is_file():
+    datei = _datei(einstellungen, schuljahr)
+    if not datei.gibt_es():
         return None
     # Ohne Schloss: Lesen soll auch dann gehen, wenn die Datei gerade in Excel
     # offen ist - dieselbe Entscheidung wie bei der Mehrjahresbände-Übersicht.
-    return Stand(planung=im_schuljahr(lies_datei(pfad), schuljahr), pfad=pfad,
-                 zustand=Dateizustand.von(pfad))
+    planung = lies_mappe(datei.lade(nur_werte=True))
+    return Stand(planung=im_schuljahr(planung, schuljahr), datei=datei,
+                 zustand=datei.zustand())
 
 
 def gleiche_ab(
@@ -164,17 +161,16 @@ def gleiche_ab(
     except UnbekanntesSchuljahr as exc:
         raise UngueltigeAenderung(str(exc)) from exc
 
-    pfad = _pfad(einstellungen, schnappschuss.schuljahr)
-    if not pfad.is_file():
+    datei = _datei(einstellungen, schnappschuss.schuljahr)
+    if not datei.gibt_es():
         stand = verbinde_fortlaufende(zusammenfuehren(None, schnappschuss))
-        pfad.parent.mkdir(parents=True, exist_ok=True)
         wb = neue_mappe()
         schreibe_mappe(wb, stand)
-        wb.save(str(pfad))
-        return Stand(planung=stand, pfad=pfad, zustand=Dateizustand.von(pfad))
+        datei.lege_an(wb)
+        return Stand(planung=stand, datei=datei, zustand=datei.zustand())
 
-    with arbeitsmappe_sperren(pfad):
-        wb = lade_mappe(pfad)
+    with datei.sperren():
+        wb = datei.lade()
         try:
             vorher = lies_mappe(wb)
         except MappeUnlesbar:
@@ -184,37 +180,36 @@ def gleiche_ab(
             vorher = None
         stand = verbinde_fortlaufende(zusammenfuehren(vorher, schnappschuss))
         schreibe_mappe(wb, stand)
-        speichere_mappe(wb, pfad, backups_behalten=einstellungen.backups_behalten)
-    return Stand(planung=stand, pfad=pfad, zustand=Dateizustand.von(pfad))
+        datei.speichere(wb, backups_behalten=einstellungen.backups_behalten)
+    return Stand(planung=stand, datei=datei, zustand=datei.zustand())
 
 
 # ── Anlegen ──────────────────────────────────────────────────────────────────
 
 
-def pruefe_ohne_datei(einstellungen: Einstellungen, schuljahr: str) -> Path:
-    """Der Pfad der neuen Datei - oder ein Fehler, wenn es sie schon gibt.
+def pruefe_ohne_datei(einstellungen: Einstellungen, schuljahr: str) -> Datei:
+    """Die neue Datei - oder ein Fehler, wenn es sie schon gibt.
 
     Vor dem Holen aus IServ gerufen: wer eine Datei hat, soll nicht erst ein
     Dutzend Anfragen und die Frage nach Fach und Jahrgang abwarten müssen.
     """
-    pfad = _pfad(einstellungen, schuljahr)
-    if pfad.exists():
+    datei = _datei(einstellungen, schuljahr)
+    if datei.gibt_es():
         raise UngueltigeAenderung(
-            f"Für {schuljahr} gibt es schon eine Planungsdatei ({pfad.name}). "
+            f"Für {schuljahr} gibt es schon eine Planungsdatei ({datei.name}). "
             "Angelegt wird nur, wo noch keine ist."
         )
-    return pfad
+    return datei
 
 
 def _neue_datei(einstellungen: Einstellungen, stand: Buchplanung) -> Stand:
     """Schreibt eine neue Planungsdatei - nie über eine, die es schon gibt."""
-    pfad = pruefe_ohne_datei(einstellungen, stand.schuljahr)
+    datei = pruefe_ohne_datei(einstellungen, stand.schuljahr)
     stand = verbinde_fortlaufende(stand)
-    pfad.parent.mkdir(parents=True, exist_ok=True)
     wb = neue_mappe()
     schreibe_mappe(wb, stand)
-    wb.save(str(pfad))
-    return Stand(planung=stand, pfad=pfad, zustand=Dateizustand.von(pfad))
+    datei.lege_an(wb)
+    return Stand(planung=stand, datei=datei, zustand=datei.zustand())
 
 
 def lege_als_kopie_an(einstellungen: Einstellungen, schuljahr: str, *,
@@ -355,19 +350,19 @@ def _aendere(
     ``verfall_ok`` wird nicht geschrieben, wenn die Eintragung die Bestätigung
     dieser Fachliste kosten würde - der Browser fragt erst nach.
     """
-    pfad = _pfad(einstellungen, schuljahr)
-    if not pfad.is_file():
+    datei = _datei(einstellungen, schuljahr)
+    if not datei.gibt_es():
         raise ExcelFehlt(
             "Für dieses Schuljahr gibt es noch keine Buchplanungs-Datei. Bitte zuerst "
             "die Planungsdatei anlegen."
         )
     erwartet = validiere_mtime(mtime) if eintrag is None else None
 
-    with arbeitsmappe_sperren(pfad):
-        zustand = Dateizustand.von(pfad)
+    with datei.sperren():
+        zustand = datei.zustand()
         if erwartet is not None:
             pruefe_dateiversion(zustand, erwartet)
-        wb = lade_mappe(pfad)
+        wb = datei.lade()
         try:
             vorher = im_schuljahr(lies_mappe(wb), schuljahr)
         except MappeUnlesbar as exc:
@@ -390,8 +385,8 @@ def _aendere(
         # Jede Fachliste ist danach ganz oder gar nicht bestätigt.
         nachher = halte_bestaetigung(vorher, nachher)
         schreibe_mappe(wb, nachher)
-        speichere_mappe(wb, pfad, backups_behalten=einstellungen.backups_behalten)
-    return Stand(planung=nachher, pfad=pfad, zustand=Dateizustand.von(pfad))
+        datei.speichere(wb, backups_behalten=einstellungen.backups_behalten)
+    return Stand(planung=nachher, datei=datei, zustand=datei.zustand())
 
 
 def schreibe_fachbestaetigung(

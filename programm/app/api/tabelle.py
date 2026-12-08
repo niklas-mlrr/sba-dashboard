@@ -10,7 +10,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from .. import cache as cache_modul
-from ..excel import schreibe_zelle, sperrdatei
+from ..ablage import bestandsmappe
+from ..excel import schreibe_zelle
 from ..modelle import ZellAnfrage
 from ..rows import lies_tabelle, zeile_aus_eintrag
 from .gemeinsam import aktuelle_einstellungen, keine_datei
@@ -26,12 +27,12 @@ def api_rows(request: Request) -> JSONResponse:
     if stand is None:
         return keine_datei(einstellungen)
     return JSONResponse({
-        "datei": str(stand.pfad),
+        "datei": stand.datei.ort,
         "mtime": stand.zustand.mtime,
         "geaendert": stand.zustand.geaendert.isoformat(timespec="seconds"),
         "stand": stand.cache.stand.isoformat(timespec="seconds") if stand.cache.stand else None,
         "cache_leer": stand.cache.leer,
-        "in_excel_geoeffnet": sperrdatei(stand.pfad) is not None,
+        "in_excel_geoeffnet": stand.datei.geoeffnet(),
         "zeilen": [z.als_dict() for z in stand.zeilen],
     })
 
@@ -48,12 +49,12 @@ def api_cell(request: Request, anfrage: ZellAnfrage) -> JSONResponse:
     setzt die Antwort ein, statt "zu bestellen" selbst nachzurechnen.
     """
     einstellungen = aktuelle_einstellungen(request)
-    pfad = einstellungen.excel_pfad()
-    if pfad is None:
+    datei = bestandsmappe(einstellungen)
+    if datei is None:
         return keine_datei(einstellungen)
 
     ergebnis = schreibe_zelle(
-        pfad,
+        datei,
         einstellungen.blatt_raster,
         key=anfrage.key,
         spalte=anfrage.spalte,
@@ -61,12 +62,12 @@ def api_cell(request: Request, anfrage: ZellAnfrage) -> JSONResponse:
         mtime=anfrage.mtime,
         backups_behalten=einstellungen.backups_behalten,
     )
-    zeile = zeile_aus_eintrag(ergebnis.ws, ergebnis.eintrag, cache_modul.laden(pfad))
+    zeile = zeile_aus_eintrag(ergebnis.ws, ergebnis.eintrag, cache_modul.laden(datei.cache_anker))
     return JSONResponse({
         "ok": True,
         "ref": ergebnis.ref,
         "mtime": ergebnis.zustand.mtime,
         "geaendert": ergebnis.zustand.geaendert.isoformat(timespec="seconds"),
-        "backup": ergebnis.backup.name if ergebnis.backup else None,
+        "backup": ergebnis.backup,
         "zeile": zeile.als_dict(),
     })

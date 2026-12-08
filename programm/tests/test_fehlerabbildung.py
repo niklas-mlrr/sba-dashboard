@@ -118,15 +118,15 @@ def test_verschwundene_datei_ist_503(client, monkeypatch):
     Auf dem Netzlaufwerk ist das kein Programmfehler, sondern eine Sekunde
     ohne Verbindung - also 503 wie der Fall "noch gar keine Datei eingetragen"
     und nicht 500. Nachgestellt wird der Zeitpunkt: ``excel_pfad()`` hat schon
-    einen Pfad geliefert, ``lade_mappe`` findet ihn nicht mehr.
+    einen Pfad geliefert, ``lade_mappe`` (über ``app/ablage.py``) findet ihn nicht mehr.
     """
-    from app import rows as rows_modul
+    from app import ablage
     from app.excel import ExcelFehlt
 
     def weg(pfad):
         raise ExcelFehlt(f"Excel-Datei nicht gefunden: {pfad}")
 
-    monkeypatch.setattr(rows_modul, "lade_mappe", weg)
+    monkeypatch.setattr(ablage, "lade_mappe", weg)
     antwort = client.get("/api/rows")
     assert antwort.status_code == 503
     assert "nicht gefunden" in antwort.json()["fehler"]
@@ -134,13 +134,13 @@ def test_verschwundene_datei_ist_503(client, monkeypatch):
 
 def test_verschwundene_datei_zeigt_auf_der_startseite_eine_seite(client, monkeypatch):
     """GET / ist die einzige Route, die ihre Fehler selbst behandelt - als HTML."""
-    from app import rows as rows_modul
+    from app import ablage
     from app.excel import ExcelFehlt
 
     def weg(pfad):
         raise ExcelFehlt(f"Excel-Datei nicht gefunden: {pfad}")
 
-    monkeypatch.setattr(rows_modul, "lade_mappe", weg)
+    monkeypatch.setattr(ablage, "lade_mappe", weg)
     antwort = client.get("/")
     assert antwort.status_code == 503
     assert antwort.headers["content-type"].startswith("text/html")
