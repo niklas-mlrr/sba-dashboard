@@ -3,7 +3,7 @@
 Seit 2026-11-15 steckt alles andere in ``programm/``. Das ist für eine
 Codebase ungewöhnlich, aber der Ordner landet so, wie er ist, auf dem Rechner
 einer Lehrkraft, und dort soll es genau eine Datei zum Doppelklicken geben.
-Was Git und GitHub oben zwingend brauchen (``.github/``, ``.gitattributes``),
+Was Git und GitHub oben zwingend brauchen (``.github/``, ``.gitattributes``, ``.gitignore``),
 ist vom ZIP-Download ausgenommen (``export-ignore``).
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 ERLAUBT_OBEN = {"START.bat", "programm"}
-NUR_FUER_GIT = {".github", ".gitattributes"}
+NUR_FUER_GIT = {".github", ".gitattributes", ".gitignore"}
 
 
 def _git(*args: str) -> str:

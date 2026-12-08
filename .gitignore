@@ -1,0 +1,11 @@
+# Oben im Repo liegt nur, was tests/test_programmordner.py erlaubt. Alles
+# andere, was hier beim Ausprobieren entsteht (Arbeitsmappe, config.local.json,
+# .local/, backups/, Cache, Sperrdatei, alte __pycache__ von vor dem Umzug nach
+# programm/), bleibt so auch bei "git add -A" draussen.
+/*
+!/START.bat
+!/programm/
+!/.github/
+!/.gitattributes
+!/.gitignore
+.DS_Store
