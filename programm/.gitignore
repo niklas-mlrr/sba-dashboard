@@ -35,3 +35,6 @@ dist/
 # Optionale Umgebung, die START.sh auf genau diesem Rechner einliest (z. B.
 # SBA_ZUSATZ_HOSTS auf dem VPS, siehe app/sicherheit.py).
 /start.local.env
+# Berichte von tools/webdav_probe.py ("--datei schule-smb-1-lesen.txt"). Sie
+# nennen Namen aus Office und IServ und gehören nicht ins öffentliche Repo.
+/*-[0-9]*-*.txt

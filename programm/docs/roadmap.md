@@ -58,7 +58,7 @@ Die Sonderfälle aus Mockup E (Tests in `tests/test_buchplanung_js.py`): 1. und
 ergänzt - keine Frage. Mockup E zeigt noch die alte Wahl je Paar (neu oder
 deins); die Häkchen je Punkt sehen im Menü genauso aus.
 
-## WebDAV statt Netzlaufwerk (2026-12-03) — gemessen, Umbauplan wartet auf Freigabe
+## WebDAV statt Netzlaufwerk (2026-12-03, zweiter Durchgang 2026-12-08) — gemessen, Umbauplan wartet auf Freigabe
 
 Idee: Das Dashboard liest und schreibt die Mappen direkt über das WebDAV von
 IServ, damit vor allem zu Hause kein Netzlaufwerk eingerichtet werden muss.
@@ -97,7 +97,8 @@ Schule, Ordner `Files`:
 - **Mac, Finder mit `https://…/webdav/`, 2026-12-04:** Finder setzt eine
   WebDAV-Sperre, Besitzer `http://www.apple.com/webdav_fs/` (kein Name), aber
   nur zeitweise: beobachtet 13:58:04 bis vor 13:58:53, Excel war bis etwa
-  14:00 offen, danach nur noch die `~$`-Datei. Solange die Sperre steht, 423 für
+  14:00 offen, danach nur noch die `~$`-Datei (2026-12-08 dagegen bis zum
+  Schließen). Solange die Sperre steht, 423 für
   das Skript. Die `~$`-Datei ist erst leer, dann steht der Name in **Mac Roman**
   darin (cp1252 las "MŸller"; seit 2026-12-04 liest `app/excel.py` beides).
   ⚠️ **Nach Öffnen, Speichern und Schließen in Excel war die Datei 0 Byte
@@ -105,8 +106,8 @@ Schule, Ordner `Files`:
   (chunked) hoch, und der Server speichert den Inhalt nicht. Für das Dashboard
   ohne Belang (es schickt die Länge mit), aber: Mappen am Mac **nicht** über ein
   Finder-WebDAV-Laufwerk in Excel bearbeiten.
-- **Mac, Finder mit `smb://iserv-trg-oha.de`:** keine Verbindung (vermutlich nur
-  im Schulnetz erreichbar - noch zu klären, wo der Mac war).
+- **Mac, Finder mit `smb://iserv-trg-oha.de`:** über Hotspot und zu Hause keine
+  Verbindung; im Schul-WLAN geht es (2026-12-08, unten).
 
 - **Excel am Schulrechner speichert auch, während das Skript die WebDAV-Sperre
   hält** (`--excel-test`, 2026-12-04). Der Schutz fehlt also in beide
@@ -115,32 +116,61 @@ Schule, Ordner `Files`:
   Windows`. Unter `Groups` stehen nur die Gruppen, in denen der Benutzer
   Mitglied ist (hier u. a. „Buchausleihe Admins").
 
+**Zweiter, ruhiger Durchgang (2026-12-08).** Vier Wege, je `--nur-lesen` →
+`--beobachten` (alle 5 s; öffnen, 30 s, ändern + speichern, 90 s, schließen,
+30 s) → `--nur-lesen` → `--excel-test` → `--nur-lesen`, Testkopie
+`Files/WebDAV-Test.xlsx`. Beim Schulrechner lief das Skript am Mac (dort kein
+Python), Excel am Schulrechner; gemessen wird ohnehin nur der Zustand am Server.
+Uhrzeiten von Hand, auf etwa 5 s genau.
+
+| Weg | WebDAV-Sperre durch Excel | `~$`-Datei über WebDAV | Skript-LOCK / PUT / MOVE bei offener Datei | Speichern |
+|---|---|---|---|---|
+| Schulrechner, Schullaufwerk | keine | ab ~10 s nach Doppelklick, Office-Name lesbar | 200 / 204 / 204; Excel speichert trotz Skript-Sperre ohne Meldung | Datei bleibt da |
+| Mac, `smb://` im Schul-WLAN | keine | wie Schulrechner, Name (Mac Roman) lesbar | 200 / 204 / 204; Excel speichert trotz Skript-Sperre ohne Meldung | Datei bleibt da |
+| Mac, Finder `https://…/webdav/` | ja (Apple, kein Name), diesmal bis zum Schließen | erst leer, nach ~5 s mit Name | 423 / 423 / 423 | **Datei ~5 s verschwunden** (Finder ersetzt sie) |
+| Windows zu Hause, IServ-Netzlaufwerk | ja, Besitzer = IServ-Benutzer | **bleibt leer** (Name nicht lesbar) | 423 / 423 / 423 | Sperre ~5 s weg, `~$` bleibt |
+
+- **`~$` auf allen vier Wegen**: erscheint spätestens ~20 s nach dem Doppelklick
+  (mit „Bearbeitung aktivieren"), verschwindet beim Schließen binnen 5–10 s,
+  nichts bleibt liegen. Einzige Lücke: Windows-WebDAV beim Aktivieren der
+  Bearbeitung (Sperre und `~$` ~5 s weg, Excel war da noch schreibgeschützt).
+- **Kein 0-Byte-Fall** mehr: nach jedem Speichern 30 KB, auch über
+  Finder-WebDAV. Der Fall vom 2026-12-04 bleibt ein Einzelfall ohne Ursache.
+- **Mac Finder-WebDAV ersetzt beim Speichern die Datei**: 13:00:42 „Datei
+  verschwunden", 13:00:47 wieder da, mit Sperre. Wer in diesem Fenster liest,
+  bekommt 404; wer schreibt, findet keine Sperre.
+- **Windows-WebDAV gibt die Sperre beim Speichern kurz frei** (15:39:14 nur
+  `~$`, 15:39:20 wieder gesperrt).
+- **Mac `smb://` geht im Schul-WLAN** und verhält sich wie der Schulrechner.
+  Über Hotspot und zu Hause scheiterte er (2026-12-04): SMB nur im Schulnetz.
+- MOVE hebt die eigene Sperre auf (zweimal bestätigt).
+- **Falsches Passwort gibt HTTP 403, nicht 401** - und zwar auf alles, auch
+  OPTIONS, Antwort nach 2,2 s statt ~0,2 s (ein Lauf mit Tippfehler, Niklas
+  sicher). Der nächste Lauf mit richtigem Passwort ging sofort.
+
 Folgerung: Die WebDAV-Sperre zeigt ein Öffnen in Excel nur bei einem
-WebDAV-Laufwerk an, und am Mac nicht einmal dort durchgehend; gegen Excel über
-SMB schützt sie in keiner Richtung. Verlässlich ist nur die `~$`-Datei. Das
-Dashboard muss vor jedem Schreiben selbst nach ihr sehen (wie heute im
-Pfadbetrieb) und nimmt die WebDAV-Sperre als zusätzlichen Hinweis und als
-Schutz gegen ein zweites Dashboard. Restrisiko: Excel öffnet die Mappe in den
-Sekunden zwischen Prüfung und MOVE.
+WebDAV-Laufwerk an und hat selbst dort Lücken beim Speichern (Windows: Sperre
+kurz weg; Mac: Datei kurz weg); gegen Excel über SMB schützt sie in keiner
+Richtung. Verlässlich ist nur die `~$`-Datei - sie lag auf allen Wegen die ganze
+Zeit, in der Excel bearbeiten konnte. Das Dashboard muss vor jedem Schreiben
+selbst nach ihr sehen (wie heute im Pfadbetrieb), nimmt die WebDAV-Sperre als
+zusätzlichen Hinweis und als Schutz gegen ein zweites Dashboard und hält eine
+fehlende Mappe zunächst für „gerade wird gespeichert". Restrisiko: Excel öffnet
+die Mappe in den Sekunden zwischen Prüfung und MOVE.
 
 Offen:
 
-1. **Zweiter, ruhiger Testdurchgang** (Wunsch von Niklas, 2026-12-04): je Weg
-   (Schulrechner SMB, Mac Finder-WebDAV; optional Windows-WebDAV zu Hause, Mac
-   `smb://` im Schul-WLAN) nacheinander `--nur-lesen` → `--beobachten` mit
-   notierten Uhrzeiten (offen 30 s, speichern, 90 s, schließen, 30 s) →
-   `--nur-lesen` (0-Byte-Probe) → `--excel-test` → `--nur-lesen`. Der Excel-Test
-   fragt seit `afdea2e` nach der Beobachtung, misst das Speichern an der
-   Änderungszeit und sagt, warum die Frage ausbleibt (keine eigene Sperre
-   bekommen = Datei schon gesperrt).
-2. Datenschutz: Die Mappen enthalten nur Buchdaten, keine Schülerdaten; in der
+1. Datenschutz: Die Mappen enthalten nur Buchdaten, keine Schülerdaten; in der
    Planungsdatei stehen Signaturen der bearbeitenden Lehrkräfte. Kurze Nachfrage
    bei der Schule, kein Hindernis.
+2. Nicht gemessen: Was tut IServ bei LOCK auf eine Datei, die es (gerade) nicht
+   gibt - legt es eine leere Datei an (RFC 4918 erlaubt das)? Gehört in Phase 2
+   des Prüfskripts, im Testordner.
+3. Klein: welches Laufwerk am Schulrechner (`net use` zeigt `\\…\…` für SMB,
+   `…@SSL\DavWWWRoot` für WebDAV - die Messung spricht für SMB). Ob IServ nach
+   mehreren Fehlversuchen zusätzlich sperrt, ist nicht gemessen.
 
-Mac per `smb://` scheiterte über Hotspot und zu Hause: SMB ist nur im
-Schulnetz erreichbar. Für zu Hause bleibt WebDAV.
-
-### Umbauplan (Entwurf 2026-12-04, wartet auf Freigabe)
+### Umbauplan (Entwurf 2026-12-04, angepasst 2026-12-08, wartet auf Freigabe)
 
 1. **Schicht „Ablage"** (`app/ablage.py`), Umsetzungen Pfad (heutiges
    Verhalten) und WebDAV (`requests`). Darüber läuft alles, was das Dashboard
@@ -148,20 +178,27 @@ Schulnetz erreichbar. Für zu Hause bleibt WebDAV.
    Suche nach der Mappe des Jahres, Abruf. openpyxl lädt und speichert dafür im
    Speicher. Die Kommandozeilenwerkzeuge bleiben beim Pfad; Sidecar-Cache und
    Einstellungen liegen bei WebDAV lokal.
-2. **Speichern über WebDAV:** LOCK (kurze Laufzeit) → in der Ordnerliste nach
-   `~$`/`.~lock` sehen (vorhanden: 423 mit Namen) → `getlastmodified` gegen den
-   erwarteten Stand (sonst Konflikt) → Backup per COPY → PUT in eine
-   Nachbardatei mit `Content-Length` und `If-Unmodified-Since` → Größe
-   kontrollieren (0 Byte ist nie Erfolg) → MOVE mit getaggter If-Liste. Die
-   Sperre gilt nur fürs Speichern; MOVE hebt sie auf, bei Fehlern UNLOCK und
-   Nachbardatei löschen.
-3. **„Geöffnet von …":** Name aus der `~$`-Datei (cp1252 oder Mac Roman), sonst
-   Besitzer der WebDAV-Sperre, beim Apple-Eintrag „auf einem Mac geöffnet".
+2. **Speichern über WebDAV:** Ordnerliste (PROPFIND): Mappe fehlt → nicht
+   sperren und nicht schreiben, sondern als „wird gerade gespeichert" kurz
+   warten und neu lesen (neu 2026-12-08, Mac-Finder) → LOCK (kurze Laufzeit)
+   → Ordnerliste erneut: `~$`/`.~lock` vorhanden → 423 mit Namen; Mappe fehlt
+   oder `getlastmodified` nicht wie erwartet → Konflikt → Backup per COPY → PUT
+   in eine Nachbardatei mit `Content-Length` → Größe kontrollieren (0 Byte ist
+   nie Erfolg) → MOVE mit getaggter If-Liste. Die Sperre gilt nur fürs
+   Speichern; MOVE hebt sie auf, bei Fehlern UNLOCK und Nachbardatei löschen.
+   Vor der Umsetzung messen: LOCK auf eine fehlende Datei (Offen, Punkt 2).
+3. **„Geöffnet von …":** Name aus der `~$`-Datei (cp1252 oder Mac Roman); ist
+   sie leer (Windows-WebDAV), Besitzer der WebDAV-Sperre (IServ-Benutzer), beim
+   Apple-Eintrag „auf einem Mac geöffnet"; ohne beides „von jemandem geöffnet".
+   Auch Lesen: Mappe kurz nicht da (404) → einmal nach ~5 s neu versuchen,
+   erst dann „Mappe nicht gefunden". HTTP 403 (so meldet IServ ein falsches
+   Passwort) wie 401: „Benutzername oder Passwort falsch".
 4. **Einstellungen:** Domain, Anmeldung wie beim Abruf, Ordnerbrowser nur mit
    `Files` und `Groups` → Gruppenordner; `Groups` selbst nicht wählbar.
    Unterordner (`backups/` usw.) per MKCOL.
 5. **Tests:** `wsgidav` als Fixture in der CI; die API-Tests laufen gegen beide
-   Ablagen, dazu `~$` vorhanden, fremde Änderung, Sperre, 0-Byte-Schutz.
+   Ablagen, dazu `~$` vorhanden, `~$` leer mit Sperre, fremde Änderung,
+   Sperre, Mappe kurz verschwunden, 0-Byte-Schutz.
 6. **Commits:** Ablage + Pfad-Umsetzung ohne Verhaltensänderung → WebDAV mit
    Tests → Einstellungen und Ordnerbrowser → Doku.
 

@@ -308,9 +308,10 @@ def phase_lesen(dav: Dav, ordner: str, bericht: Bericht) -> bool:
 
     start = time.monotonic()
     antwort, _ = dav.propfind("", "0")
-    if antwort.status_code == 401:
+    if antwort.status_code in (401, 403):
+        # IServ meldet ein falsches Passwort mit 403, nicht 401 (2026-12-08).
         bericht.notiere("Anmeldung", FEHLER,
-                        "abgelehnt (HTTP 401). Benutzername/Passwort prüfen; bei "
+                        f"abgelehnt (HTTP {antwort.status_code}). Benutzername/Passwort prüfen; bei "
                         "Zwei-Faktor-Anmeldung braucht WebDAV evtl. ein eigenes Passwort.")
         return False
     if 300 <= antwort.status_code < 400:
@@ -378,8 +379,9 @@ def uebersicht(dav: Dav, bericht: Bericht) -> None:
     """
     start = time.monotonic()
     antwort, eintraege = dav.propfind("/", "1")
-    if antwort.status_code == 401:
-        bericht.notiere("Anmeldung", FEHLER, "abgelehnt (HTTP 401)")
+    if antwort.status_code in (401, 403):
+        bericht.notiere("Anmeldung", FEHLER,
+                        f"abgelehnt (HTTP {antwort.status_code}) - Passwort prüfen")
         return
     if antwort.status_code != 207:
         bericht.notiere("Übersicht", FEHLER, f"PROPFIND auf die Basis gab HTTP {antwort.status_code}")
