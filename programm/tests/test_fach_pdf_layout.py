@@ -179,3 +179,38 @@ def test_seitenzahl_bleibt_mit_und_ohne_luecken_gleich():
 def test_ohne_bestaetigung_keine_luecke():
     """Eintragungen gibt es nur bei der Bestätigung (Vorgabe vom 2026-12-05)."""
     assert _luecken(L.subject_story("Deutsch", _tabellen(3, 3), "2026/2027")) == []
+
+
+def _koepfe(zeilen: list[str]) -> list[int]:
+    """Wo der Kopf „Jahrgang | ISBN | Titel“ steht (pypdf: eine Zeile je Zelle)."""
+    return [i for i in range(len(zeilen) - 2) if zeilen[i:i + 3] == ["Jahrgang", "ISBN", "Titel"]]
+
+
+def test_leere_tabelle_mit_bestaetigung_hat_kopf_jahrgang_isbn_titel():
+    """Vorgabe vom 2026-12-08: über dem Satz ohne Buchreihe der Kopf zum
+    Eintragen von Hand - nur mit Prüfauftrag."""
+    zeilen = [z for seite in _seiten(_story(_tabellen(0, 0))) for z in seite]
+    leih, kauf = _koepfe(zeilen)
+    assert zeilen[leih - 1] == "Leihbare Buchreihen"
+    assert zeilen[leih + 3] == "Keine leihbaren Buchreihen in diesem Fach."
+    assert zeilen[kauf - 1] == "Selbst anzuschaffende Buchreihen"
+    assert zeilen[kauf + 3] == "Keine selbst anzuschaffenden Buchreihen in diesem Fach."
+    # Mit Buchreihen bleibt nur die leere Tabelle mit diesem Kopf.
+    for tabellen in (_tabellen(2, 0), _tabellen(0, 2)):
+        assert len(_koepfe([z for s in _seiten(_story(tabellen)) for z in s])) == 1
+    ohne = L.subject_story("Deutsch", _tabellen(0, 0), "2026/2027", art=L.FACH_LISTE)
+    zeilen = [z for seite in _seiten(ohne) for z in seite]
+    assert not _koepfe(zeilen)
+    assert "Keine leihbaren Buchreihen in diesem Fach." in zeilen
+
+
+def test_leere_tabelle_teilt_die_breite_ein_sechstel_ein_drittel_die_haelfte():
+    tabelle = L.leere_tabelle("Keine leihbaren Buchreihen in diesem Fach.")
+    breiten = tabelle._colWidths
+    assert sum(breiten) == pytest.approx(L.CONTENT_WIDTH)
+    inhalt = L.CONTENT_WIDTH - 2 * L.MIN_GAP
+    gap = L.MIN_GAP / 2
+    assert breiten == pytest.approx([inhalt / 6 + gap, inhalt / 3 + 2 * gap, inhalt / 2 + gap])
+    # Schwarze Linie unter dem Kopf, keine graue unter dem Satz.
+    linien = [c for c in tabelle._linecmds if c[0] == "LINEBELOW"]
+    assert [(c[1], c[2], c[4]) for c in linien] == [((0, 0), (-1, 0), L.RULE_COLOR)]

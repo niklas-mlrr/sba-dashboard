@@ -863,6 +863,14 @@ führen für das Fach … im … keine Buchreihen.“ (bei genau einer Bücherli
 Schuljahr in der Einzahl; `Listenart.einleitung_leer`). Mit Prüfauftrag bleibt
 vorerst der gewohnte Text.
 
+Mit Prüfauftrag steht in jeder leeren Tabelle (leihbare oder selbst
+anzuschaffende Buchreihen) über dem Satz „Keine … Buchreihen in diesem Fach.“
+der Kopf „Jahrgang | ISBN | Titel“, zum Eintragen von Hand (Vorgabe vom
+2026-12-08; `layout.leere_tabelle`). Die Spalten teilen sich die Breite, die
+nach dem Mindestabstand bleibt, zu 1/6, 1/3 und 1/2. Unter dem Kopf steht die
+schwarze Linie wie sonst; unter dem Satz steht keine graue Trennlinie, die
+gehört nur unter Buchreihen.
+
 ## Aufbau des Pakets
 
 | Modul | Inhalt |

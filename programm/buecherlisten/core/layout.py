@@ -1184,6 +1184,46 @@ def render_table(
     return table
 
 
+# Kopf einer leeren Tabelle mit Prüfauftrag, zum Eintragen von Hand (Vorgabe
+# vom 2026-12-08): Jahrgang 1/6, ISBN 1/3, Titel 1/2 der Breite, die nach dem
+# Mindestabstand zwischen den Spalten bleibt.
+LEER_KOPF = (("Jahrgang", 1 / 6), ("ISBN", 1 / 3), ("Titel", 1 / 2))
+
+
+def leere_tabelle(text: str) -> Table:
+    """Der Kopf „Jahrgang | ISBN | Titel“ mit ``text`` als einziger Zeile, über
+    alle Spalten, grau wie sonst der Satz ohne Tabelle. Kopf und Zeile stehen
+    wie in :func:`render_table`, aber ohne graue Trennlinie unter der Zeile:
+    die gehört nur unter Buchreihen."""
+    n_cols = len(LEER_KOPF)
+    half_gap = MIN_GAP / 2
+    inhalt = CONTENT_WIDTH - MIN_GAP * (n_cols - 1)
+    col_widths = [
+        inhalt * anteil + (0.0 if i == 0 else half_gap) + (0.0 if i == n_cols - 1 else half_gap)
+        for i, (_, anteil) in enumerate(LEER_KOPF)
+    ]
+    data = [[kopf for kopf, _ in LEER_KOPF],
+            [Paragraph(escape(text), EMPTY_STYLE)] + [""] * (n_cols - 1)]
+    style = [
+        ("FONTNAME", (0, 0), (-1, -1), HEADER_FONT),
+        ("FONTSIZE", (0, 0), (-1, -1), CELL_FONT_SIZE),
+        ("LEADING", (0, 0), (-1, -1), CELL_STYLE.leading),
+        ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LINEBELOW", (0, 0), (-1, 0), 1.0, RULE_COLOR),
+        ("TOPPADDING", (0, 0), (-1, -1), CELL_VPAD - VPAD_SHIFT),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), CELL_VPAD + VPAD_SHIFT),
+        ("LEFTPADDING", (0, 0), (-1, -1), half_gap),
+        ("RIGHTPADDING", (0, 0), (-1, -1), half_gap),
+        ("LEFTPADDING", (0, 0), (0, -1), 0),
+        ("RIGHTPADDING", (-1, 0), (-1, -1), 0),
+        ("SPAN", (0, 1), (-1, 1)),
+    ]
+    table = Table(data, colWidths=col_widths, hAlign="LEFT")
+    table.setStyle(TableStyle(style))
+    return table
+
+
 class SubjectHeading(Flowable):
     """Kopfbereich + Überschrift an den exakten Positionen des Originals.
 
@@ -1968,6 +2008,15 @@ def _fach_story(
     story += [Paragraph(text, teil_stil) for text in absaetze[:-1]]
     story.append(Paragraph(absaetze[-1], letzter_stil))
 
+    def leer(ueberschrift: str, text: str, *marken: Any) -> list:
+        """Ein Abschnitt ohne Buchreihe. Mit Prüfauftrag steht der Satz unter
+        dem Kopf „Jahrgang | ISBN | Titel“, zum Eintragen von Hand (Vorgabe vom
+        2026-12-08); Überschrift und Kopf bleiben zusammen."""
+        kopf = Paragraph(ueberschrift, SECTION_STYLE)
+        if confirmation and art.planung:
+            return [KeepTogether([kopf, *marken, leere_tabelle(text)])]
+        return [kopf, *marken, Paragraph(text, EMPTY_STYLE)]
+
     # "Buchreihen" statt "Bücher" in den Überschriften (Vorgabe vom 2026-11-10).
     if tables["leih"]:
         story += abschnitt("leih", Paragraph("Leihbare Buchreihen", SECTION_STYLE),
@@ -1975,8 +2024,7 @@ def _fach_story(
                                         spalten=leih_spalten(tables["leih"]),
                                         erklaerungen=erklaerungen["leih"]))
     else:
-        story += [Paragraph("Leihbare Buchreihen", SECTION_STYLE),
-                  Paragraph(art.leer_leih, EMPTY_STYLE)]
+        story += leer("Leihbare Buchreihen", art.leer_leih)
     if luecken:
         story.append(_Luecke(luecken[0]))
 
@@ -1989,8 +2037,7 @@ def _fach_story(
                            render_table(tables["kauf"], with_fee=False, spalten=art.spalten,
                                         erklaerungen=erklaerungen["kauf"]))
     else:
-        story += [Paragraph("Selbst anzuschaffende Buchreihen", SECTION_STYLE),
-                  *marke("kauf"), Paragraph(art.leer_kauf, EMPTY_STYLE)]
+        story += leer("Selbst anzuschaffende Buchreihen", art.leer_kauf, *marke("kauf"))
     if luecken:
         story.append(_Luecke(luecken[1] + _luecke_zusatz(tables)))
 
