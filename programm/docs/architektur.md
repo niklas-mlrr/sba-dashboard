@@ -674,14 +674,20 @@ Programm nicht einhalten könnte.
 
 Die Zusage, die stattdessen gilt und die `tests/test_sitzung.py` festhält:
 
-* **Genau ein Besitzer.** Das Passwort liegt im Client-Objekt und sonst nirgends
-  — nicht in einem Feld von `Anmeldung`, nicht im Fortschrittszustand des
-  Abrufs, nicht in einer Antwort und nicht im Log. `Anmeldung.__repr__` lässt
-  den Client bewusst aus; `status()` gibt nur Benutzername und Restzeit.
+* **Zwei Besitzer, eine Lebensdauer.** Das Passwort liegt im Client-Objekt und
+  in der WebDAV-`Verbindung` (`app/webdav.py`, seit 2026-12-08), über die die
+  Mappen im IServ gelesen und gespeichert werden. Beide entstehen bei derselben
+  Anmeldung und fallen gemeinsam weg. Sonst liegt es nirgends — nicht in einem
+  Feld von `Anmeldung`, nicht im Fortschrittszustand des Abrufs, nicht in einer
+  Antwort und nicht im Log. `Anmeldung.__repr__` lässt den Client bewusst aus,
+  `Verbindung` nimmt das Passwort nicht ins `repr`; `status()` gibt nur
+  Benutzername und Restzeit.
 * **Nie auf der Platte.** Anders als Server und Ordner, die in der
   Benutzerkonfiguration landen, wird hiervon nichts gespeichert.
-* **Ein Zeitschloss, 30 Minuten.** `Anmeldung.client()` verwirft den Client nach
-  einer halben Stunde ohne Abruf. Das ist der einzige wirksame Hebel auf die
+* **Ein Zeitschloss, 30 Minuten.** `Anmeldung` verwirft Client und Verbindung
+  nach einer halben Stunde ohne Benutzung. Benutzung ist ein Abruf, ein
+  Entscheid in der Änderungsliste und jeder Zugriff auf eine Mappe im IServ
+  (`Anmeldung.verbindung()`). Das ist der einzige wirksame Hebel auf die
   Liegezeit: er verkürzt sie von "bis der Laptop abends zuklappt" auf die
   tatsächliche Arbeitsphase. `GET /api/anmeldung` zählt dabei **nicht** als
   Benutzung — der Fenster-Timer fragt alle 15 Sekunden, und würde das die Frist
@@ -866,27 +872,62 @@ Der Arbeitskopie-Modus (`--config PATH`, benutzt von `START.sh`) bleibt
 unverändert: dort sind Standard und Benutzerkonfiguration bewusst dieselbe
 Datei, und geschrieben wird genau dorthin.
 
+### Die Mappen im IServ: `webdav_ordner` und die Umschaltung
+
+Seit 2026-12-08 kann die Ablage ein Ordner im WebDAV von IServ sein
+(`webdav_ordner`, etwa `Groups/Buchausleihe Admins`). Ist er gesetzt, liegen
+Bestandsmappe, Planungsdateien und Mehrjahresbände dort, und auf der Platte
+wird nicht mehr gesucht (`gepruefte_pfade()` ist leer). Welche Datei dabei
+gewinnt, entscheidet dieselbe Regel wie auf der Platte
+(`app.settings.waehle_mappe`); die Suche über PROPFIND steht in `app/ablage.py`,
+die Einstellungen bleiben ohne Netz.
+
+Die Verbindung kommt aus der Anmeldung. Damit nicht jede Funktion zwischen
+Route und Mappe die Anmeldung durchreichen muss, setzt eine ASGI-Middleware
+(`ZugangMiddleware` in `app/main.py`) je Anfrage die `ContextVar`
+`app.ablage.zugang`; der Abruf-Thread bekommt den Kontext der Anfrage mit
+(`contextvars.copy_context()` in `RefreshManager.starte`). Ohne Anmeldung gibt es
+keinen Weg zur Mappe: JSON-Routen antworten 401, die Startseite zeigt
+„Bitte im Programmfenster anmelden".
+
+`excel_ordner` und `webdav_ordner` schließen sich aus: wer den einen speichert,
+entfernt den anderen aus der Benutzerkonfiguration. Es gilt immer der zuletzt
+gewählte Ort. Ein IServ-Ordner darf beim Wählen noch leer sein (dort wird
+gespeichert); liegt schon eine Mappe darin, wird sie geprüft wie auf der Platte.
+Wählbar sind `Files` und alles darunter sowie Ordner unter `Groups/<Gruppe>`;
+`Groups` selbst nicht (`app.settings.pruefe_webdav_ordner`). Den Ordnerbrowser
+des Programmfensters bedienen `GET`/`POST /api/webdav/ordner`
+(`app/api/iserv_ordner.py`). Wo die Mappen dort liegen (alles in einem Ordner,
+Sicherungen in `backups/`), ist wie im Pfadbetrieb; ob das so bleibt, ist noch
+offen (`docs/roadmap.md`).
+
 ### Was validiert wird
 
 Nicht aus Ordnungsliebe, sondern weil jeder dieser Werte einen Fehlerweg hat,
 der sonst erst spät und unverständlich auffällt: `iserv_domain` (ein
-`https://`-Präfix ist der häufigste Tippfehler und wird ausdrücklich benannt),
+`https://`-Präfix ist der häufigste Tippfehler und wird ausdrücklich benannt;
+fehlen darf sie, siehe unten), `webdav_ordner`,
 `port` (1024–65535; darunter bräuchte es Rechte, die niemand haben soll),
 `backups_behalten` (0–1000), `blatt_raster`, `excel_pfad_kandidaten` und
 `sicherheitsbestand`. Unbekannte Schlüssel sind **kein** Fehler — eine spätere
 Fassung darf welche ergänzen —, werden aber gesammelt und beim Start genannt,
 damit ein Tippfehler im Schlüsselnamen nicht stillschweigend wirkungslos bleibt.
 
-### Die echte IServ-Domain steht im ausgelieferten Standard — und das Repo ist öffentlich
+### Die Domain fragt der erste Start ab — die Kandidatenpfade stehen im öffentlichen Repo
 
-`config.json` nennt die echte Domain und die echten Kandidatenpfade, und die
-drei Repos sind öffentlich. Das ist eine Entscheidung, kein Versäumnis. Die
-Domain ist keine Zugangsberechtigung — jede Lehrkraft tippt sie ohnehin in den
-Browser —, und ein Platzhalter im Standard ließe den allerersten Start an der
-Anmeldung scheitern, bevor die Lehrkraft überhaupt etwas wählen kann. Die
-Excel-Kandidaten sind ohnehin nur Vorschläge: das Programmfenster lässt die
-Lehrkraft den Ordner auswählen, und genau diese Auswahl wandert in die
-Benutzerkonfiguration, nicht in den Standard.
+Bis 2026-12-08 nannte `config.json` die echte Domain, damit der allererste Start
+nicht an der Anmeldung scheiterte. Seitdem fragt das Programmfenster beim ersten
+Start zuerst nach der Domain (`einrichtung: "domain"` in
+`GET /api/einstellungen`) und speichert sie in der Benutzerkonfiguration; der
+ausgelieferte Standard nennt keine mehr. Eine Benutzerkonfiguration, in der die
+Domain fehlt, weil sie früher gleich dem Standard war und deshalb verworfen
+wurde (Migration oben), fragt einmal nach. Ohne Domain weist
+`POST /api/anmeldung` mit 409 ab.
+
+Die echten Kandidatenpfade stehen weiter in `config.json`, und die drei Repos
+sind öffentlich. Das ist eine Entscheidung, kein Versäumnis: ein Pfad ist keine
+Zugangsberechtigung, und die Kandidaten sind nur Vorschläge — die Auswahl der
+Lehrkraft wandert in die Benutzerkonfiguration, nicht in den Standard.
 
 Was dagegen nie im Repo liegen darf, wird durch `.gitignore` und die Vorlage
 gehalten: Zugangsdaten (sie werden nirgends gespeichert, siehe „Die Anmeldung"),
@@ -899,11 +940,10 @@ Ordner, den niemand aufklappt, fand sie auch niemand. Sie und die zugehörige
 robocopy-Spiegel aus (`*.xlsx` trifft dabei auch `vorlage/`, siehe die
 Begründung dort).
 
-Dieser Umschaltpunkt ist seit dem 2026-09-10 erreicht, aber aus dem anderen
-Grund: das Programmfenster hat ein Feld für den Server, und die Eingabe wandert
-als `iserv_domain` in die Benutzerkonfiguration. Der Standard im Repo nennt die
-Domain weiter — er muss es, sonst scheiterte der allererste Start an der
-Anmeldung —, aber er ist jetzt überstimmbar, ohne eine Datei zu bearbeiten.
+Seit dem 2026-09-10 hat das Programmfenster ein Feld für den Server, und die
+Eingabe wandert als `iserv_domain` in die Benutzerkonfiguration; seit dem
+2026-12-08 ist sie beim ersten Start Pflicht, und der Standard im Repo nennt
+keine Domain mehr.
 
 ## Das Programmfenster: warum der Server in den Nebenthread wanderte
 

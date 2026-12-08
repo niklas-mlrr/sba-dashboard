@@ -18,6 +18,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from ..ablage import bestandsmappe
 from ..modelle import AnmeldeAnfrage
 from ..refresh import fehlerabbildung
 from .gemeinsam import aktuelle_einstellungen, keine_datei
@@ -30,6 +31,13 @@ def api_anmeldung(request: Request, anfrage: AnmeldeAnfrage) -> JSONResponse:
     """Meldet bei IServ an und behält die Anmeldung für die Laufzeit. 200 bei Erfolg."""
     einstellungen = aktuelle_einstellungen(request)
     anmeldung = request.app.state.anmeldung
+    if not einstellungen.iserv_domain:
+        del anfrage
+        return JSONResponse(
+            {"fehler": "Es ist noch keine IServ-Domain eingestellt. Bitte zuerst die "
+                       "Domain der Schule eingeben."},
+            status_code=409,
+        )
     try:
         anmeldung.anmelden(
             einstellungen,
@@ -41,9 +49,10 @@ def api_anmeldung(request: Request, anfrage: AnmeldeAnfrage) -> JSONResponse:
         code, meldung = fehlerabbildung(exc)
         return JSONResponse({"fehler": meldung}, status_code=code)
     finally:
-        # Das Passwort geht von hier ausschließlich in den IServ-Client, der es
-        # für eine spätere Neuanmeldung selbst braucht (app/sitzung.py erklärt,
-        # warum das unvermeidlich ist). Es geht nicht in app.state, nicht in ein
+        # Das Passwort geht von hier ausschließlich in den IServ-Client und die
+        # WebDAV-Verbindung, die es für eine spätere Neuanmeldung bzw. für den
+        # Zugriff auf die Mappen selbst brauchen (app/sitzung.py erklärt, warum
+        # das unvermeidlich ist). Es geht nicht in app.state, nicht in ein
         # Log, nicht in eine Antwort, nicht in den Cache und nicht in die Mappe;
         # tests/test_refresh.py und tests/test_sitzung.py prüfen jede dieser
         # Stellen. Das ``del`` ist dabei ehrlicherweise eine Markierung und
@@ -83,7 +92,7 @@ def api_refresh(request: Request) -> JSONResponse:
     Hinweis aufs Programmfenster.
     """
     einstellungen = aktuelle_einstellungen(request)
-    if einstellungen.excel_pfad() is None:
+    if bestandsmappe(einstellungen) is None:
         return keine_datei(einstellungen)
 
     manager = request.app.state.refresh_manager

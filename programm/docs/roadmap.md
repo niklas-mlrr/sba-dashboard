@@ -58,7 +58,7 @@ Die Sonderfälle aus Mockup E (Tests in `tests/test_buchplanung_js.py`): 1. und
 ergänzt - keine Frage. Mockup E zeigt noch die alte Wahl je Paar (neu oder
 deins); die Häkchen je Punkt sehen im Menü genauso aus.
 
-## WebDAV statt Netzlaufwerk (2026-12-03, zweiter Durchgang 2026-12-08) — WebdavDatei gebaut, Einstellungen offen
+## WebDAV statt Netzlaufwerk (2026-12-03, zweiter Durchgang 2026-12-08) — gebaut, Speicherarchitektur offen
 
 Idee: Das Dashboard liest und schreibt die Mappen direkt über das WebDAV von
 IServ, damit vor allem zu Hause kein Netzlaufwerk eingerichtet werden muss.
@@ -185,6 +185,26 @@ Planungsdatei und der Mehrjahresbände gehen über eine `Datei`
 `geoeffnet_von`, `cache_anker`). Noch auf Pfaden: die Suche nach der Mappe im
 Ordner (`settings.mappe_im_ordner`) und die Einrichtung.
 
+Stand 2026-12-08 spät: **auch Schritt 4 ist gebaut und eingeschaltet.** Ablauf
+nach Niklas' Vorgabe: beim ersten Start fragt das Fenster nach der IServ-Domain
+(gespeichert, über ⚙ änderbar; `config.json` nennt keine mehr), nach der ersten
+Anmeldung geht der Ordnerbrowser auf (Ordner unter `Files` und unter
+`Groups/<Gruppe>`, `Groups` selbst nicht; „Neuer Ordner…" per MKCOL), über
+„Ordner wählen…" oder ⚙ jederzeit änderbar. Das Passwort kommt aus der
+Anmeldung im Fenster: `Anmeldung` hält neben dem Abruf-Client die
+WebDAV-`Verbindung`, beide fallen gemeinsam weg; jeder Mappenzugriff setzt das
+Zeitschloss zurück. Ohne Anmeldung zeigt das Dashboard im IServ-Betrieb keine
+Zahlen (401). Der Ordner auf dem Rechner bleibt als „Auf diesem Rechner…"
+wählbar; es gilt der zuletzt gewählte. Ein IServ-Ordner darf beim Wählen leer
+sein. Einzelheiten in [`architektur.md`](architektur.md#die-mappen-im-iserv-webdav_ordner-und-die-umschaltung).
+
+**Offen - Entscheidung Niklas:** die Speicherarchitektur. Bis dahin liegt alles
+wie im Pfadbetrieb in einem Ordner (Mappe, Planungsdateien, Mehrjahresbände,
+`backups/`); ob Unterordner dazukommen und ob der Weg über ein Netzlaufwerk
+bleibt, ist nicht entschieden. Am Schulrechner noch nicht ausprobiert:
+der Ordnerbrowser gegen das echte IServ (Prüfliste A2a-A2b4 in
+[`schul-laptop-test.md`](schul-laptop-test.md)).
+
 Stand 2026-12-08 abends: Schritte 2, 3 und die Tests aus 5 sind gebaut -
 `WebdavDatei` in `app/ablage.py`, der Client in `app/webdav.py` (`requests`).
 Noch nicht eingeschaltet: `ablage._datei_fuer` macht weiter aus jedem Pfad eine
@@ -240,7 +260,7 @@ Was beim Bauen dazukam:
    Meldung, weil die Oberfläche „geöffnet von …" setzt.
 4. **Einstellungen:** Domain, Anmeldung wie beim Abruf, Ordnerbrowser nur mit
    `Files` und `Groups` → Gruppenordner; `Groups` selbst nicht wählbar.
-   Unterordner (`backups/` usw.) per MKCOL.
+   Unterordner (`backups/` usw.) per MKCOL. **Gebaut 2026-12-08** (siehe oben).
 5. **Tests:** `wsgidav` als Fixture in der CI; die API-Tests laufen gegen beide
    Ablagen, dazu `~$` vorhanden, `~$` leer mit Sperre, fremde Änderung,
    Sperre, Mappe kurz verschwunden, 0-Byte-Schutz. **Gebaut 2026-12-08**

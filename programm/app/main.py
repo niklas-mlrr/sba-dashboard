@@ -21,12 +21,14 @@ die ist bei den Middlewares nicht beliebig, siehe unten.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import fehler
+from .ablage import zugang as ablage_zugang
 from .api import ROUTER
 from .frische import KeinZwischenspeicherMiddleware
 from .refresh import ClientFabrik, RefreshManager
@@ -36,6 +38,28 @@ from .sicherheit import HerkunftMiddleware, erlaubte_hosts
 from .sitzung import Anmeldung
 
 _HIER = Path(__file__).resolve().parent
+
+
+class ZugangMiddleware:
+    """Setzt für jede Anfrage ``app.ablage.zugang`` auf die Anmeldung dieser App.
+
+    Eine reine ASGI-Middleware und kein ``BaseHTTPMiddleware``: der Wert einer
+    ``ContextVar`` erreicht so sicher die Route, auch die synchrone im
+    Threadpool (Starlette kopiert den Kontext dorthin).
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        marke = ablage_zugang.set(scope["app"].state.anmeldung)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            ablage_zugang.reset(marke)
 
 
 def create_app(
@@ -76,7 +100,9 @@ def create_app(
     # Die Namen werden je Anwendung gelesen, nicht beim Import: so sieht ein
     # Test, der SBA_ZUSATZ_HOSTS setzt, sie in der App, die er danach baut.
     hosts = erlaubte_hosts()
-    # Ganz innen: setzt nur einen Kopf auf HTML-Antworten (app/frische.py).
+    # Ganz innen: welche Anmeldung die Ablage für WebDAV benutzt (app/ablage.py).
+    application.add_middleware(ZugangMiddleware)
+    # Innen: setzt nur einen Kopf auf HTML-Antworten (app/frische.py).
     application.add_middleware(KeinZwischenspeicherMiddleware)
     application.add_middleware(HerkunftMiddleware, hosts=hosts)
     application.add_middleware(TrustedHostMiddleware, allowed_hosts=list(hosts))

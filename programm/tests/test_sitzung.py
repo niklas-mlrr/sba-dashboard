@@ -202,3 +202,54 @@ def test_das_passwort_steht_nicht_im_status_im_repr_und_im_log(anmeldung: Anmeld
     assert PASSWORT not in "\n".join(e.getMessage() for e in caplog.records)
     # Der Benutzername darf vorkommen - das Fenster zeigt ihn an.
     assert BENUTZER in repr(anmeldung)
+
+
+# ── Die WebDAV-Verbindung ─────────────────────────────────────────────────────
+# Seit 2026-12-08 liegen die Mappen auch im WebDAV von IServ. Die Verbindung
+# dorthin trägt dasselbe Passwort und lebt genau so lange wie der Client.
+
+def test_die_verbindung_entsteht_mit_der_anmeldung(anmeldung: Anmeldung, einstellungen):
+    with pytest.raises(NichtAngemeldet):
+        anmeldung.verbindung()
+    _anmelden(anmeldung, einstellungen)
+    verbindung = anmeldung.verbindung()
+    assert verbindung.basis == "https://beispiel-schule.de/webdav/"
+    assert verbindung.benutzer == BENUTZER
+    assert PASSWORT not in repr(verbindung)
+
+
+def test_abmelden_verwirft_auch_die_verbindung(anmeldung: Anmeldung, einstellungen):
+    _anmelden(anmeldung, einstellungen)
+    anmeldung.abmelden()
+    with pytest.raises(NichtAngemeldet):
+        anmeldung.verbindung()
+
+
+def test_das_zeitschloss_verwirft_auch_die_verbindung(anmeldung: Anmeldung, einstellungen,
+                                                      uhr: _Uhr):
+    _anmelden(anmeldung, einstellungen)
+    uhr.weiter(60)
+    with pytest.raises(Abgelaufen):
+        anmeldung.verbindung()
+    with pytest.raises(NichtAngemeldet):
+        anmeldung.client()
+
+
+def test_ein_zugriff_auf_die_mappe_zaehlt_als_benutzung(anmeldung: Anmeldung, einstellungen,
+                                                        uhr: _Uhr):
+    """Wer nur an der Tabelle arbeitet, ohne abzurufen, fliegt nicht hinaus."""
+    _anmelden(anmeldung, einstellungen)
+    for _ in range(5):
+        uhr.weiter(59)
+        assert anmeldung.verbindung() is not None
+    assert anmeldung.client() is not None
+
+
+def test_ohne_domain_gibt_es_keine_anmeldung(anmeldung: Anmeldung, einstellungen):
+    from dataclasses import replace
+
+    from app.settings import EinstellungsFehler
+
+    with pytest.raises(EinstellungsFehler, match="Domain"):
+        _anmelden(anmeldung, replace(einstellungen, iserv_domain=""))
+    assert anmeldung.status()["angemeldet"] is False

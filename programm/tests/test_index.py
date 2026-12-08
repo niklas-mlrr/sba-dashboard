@@ -205,7 +205,7 @@ def test_einstellungen_speichern_server_und_ordner(
         antwort = testclient.post("/api/einstellungen", json={
             "server": "neu-schule.de", "ordner": str(leeres_workbook.parent)})
         assert antwort.status_code == 200
-        assert antwort.json() == {"ok": True, "mappe": str(leeres_workbook)}
+        assert antwort.json() == {"ok": True, "mappe": str(leeres_workbook), "hinweis": None}
         # Was das Fenster danach vorbelegt anzeigt, kommt aus derselben Quelle
         # wie das, womit der Server arbeitet - deshalb dieselbe Runde hier.
         gelesen = testclient.get("/api/einstellungen").json()

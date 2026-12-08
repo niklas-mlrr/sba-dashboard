@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Any
 
 from .fenster import STATUS_TAKT_MS, FensterFehler, Fenstersteuerung
@@ -33,7 +33,8 @@ _HINWEIS_DOMAIN_GESPERRT = (
 
 
 class Hauptfenster:
-    """Ein Fenster mit zwei Ansichten: Bedienung und (hinterm Zahnrad) Einstellungen."""
+    """Ein Fenster mit drei Ansichten: die Domain beim ersten Start, die Bedienung
+    und (hinterm Zahnrad) die Einstellungen."""
 
     def __init__(self, steuerung: Fenstersteuerung | None = None, *,
                  version: str = "") -> None:
@@ -55,8 +56,11 @@ class Hauptfenster:
         self._ladetimer: str | None = None
         self._ladepunkte = 0
 
+        self._ersteinrichtung = ttk.Frame(self.wurzel, padding=_RAND)
         self._bedienung = ttk.Frame(self.wurzel, padding=_RAND)
         self._einstellungen = ttk.Frame(self.wurzel, padding=_RAND)
+        self._werte: dict[str, Any] = {}
+        self._baue_ersteinrichtung()
         self._baue_bedienung()
         self._baue_einstellungen()
         self._zeige(self._bedienung)
@@ -85,7 +89,11 @@ class Hauptfenster:
         self._setze_bedienbar(True)
         self._lade_einstellungen()
         self._aktualisiere_status()
-        self._feld_benutzer.focus_set()
+        if self.steuerung.einrichtungsschritt(self._werte) == "domain":
+            self._zeige(self._ersteinrichtung)
+            self._feld_erstdomain.focus_set()
+        else:
+            self._feld_benutzer.focus_set()
 
     def startfehler(self, text: str) -> None:
         """Der Start ist gescheitert. Bedienbar bleibt nur "Beenden"."""
@@ -96,7 +104,7 @@ class Hauptfenster:
     def _setze_bedienbar(self, bedienbar: bool) -> None:
         zustand = "normal" if bedienbar else "disabled"
         for knopf in (self._knopf_anmelden, self._knopf_seite, self._knopf_zahnrad,
-                      self._feld_benutzer, self._feld_passwort):
+                      self._knopf_ordner, self._feld_benutzer, self._feld_passwort):
             knopf.configure(state=zustand)
 
     def _zeige_ladehinweis(self) -> None:
@@ -114,6 +122,30 @@ class Hauptfenster:
 
     # ── Aufbau ───────────────────────────────────────────────────────────────
 
+    def _baue_ersteinrichtung(self) -> None:
+        """Beim ersten Start: nur die Domain der Schule, sonst nichts."""
+        rahmen = self._ersteinrichtung
+        rahmen.columnconfigure(0, weight=1)
+        ttk.Label(rahmen, text="Willkommen", font=("TkDefaultFont", 12, "bold")).grid(
+            row=0, column=0, sticky="w")
+        ttk.Label(rahmen, wraplength=480, justify="left",
+                  text="Bitte zuerst die IServ-Adresse der Schule eingeben. Sie wird "
+                       "gespeichert und lässt sich später über das Zahnrad ändern.").grid(
+            row=1, column=0, sticky="w", pady=(8, 0))
+        self._feld_erstdomain = ttk.Entry(rahmen, textvariable=self._server)
+        self._feld_erstdomain.grid(row=2, column=0, sticky="ew", pady=(_RAND, 0))
+        self._feld_erstdomain.bind("<Return>", lambda _ereignis: self._speichere_erstdomain())
+        ttk.Label(rahmen, text=_HINWEIS_DOMAIN, foreground="#777").grid(
+            row=3, column=0, sticky="w")
+        ttk.Button(rahmen, text="Weiter", command=self._speichere_erstdomain).grid(
+            row=4, column=0, sticky="w", pady=(_RAND, 0))
+        self._zeile_erstmeldung = ttk.Label(rahmen, text="", wraplength=480, justify="left",
+                                            foreground="#a11")
+        self._zeile_erstmeldung.grid(row=5, column=0, sticky="w", pady=(8, 0))
+        rahmen.rowconfigure(6, weight=1)
+        ttk.Button(rahmen, text="Beenden", command=self._beenden).grid(
+            row=7, column=0, sticky="e")
+
     def _baue_bedienung(self) -> None:
         rahmen = self._bedienung
         rahmen.columnconfigure(1, weight=1)
@@ -127,8 +159,11 @@ class Hauptfenster:
 
         self._zeile_server = ttk.Label(rahmen, text="Server: —")
         self._zeile_server.grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        self._zeile_ordner = ttk.Label(rahmen, text="Ordner: —", wraplength=460, justify="left")
-        self._zeile_ordner.grid(row=2, column=0, columnspan=3, sticky="w")
+        self._zeile_ordner = ttk.Label(rahmen, text="Ordner: —", wraplength=380, justify="left")
+        self._zeile_ordner.grid(row=2, column=0, columnspan=2, sticky="w")
+        self._knopf_ordner = ttk.Button(rahmen, text="Ordner wählen…",
+                                        command=self._waehle_iserv_ordner)
+        self._knopf_ordner.grid(row=2, column=2, sticky="e")
         self._zeile_mappe = ttk.Label(rahmen, text="Mappe: —", wraplength=460, justify="left")
         self._zeile_mappe.grid(row=3, column=0, columnspan=3, sticky="w")
 
@@ -178,29 +213,40 @@ class Hauptfenster:
                                          justify="left", foreground="#777")
         self._hinweis_server.grid(row=2, column=1, columnspan=2, sticky="w", padx=(8, 0))
 
-        ttk.Label(rahmen, text="Ordner der Mappe").grid(row=3, column=0, sticky="w", pady=(8, 0))
-        ttk.Entry(rahmen, textvariable=self._ordner).grid(
-            row=3, column=1, sticky="ew", padx=(8, 0), pady=(8, 0))
-        ttk.Button(rahmen, text="Durchsuchen…", command=self._waehle_ordner).grid(
-            row=3, column=2, sticky="e", padx=(8, 0), pady=(8, 0))
-        ttk.Label(rahmen, text="Die Excel-Datei darin findet das Programm selbst.",
-                  foreground="#777").grid(row=4, column=1, columnspan=2, sticky="w", padx=(8, 0))
+        ttk.Button(rahmen, text="Server speichern", command=self._speichere_domain).grid(
+            row=3, column=1, sticky="w", padx=(8, 0), pady=(4, 0))
+
+        ttk.Label(rahmen, text="Ordner der Mappen").grid(row=4, column=0, sticky="nw",
+                                                        pady=(_RAND, 0))
+        self._zeile_einstellungsort = ttk.Label(rahmen, text="—", wraplength=380,
+                                                justify="left")
+        self._zeile_einstellungsort.grid(row=4, column=1, columnspan=2, sticky="w",
+                                         padx=(8, 0), pady=(_RAND, 0))
+        knoepfe = ttk.Frame(rahmen)
+        knoepfe.grid(row=5, column=1, columnspan=2, sticky="w", padx=(8, 0), pady=(4, 0))
+        ttk.Button(knoepfe, text="Im IServ wählen…", command=self._waehle_iserv_ordner).grid(
+            row=0, column=0, sticky="w")
+        ttk.Button(knoepfe, text="Auf diesem Rechner…", command=self._waehle_ordner).grid(
+            row=0, column=1, sticky="w", padx=(8, 0))
+        ttk.Label(rahmen, text="Die Excel-Datei darin findet das Programm selbst. Für den "
+                               "IServ bitte vorher anmelden.",
+                  foreground="#777", wraplength=380, justify="left").grid(
+            row=6, column=1, columnspan=2, sticky="w", padx=(8, 0))
 
         self._zeile_einstellungsmeldung = ttk.Label(rahmen, text="", wraplength=460,
                                                     justify="left")
-        self._zeile_einstellungsmeldung.grid(row=5, column=0, columnspan=3, sticky="w",
+        self._zeile_einstellungsmeldung.grid(row=7, column=0, columnspan=3, sticky="w",
                                             pady=(_RAND, 0))
 
-        rahmen.rowconfigure(6, weight=1)
+        rahmen.rowconfigure(8, weight=1)
         fuss = ttk.Frame(rahmen)
-        fuss.grid(row=7, column=0, columnspan=3, sticky="ew")
+        fuss.grid(row=9, column=0, columnspan=3, sticky="ew")
         fuss.columnconfigure(0, weight=1)
-        ttk.Button(fuss, text="Speichern", command=self._speichere_einstellungen).grid(
-            row=0, column=0, sticky="w")
         ttk.Button(fuss, text="Zurück", command=self._zeige_bedienung).grid(
             row=0, column=1, sticky="e")
 
     def _zeige(self, rahmen: ttk.Frame) -> None:
+        self._ersteinrichtung.pack_forget()
         self._bedienung.pack_forget()
         self._einstellungen.pack_forget()
         rahmen.pack(fill="both", expand=True)
@@ -232,7 +278,7 @@ class Hauptfenster:
         finally:
             # Das Passwort verlässt das Fenster nach dieser einen Anfrage: Feld
             # leeren *und* die Variable überschreiben. Gehalten wird es nur im
-            # IServ-Client im Server, siehe app/sitzung.py.
+            # Server (IServ-Client und WebDAV-Verbindung), siehe app/sitzung.py.
             self._passwort.set("")
             self._feld_passwort.delete(0, "end")
             del passwort
@@ -242,6 +288,12 @@ class Hauptfenster:
             self._melde("", fehler=False)
         self._setze_status(zeile, angemeldet=True)
         self._aktualisiere_status()
+        self._lade_einstellungen()
+        if self.steuerung.einrichtungsschritt(self._werte) == "ordner":
+            # Erste Anmeldung ohne Ordner: gleich fragen, wo gespeichert wird.
+            self._waehle_iserv_ordner(
+                einleitung="Bitte den Ordner im IServ wählen, in dem die Mappen liegen "
+                           "und gespeichert werden.")
 
     def _seite_oeffnen(self) -> None:
         self.steuerung.seite_oeffnen()
@@ -269,7 +321,18 @@ class Hauptfenster:
             self._timer = None
         self.wurzel.destroy()
 
+    def _einstellungsmeldung(self, aufgabe: Callable[[], str]) -> bool:
+        try:
+            zeile = aufgabe()
+        except FensterFehler as exc:
+            self._zeile_einstellungsmeldung.configure(text=str(exc), foreground="#a11")
+            return False
+        self._zeile_einstellungsmeldung.configure(text=zeile, foreground="#161")
+        self._lade_einstellungen()
+        return True
+
     def _waehle_ordner(self) -> None:
+        """Ein Ordner auf diesem Rechner (Netzlaufwerk) - der Weg von vor WebDAV."""
         gewaehlt = filedialog.askdirectory(
             parent=self.wurzel,
             title="Ordner der Bestandsliste wählen",
@@ -278,16 +341,36 @@ class Hauptfenster:
         )
         if gewaehlt:
             self._ordner.set(gewaehlt)
+            self._einstellungsmeldung(lambda: self.steuerung.speichere_lokalen_ordner(gewaehlt))
 
-    def _speichere_einstellungen(self) -> None:
-        try:
-            zeile = self.steuerung.speichere_einstellungen(
-                self._server.get(), self._ordner.get())
-        except FensterFehler as exc:
-            self._zeile_einstellungsmeldung.configure(text=str(exc), foreground="#a11")
+    def _waehle_iserv_ordner(self, einleitung: str = "") -> None:
+        if not self._angemeldet:
+            text = "Für die Ordner im IServ bitte zuerst anmelden."
+            self._melde(text, fehler=True)
+            self._zeile_einstellungsmeldung.configure(text=text, foreground="#a11")
             return
-        self._zeile_einstellungsmeldung.configure(text=zeile, foreground="#161")
+
+        def gewaehlt(zeile: str) -> None:
+            self._melde(zeile, fehler=False)
+            self._zeile_einstellungsmeldung.configure(text=zeile, foreground="#161")
+            self._lade_einstellungen()
+
+        IservOrdnerDialog(self.wurzel, self.steuerung, gewaehlt, einleitung=einleitung,
+                          aktuell=str(self._werte.get("webdav_ordner") or ""))
+
+    def _speichere_domain(self) -> None:
+        self._einstellungsmeldung(lambda: self.steuerung.speichere_domain(self._server.get()))
+
+    def _speichere_erstdomain(self) -> None:
+        try:
+            self.steuerung.speichere_domain(self._server.get())
+        except FensterFehler as exc:
+            self._zeile_erstmeldung.configure(text=str(exc))
+            return
+        self._zeile_erstmeldung.configure(text="")
         self._lade_einstellungen()
+        self._zeige(self._bedienung)
+        self._feld_benutzer.focus_set()
 
     def _zeige_einstellungen(self) -> None:
         self._zeile_einstellungsmeldung.configure(text="")
@@ -305,11 +388,15 @@ class Hauptfenster:
         except FensterFehler as exc:
             self._melde(str(exc), fehler=True)
             return
+        self._werte = werte
         self._server.set(str(werte.get("server") or ""))
         self._ordner.set(str(werte.get("ordner") or ""))
+        ort = self.steuerung.ortzeile(werte)
         self._zeile_server.configure(text=f"Server: {werte.get('server') or '—'}")
-        self._zeile_ordner.configure(text=f"Ordner: {werte.get('ordner') or '— nicht eingestellt'}")
-        self._zeile_mappe.configure(text=f"Mappe: {self.steuerung.mappenzeile(werte)}")
+        self._zeile_ordner.configure(text=f"Ordner: {ort}")
+        self._zeile_einstellungsort.configure(text=ort)
+        self._zeile_mappe.configure(
+            text=f"Mappe: {self.steuerung.mappenzeile(werte, angemeldet=self._angemeldet)}")
 
     def _setze_status(self, zeile: str, *, angemeldet: bool) -> None:
         self._angemeldet = angemeldet
@@ -343,3 +430,155 @@ class Hauptfenster:
 
     def laufen(self) -> None:
         self.wurzel.mainloop()
+
+
+class IservOrdnerDialog:
+    """Der Ordnerbrowser für das WebDAV von IServ: ein Baum, der beim Aufklappen nachlädt.
+
+    Oben stehen nur „Eigene Dateien“ (``Files``) und „Gruppen“ (``Groups``);
+    welche Ordner wählbar sind und wo ein neuer angelegt werden darf, sagt der
+    Server (``app/api/iserv_ordner.py``).
+    """
+
+    _PLATZHALTER = "…"
+
+    def __init__(self, eltern: tk.Tk, steuerung: Fenstersteuerung,
+                 gewaehlt: Callable[[str], None], *, einleitung: str = "",
+                 aktuell: str = "") -> None:
+        self._steuerung = steuerung
+        self._gewaehlt = gewaehlt
+        self._infos: dict[str, dict[str, Any]] = {}
+
+        self.fenster = tk.Toplevel(eltern)
+        self.fenster.title("Ordner im IServ wählen")
+        self.fenster.minsize(460, 420)
+        self.fenster.transient(eltern)
+        rahmen = ttk.Frame(self.fenster, padding=_RAND)
+        rahmen.pack(fill="both", expand=True)
+        rahmen.columnconfigure(0, weight=1)
+        rahmen.rowconfigure(1, weight=1)
+
+        ttk.Label(rahmen, wraplength=430, justify="left",
+                  text=einleitung or "Den Ordner wählen, in dem die Mappen liegen.").grid(
+            row=0, column=0, columnspan=2, sticky="w")
+        self._baum = ttk.Treeview(rahmen, show="tree", selectmode="browse")
+        self._baum.grid(row=1, column=0, sticky="nsew", pady=(8, 0))
+        leiste = ttk.Scrollbar(rahmen, orient="vertical", command=self._baum.yview)
+        leiste.grid(row=1, column=1, sticky="ns", pady=(8, 0))
+        self._baum.configure(yscrollcommand=leiste.set)
+        self._baum.bind("<<TreeviewOpen>>", self._aufgeklappt)
+        self._baum.bind("<<TreeviewSelect>>", self._ausgewaehlt)
+
+        self._zeile_mappe = ttk.Label(rahmen, text="", wraplength=430, justify="left")
+        self._zeile_mappe.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self._zeile_fehler = ttk.Label(rahmen, text="", wraplength=430, justify="left",
+                                       foreground="#a11")
+        self._zeile_fehler.grid(row=3, column=0, columnspan=2, sticky="w")
+
+        fuss = ttk.Frame(rahmen)
+        fuss.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(_RAND, 0))
+        fuss.columnconfigure(1, weight=1)
+        self._knopf_neu = ttk.Button(fuss, text="Neuer Ordner…", command=self._neuer_ordner,
+                                     state="disabled")
+        self._knopf_neu.grid(row=0, column=0, sticky="w")
+        self._knopf_waehlen = ttk.Button(fuss, text="Auswählen", command=self._waehlen,
+                                         state="disabled")
+        self._knopf_waehlen.grid(row=0, column=2, sticky="e")
+        ttk.Button(fuss, text="Abbrechen", command=self.fenster.destroy).grid(
+            row=0, column=3, sticky="e", padx=(8, 0))
+
+        self._lade_kinder("")
+        self._oeffne_bis(aktuell)
+        self.fenster.grab_set()
+
+    def _fehler(self, text: str) -> None:
+        self._zeile_fehler.configure(text=text)
+
+    def _info(self, pfad: str, *, neu: bool = False) -> dict[str, Any] | None:
+        if neu or pfad not in self._infos:
+            try:
+                self._infos[pfad] = self._steuerung.iserv_ordner(pfad)
+            except FensterFehler as exc:
+                self._fehler(str(exc))
+                return None
+        return self._infos[pfad]
+
+    def _lade_kinder(self, pfad: str, *, neu: bool = False) -> None:
+        info = self._info(pfad, neu=neu)
+        if info is None:
+            return
+        for kind in self._baum.get_children(pfad):
+            self._baum.delete(kind)
+        for ordner in info.get("ordner", []):
+            knoten = self._baum.insert(pfad, "end", iid=ordner["pfad"],
+                                       text=ordner.get("titel") or ordner["name"])
+            # Platzhalter, damit der Knoten ein Aufklapp-Dreieck bekommt; die
+            # echten Unterordner kommen erst beim Aufklappen.
+            self._baum.insert(knoten, "end", iid=f"{knoten}/{self._PLATZHALTER}",
+                              text=self._PLATZHALTER)
+
+    def _aufgeklappt(self, _ereignis: object) -> None:
+        pfad = self._baum.focus()
+        kinder = self._baum.get_children(pfad)
+        if len(kinder) == 1 and kinder[0].endswith(self._PLATZHALTER):
+            self._lade_kinder(pfad)
+
+    def _oeffne_bis(self, pfad: str) -> None:
+        """Klappt den Baum bis zum eingestellten Ordner auf und markiert ihn."""
+        teile = [t for t in pfad.split("/") if t]
+        for ende in range(1, len(teile) + 1):
+            knoten = "/".join(teile[:ende])
+            if not self._baum.exists(knoten):
+                return
+            if ende < len(teile):
+                self._lade_kinder(knoten)
+                self._baum.item(knoten, open=True)
+        if teile:
+            self._baum.selection_set(pfad)
+            self._baum.see(pfad)
+
+    def _ausgewaehlt(self, _ereignis: object) -> None:
+        pfad = self._baum.focus() or (self._baum.selection() or ("",))[0]
+        if not pfad or pfad.endswith(self._PLATZHALTER):
+            return
+        self._fehler("")
+        info = self._info(pfad)
+        if info is None:
+            return
+        mappe = info.get("mappe")
+        if not info.get("waehlbar"):
+            self._zeile_mappe.configure(text="Diesen Ordner bitte aufklappen und einen darin wählen.")
+        elif mappe:
+            self._zeile_mappe.configure(text=f"Gefundene Mappe: {mappe}")
+        else:
+            self._zeile_mappe.configure(text="Hier liegt noch keine Mappe.")
+        self._knopf_waehlen.configure(state="normal" if info.get("waehlbar") else "disabled")
+        self._knopf_neu.configure(state="normal" if info.get("anlegen") else "disabled")
+
+    def _neuer_ordner(self) -> None:
+        eltern = self._baum.focus()
+        name = simpledialog.askstring("Neuer Ordner", f"Name des neuen Ordners in {eltern}:",
+                                      parent=self.fenster)
+        if not name:
+            return
+        try:
+            neu = self._steuerung.lege_iserv_ordner_an(eltern, name)
+        except FensterFehler as exc:
+            self._fehler(str(exc))
+            return
+        self._lade_kinder(eltern, neu=True)
+        self._baum.item(eltern, open=True)
+        if self._baum.exists(neu):
+            self._baum.selection_set(neu)
+            self._baum.focus(neu)
+            self._baum.see(neu)
+
+    def _waehlen(self) -> None:
+        pfad = self._baum.focus()
+        try:
+            zeile = self._steuerung.waehle_iserv_ordner(pfad)
+        except FensterFehler as exc:
+            self._fehler(str(exc))
+            return
+        self.fenster.destroy()
+        self._gewaehlt(zeile)

@@ -12,18 +12,28 @@
 #}
 <section class="karte fehler">
   <h2>Wo liegt die Bestandsliste?</h2>
+  {% if iserv %}
+  <p>Im eingestellten IServ-Ordner liegt noch keine Excel-Datei:
+    <code>{{ ordner }}</code></p>
+  <p>Bitte die Bestandsmappe dort ablegen, zum Beispiel über die Dateien in
+    IServ, oder im <strong>Programmfenster</strong> über das Zahnrad einen
+    anderen Ordner wählen. Die Datei darin findet das Programm selbst.</p>
+  {% else %}
   <p>Das Dashboard erreicht noch keine Excel-Datei. Bitte im <strong>Programmfenster</strong>
     auf das Zahnrad klicken und dort den Ordner wählen, in dem die Mappe liegt.
     Die Datei darin findet das Programm selbst.</p>
   {% if ordner %}
   <p>Eingestellt ist zurzeit dieser Ordner: <code>{{ ordner }}</code></p>
   {% endif %}
+  {% if pfade %}
   <p>Gesucht wurde hier:</p>
   <ul>
     {% for pfad, vorhanden in pfade %}
     <li><code>{{ pfad }}</code>{% if vorhanden %} (gefunden){% endif %}</li>
     {% endfor %}
   </ul>
+  {% endif %}
+  {% endif %}
   <p>Sobald der Ordner stimmt, diese Seite neu laden.</p>
 </section>
 {% endblock %}

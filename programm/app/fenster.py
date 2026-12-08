@@ -33,8 +33,9 @@ der teuerste aller Wege.
 ## Das Passwort
 
 Es geht vom Eingabefeld direkt in die Anfrage und wird danach im Feld **und** in
-seiner ``StringVar`` überschrieben. Gehalten wird es einzig im IServ-Client im
-Server-Prozess, der es für eine spätere Neuanmeldung braucht; warum das
+seiner ``StringVar`` überschrieben. Gehalten wird es nur im Server-Prozess, im
+IServ-Client (für eine spätere Neuanmeldung) und in der WebDAV-Verbindung (für
+die Mappen im IServ); warum das
 unvermeidlich ist und was das Zeitschloss daran ändert, steht in
 ``app/sitzung.py``.
 """
@@ -49,6 +50,7 @@ import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 ZEITGRENZE = 30.0  # Sekunden. Die Anmeldung geht über IServ ins Netz.
 STATUS_TAKT_MS = 15_000  # Wie oft die Statuszeile nachfragt.
@@ -195,7 +197,7 @@ class Fenstersteuerung:
         if not isinstance(rest, (int, float)):
             return f"Angemeldet als {benutzer}."
         minuten = max(1, -(-int(rest) // 60))
-        return f"Angemeldet als {benutzer} — verfällt in {minuten} Minuten ohne Abruf."
+        return f"Angemeldet als {benutzer} — verfällt in {minuten} Minuten ohne Benutzung."
 
     # ── Einstellungen ────────────────────────────────────────────────────────
 
@@ -205,22 +207,79 @@ class Fenstersteuerung:
             raise FensterFehler(antwort.fehlertext)
         return antwort.koerper
 
-    def speichere_einstellungen(self, server: str, ordner: str) -> str:
-        """Speichert Server und Ordner. Gibt die Zeile mit der gefundenen Mappe zurück."""
-        antwort = self._ruf(
-            "api/einstellungen", "POST", {"server": server.strip(), "ordner": ordner.strip()},
-        )
+    @staticmethod
+    def einrichtungsschritt(einstellungen: dict[str, Any]) -> str | None:
+        """Was beim ersten Start noch fehlt: ``"domain"``, ``"ordner"`` oder nichts."""
+        schritt = einstellungen.get("einrichtung")
+        return schritt if schritt in ("domain", "ordner") else None
+
+    def _speichere(self, koerper: dict[str, Any]) -> dict[str, Any]:
+        antwort = self._ruf("api/einstellungen", "POST", koerper)
         if not antwort.ok:
             raise FensterFehler(antwort.fehlertext)
-        mappe = antwort.koerper.get("mappe")
+        return antwort.koerper
+
+    def speichere_domain(self, server: str) -> str:
+        """Speichert die IServ-Domain der Schule."""
+        if not server.strip():
+            raise FensterFehler("Bitte die IServ-Domain der Schule eingeben.")
+        self._speichere({"server": server.strip()})
+        return f"Gespeichert. Server: {server.strip()}"
+
+    def speichere_lokalen_ordner(self, ordner: str) -> str:
+        """Ein Ordner auf diesem Rechner (Netzlaufwerk). Gibt die Zeile mit der Mappe zurück."""
+        if not ordner.strip():
+            raise FensterFehler("Bitte einen Ordner wählen.")
+        koerper = self._speichere({"ordner": ordner.strip()})
+        mappe = koerper.get("mappe")
         return f"Gespeichert. Verwendet wird: {mappe}" if mappe else "Gespeichert."
 
+    def waehle_iserv_ordner(self, pfad: str) -> str:
+        """Ein Ordner im IServ. Gibt die Zeile mit der Mappe oder dem Hinweis zurück."""
+        koerper = self._speichere({"webdav_ordner": pfad})
+        mappe = koerper.get("mappe")
+        if mappe:
+            return f"Gespeichert. Verwendet wird: {mappe}"
+        hinweis = koerper.get("hinweis")
+        return f"Gespeichert. {hinweis}" if hinweis else "Gespeichert."
+
+    def iserv_ordner(self, pfad: str = "") -> dict[str, Any]:
+        """Die Unterordner eines IServ-Ordners für den Ordnerbrowser."""
+        antwort = self._ruf(f"api/webdav/ordner?pfad={quote(pfad, safe='')}")
+        if not antwort.ok:
+            raise FensterFehler(antwort.fehlertext)
+        return antwort.koerper
+
+    def lege_iserv_ordner_an(self, pfad: str, name: str) -> str:
+        """Legt ``name`` in ``pfad`` an und gibt den Pfad des neuen Ordners zurück."""
+        if not name.strip():
+            raise FensterFehler("Bitte einen Namen für den neuen Ordner eingeben.")
+        antwort = self._ruf("api/webdav/ordner", "POST", {"pfad": pfad, "name": name.strip()})
+        if not antwort.ok:
+            raise FensterFehler(antwort.fehlertext)
+        return str(antwort.koerper.get("pfad") or f"{pfad}/{name.strip()}")
+
     @staticmethod
-    def mappenzeile(einstellungen: dict[str, Any]) -> str:
+    def ortzeile(einstellungen: dict[str, Any]) -> str:
+        """Wo gespeichert wird: der IServ-Ordner oder der Ordner auf dem Rechner."""
+        webdav = einstellungen.get("webdav_ordner")
+        if isinstance(webdav, str) and webdav:
+            return f"IServ › {webdav}"
+        ordner = einstellungen.get("ordner")
+        if isinstance(ordner, str) and ordner:
+            return ordner
+        return "— nicht eingestellt"
+
+    @staticmethod
+    def mappenzeile(einstellungen: dict[str, Any], *, angemeldet: bool = True) -> str:
         """Welche Mappe gerade gilt - oder wo vergeblich gesucht wurde."""
         mappe = einstellungen.get("mappe")
         if isinstance(mappe, str) and mappe:
             return mappe
+        if einstellungen.get("webdav_ordner"):
+            if not angemeldet:
+                return "wird nach der Anmeldung im IServ gesucht"
+            return "noch keine im Ordner"
         geprueft = einstellungen.get("geprueft") or []
         if geprueft:
             return f"keine gefunden (geprüft: {', '.join(str(p) for p in geprueft)})"

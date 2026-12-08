@@ -46,14 +46,26 @@ NichtLeer = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1
 
 
 class EinstellungenAnfrage(BaseModel):
-    """``POST /api/einstellungen`` - die zwei Werte hinter dem Zahnrad im Fenster.
+    """``POST /api/einstellungen`` - Domain und Ablage aus dem Programmfenster.
 
-    Eingestellt wird der **Ordner**, nicht die Datei: der Dateiname trägt die
-    Jahreszahl und wechselt (siehe ``app.settings.mappe_im_ordner``).
+    Jeder Wert einzeln: beim ersten Start kommt zuerst nur die Domain, nach
+    der Anmeldung der Ordner. ``ordner`` ist ein Ordner auf diesem Rechner,
+    ``webdav_ordner`` einer im IServ (``Files/…`` oder ``Groups/<Gruppe>/…``);
+    beide zugleich geht nicht. Eingestellt wird der **Ordner**, nicht die
+    Datei: der Dateiname trägt die Jahreszahl und wechselt (siehe
+    ``app.settings.waehle_mappe``).
     """
 
-    server: NichtLeer
-    ordner: NichtLeer
+    server: NichtLeer | None = None
+    ordner: NichtLeer | None = None
+    webdav_ordner: NichtLeer | None = None
+
+
+class OrdnerAnlegenAnfrage(BaseModel):
+    """``POST /api/webdav/ordner`` - ein neuer Ordner ``name`` in ``pfad``."""
+
+    pfad: NichtLeer
+    name: NichtLeer
 
 
 class ZellAnfrage(BaseModel):
@@ -349,12 +361,15 @@ class AnmeldeAnfrage(BaseModel):
 
 
 # Feldname → der eine Satz, den die Lehrkraft zu sehen bekommt. Die Schlüssel
-# sind über alle drei Modelle hinweg eindeutig; wo sich das einmal ändert, muss
+# sind über alle Modelle hinweg eindeutig; wo sich das einmal ändert, muss
 # hier auf (Modell, Feld) umgestellt werden - bis dahin wäre das eine Ebene
 # Umweg ohne Nutzen.
 MELDUNGEN: dict[str, str] = {
     "server": "Bitte die Adresse des IServ-Servers eingeben, etwa 'meine-schule.de'.",
     "ordner": "Bitte den Ordner angeben, in dem die Excel-Datei liegt.",
+    "webdav_ordner": "Bitte einen Ordner im IServ wählen.",
+    "pfad": "Es fehlt der Ordner, in dem der neue Ordner entstehen soll.",
+    "name": "Bitte einen Namen für den neuen Ordner eingeben.",
     "key": "Es fehlt der Schlüssel der Zeile.",
     "spalte": erlaubte_spalten_satz(),
     "mtime": "Es fehlt eine gültige Änderungszeit der geladenen Datei.",

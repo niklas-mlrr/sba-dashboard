@@ -1,10 +1,10 @@
 """Die Ablage: wo eine Mappe liegt und wie man sie liest, sperrt und speichert.
 
-Heute liegt jede Mappe unter einem Dateipfad (Netzlaufwerk oder lokal). Für
-später ist geplant, sie auch direkt über das WebDAV von IServ zu lesen und zu
-schreiben (``docs/roadmap.md``, „WebDAV statt Netzlaufwerk“). Damit dafür
-nicht jede Stelle, die eine Mappe anfasst, zwei Wege kennen muss, geht alles
-über eine :class:`Datei`:
+Eine Mappe liegt entweder unter einem Dateipfad (Netzlaufwerk oder lokal) oder
+im WebDAV von IServ (``webdav_ordner`` in den Einstellungen, seit 2026-12-08;
+``docs/roadmap.md``, „WebDAV statt Netzlaufwerk“). Damit nicht jede Stelle,
+die eine Mappe anfasst, zwei Wege kennen muss, geht alles über eine
+:class:`Datei`:
 
 * ``gibt_es`` / ``zustand``: vorhanden? Änderungszeit für die Versionsprüfung.
 * ``lade``: frisch laden, mit Formeln oder nur den Werten.
@@ -27,6 +27,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from io import BytesIO
@@ -49,6 +50,7 @@ from .excel import (
     sperrtext,
 )
 from .paths import lokaler_cache_ordner
+from .settings import waehle_mappe
 from .webdav import APPLE_BESITZER, SPERR_BESITZER, Eintrag, Sperre, Verbindung
 
 if TYPE_CHECKING:
@@ -559,34 +561,90 @@ def als_datei(ziel: Path | Datei) -> Datei:
 
 # ── Die Dateien des eingestellten Ordners ────────────────────────────────────
 # Hier und nicht in ``app/settings.py``: die Einstellungen bleiben frei von
-# openpyxl und kennen nur Pfade; welche Ablage daraus wird, entscheidet diese
-# Datei.
+# openpyxl und Netz und kennen nur Pfade und Namen; welche Ablage daraus wird,
+# entscheidet diese Datei.
+
+
+class Zugang(Protocol):
+    """Woher die WebDAV-Verbindung kommt - die Anmeldung (``app/sitzung.py``)."""
+
+    def verbindung(self) -> Verbindung: ...
+
+
+# Die Anmeldung der laufenden Anfrage. Gesetzt von ``app/main.py`` (eine
+# ASGI-Middleware je Anfrage) und vom Abruf-Thread (``app/refresh.py``), damit
+# nicht jede Funktion zwischen Route und Mappe die Anmeldung durchreichen muss.
+# Ohne Zugang (Kommandozeile, Tests ohne App) gibt es nur den Pfadbetrieb.
+zugang: ContextVar[Zugang | None] = ContextVar("sba_zugang", default=None)
+
+
+def _verbindung() -> Verbindung:
+    """Die WebDAV-Verbindung; ohne Anmeldung :class:`app.sitzung.NichtAngemeldet`."""
+    aktuell = zugang.get()
+    if aktuell is None:
+        from .sitzung import NichtAngemeldet
+
+        raise NichtAngemeldet(
+            "Die Mappen liegen im IServ. Bitte im Programmfenster anmelden."
+        )
+    return aktuell.verbindung()
+
+
+def _webdav_datei(einstellungen: Einstellungen, name: str) -> WebdavDatei:
+    ordner = einstellungen.webdav_ordner or ""
+    return WebdavDatei(_verbindung(), f"{ordner}/{name}")
+
+
+def mappe_im_webdav_ordner(verbindung: Verbindung, ordner: str) -> str | None:
+    """Der Name der Mappe in einem WebDAV-Ordner, nach derselben Regel wie auf der Platte.
+
+    ``None``, wenn der Ordner keine passende Datei enthält oder es ihn nicht gibt.
+    """
+    liste = verbindung.liste(ordner)
+    if not liste:
+        return None
+    return waehle_mappe([(e.name, e.mtime or 0.0) for e in liste.values() if not e.ist_ordner])
 
 
 def _datei_fuer(pfad: Path) -> Datei:
-    """Aus einem Pfad der Einstellungen wird eine Datei.
+    """Aus einem Pfad der Einstellungen wird eine Datei (Pfadbetrieb).
 
-    Noch immer eine :class:`PfadDatei`: welcher Ordner über WebDAV liegt,
-    tragen erst die Einstellungen ein (Umbauplan Schritt 4). Die Tests
-    ersetzen diese Funktion, um dieselben API-Abläufe gegen wsgidav laufen zu
-    lassen (``tests/conftest.py``, Marke ``beide_ablagen``).
+    Die Tests ersetzen diese Funktion, um dieselben API-Abläufe gegen wsgidav
+    laufen zu lassen (``tests/conftest.py``, Marke ``beide_ablagen``).
     """
     return PfadDatei(pfad)
 
 
 def bestandsmappe(einstellungen: Einstellungen) -> Datei | None:
     """Die Bestandsmappe - oder None, solange keine gefunden wird."""
+    if einstellungen.webdav_ordner is not None:
+        verbindung = _verbindung()
+        name = mappe_im_webdav_ordner(verbindung, einstellungen.webdav_ordner)
+        return WebdavDatei(verbindung, f"{einstellungen.webdav_ordner}/{name}") if name else None
     pfad = einstellungen.excel_pfad()
     return _datei_fuer(pfad) if pfad else None
 
 
 def mehrjahresbaende_datei(einstellungen: Einstellungen) -> Datei | None:
     """Die Mehrjahresbände-Übersicht, auch wenn es sie noch nicht gibt."""
+    if einstellungen.webdav_ordner is not None:
+        return _webdav_datei(einstellungen, einstellungen.mehrjahresbaende_datei)
     pfad = einstellungen.mehrjahresbaende_pfad()
     return _datei_fuer(pfad) if pfad else None
 
 
 def buchplanung_datei(einstellungen: Einstellungen, schuljahr: str) -> Datei | None:
     """Die Planungsdatei dieses Schuljahrs, auch wenn es sie noch nicht gibt."""
+    if einstellungen.webdav_ordner is not None:
+        return _webdav_datei(einstellungen, einstellungen.buchplanung_name(schuljahr))
     pfad = einstellungen.buchplanung_pfad(schuljahr)
     return _datei_fuer(pfad) if pfad else None
+
+
+def ablageort(einstellungen: Einstellungen) -> str | None:
+    """Wo die Mappen liegen, zum Anzeigen - ohne ins Netz zu gehen."""
+    if einstellungen.webdav_ordner is not None:
+        from .webdav import basis_fuer
+
+        return basis_fuer(einstellungen.iserv_domain) + einstellungen.webdav_ordner
+    return str(einstellungen.excel_ordner) if einstellungen.excel_ordner else None

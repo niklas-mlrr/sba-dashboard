@@ -148,7 +148,8 @@ def test_einstellungen_kommen_vorbelegt_zurueck(steuerung: Fenstersteuerung,
 
 def test_speichern_nennt_die_gefundene_mappe(steuerung: Fenstersteuerung,
                                              workbook_path: Path):
-    zeile = steuerung.speichere_einstellungen("neu-schule.de", str(workbook_path.parent))
+    assert steuerung.speichere_domain("neu-schule.de") == "Gespeichert. Server: neu-schule.de"
+    zeile = steuerung.speichere_lokalen_ordner(str(workbook_path.parent))
     assert str(workbook_path) in zeile
 
     werte = steuerung.einstellungen()
@@ -161,7 +162,7 @@ def test_ein_ordner_ohne_mappe_wird_gemeldet_und_nicht_gespeichert(steuerung: Fe
     leer = tmp_path / "leer"
     leer.mkdir()
     with pytest.raises(FensterFehler, match="keine Excel-Datei"):
-        steuerung.speichere_einstellungen("beispiel-schule.de", str(leer))
+        steuerung.speichere_lokalen_ordner(str(leer))
     assert steuerung.einstellungen()["ordner"] is None
 
 

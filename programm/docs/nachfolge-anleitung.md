@@ -61,7 +61,8 @@ Das Programmfenster ist die Schaltzentrale. Darin:
 | Benutzername, Passwort, **Anmelden** | Die IServ-Anmeldung für den Abruf (Abschnitt 5) |
 | **Seite öffnen** | Öffnet die Liste im Browser — ohne Anmeldung, oder falls Sie den Tab versehentlich geschlossen haben |
 | **Beenden** | Beendet das Programm sauber |
-| **⚙** (Zahnrad) | Server und Ordner der Excel-Datei einstellen |
+| **Ordner wählen…** | Den Ordner im IServ wählen, in dem die Mappen liegen |
+| **⚙** (Zahnrad) | Server und Ordner der Mappen ändern |
 
 Beim **allerersten Mal** dauert es ein paar Minuten: das Programm richtet sich
 im Benutzerprofil ein und lädt die benötigten Bausteine aus dem Internet. Beim
@@ -70,16 +71,32 @@ zweiten Start geht es in wenigen Sekunden.
 Das Fenster sagt Ihnen auch die Adresse (etwa `http://127.0.0.1:8765/`). Falls
 sich der Browser nicht von selbst öffnet, tippen Sie diese Adresse dort ein.
 
-### Beim ersten Start: „Wo liegt die Bestandsliste?"
+### Beim ersten Start: Domain, Anmeldung, Ordner
 
-Findet das Programm die Excel-Datei nicht, sagt die Seite im Browser das und
-nennt die geprüften Orte. Einstellen lässt es sich im **Programmfenster**:
-
-1. Auf das **Zahnrad ⚙** klicken.
-2. Bei **Ordner der Mappe** auf **Durchsuchen…** klicken und den Ordner
-   auswählen, in dem die Bestandsliste liegt (nicht die Datei — den Ordner).
-3. **Speichern**. Darunter steht dann, welche Datei das Programm gewählt hat.
+1. Das Fenster fragt zuerst nach der **IServ-Adresse der Schule** (etwa
+   `iserv-trg-oha.de`, ohne `https://`). **Weiter**. Sie wird gespeichert.
+2. Mit IServ-Benutzername und Passwort **anmelden**.
+3. Ist noch kein Ordner eingestellt, geht danach von selbst der
+   **Ordnerbrowser** auf. Oben stehen **Eigene Dateien** (`Files`) und
+   **Gruppen** (`Groups`). Eine Gruppe aufklappen (etwa „Buchausleihe Admins"),
+   den Ordner mit der Bestandsliste markieren — darunter steht dann
+   „Gefundene Mappe: …" — und **Auswählen**. „Gruppen" selbst lässt sich nicht
+   wählen; dort legt nur IServ Ordner an. Mit **Neuer Ordner…** entsteht ein
+   Unterordner im markierten Ordner.
 4. Zurück im Browser die Seite neu laden (F5).
+
+Die Mappen werden dann direkt über das WebDAV von IServ gelesen und
+gespeichert — ein Netzlaufwerk braucht es dafür nicht, auch nicht zu Hause.
+Ohne Anmeldung zeigt die Seite deshalb keine Zahlen, sondern „Bitte im
+Programmfenster anmelden"; nach 30 Minuten ohne Arbeit am Dashboard verfällt
+die Anmeldung. Das Passwort wird nirgends gespeichert.
+
+Ändern lässt sich der Ordner jederzeit über **Ordner wählen…** oder das
+**Zahnrad ⚙** („Im IServ wählen…"). Dort gibt es auch noch **Auf diesem
+Rechner…** für einen Ordner auf einem Netzlaufwerk wie früher; es gilt immer
+der zuletzt gewählte Ordner. Liegt in einem gewählten IServ-Ordner noch keine
+Bestandsliste, sagt die Seite das; die Datei kann dann über IServ (Dateien)
+hineingelegt werden.
 
 **Warum den Ordner und nicht die Datei?** Weil der Dateiname die Jahreszahl
 trägt und mit dem Schuljahr wechselt. Das Programm nimmt die `.xlsx` mit der
@@ -87,9 +104,9 @@ höchsten Jahreszahl im Namen; liegt die alte Mappe noch daneben, ist das also
 schon richtig. Sperrdateien, die Excel beim Öffnen anlegt (`~$…`), übergeht es,
 und die Sicherungen im Unterordner `backups` ebenfalls.
 
-Im selben Fenster steht auch der **IServ-Server** (etwa `iserv-trg-oha.de`) —
-ohne `https://` davor. Er wird für die Anmeldung gebraucht und muss normalerweise
-nie geändert werden. Ändern lässt er sich nur, solange niemand angemeldet ist:
+Hinter dem Zahnrad steht auch der **IServ-Server** (etwa `iserv-trg-oha.de`) —
+ohne `https://` davor, zum Ändern mit **Server speichern**. Er wird für die
+Anmeldung gebraucht und muss normalerweise nie geändert werden. Ändern lässt er sich nur, solange niemand angemeldet ist:
 im angemeldeten Zustand ist das Feld gesperrt, und darunter steht der Hinweis
 „Änderbar nur im abgemeldeten Zustand". Wer den Server wechseln muss, klickt also
 zuerst in der Bedienansicht auf **Abmelden**.

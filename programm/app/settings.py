@@ -15,6 +15,15 @@ Schuljahr, der Ordner bleibt. Ist ``excel_ordner`` gesetzt, gewinnt die dort
 gefundene Mappe gegen ``excel_pfad_kandidaten``; die Fundregel steht bei
 :func:`mappe_im_ordner`.
 
+Seit 2026-12-08 kann der Ordner auch im WebDAV von IServ liegen
+(``webdav_ordner``, z. B. ``Groups/Buchausleihe Admins``). Er schlägt dann
+beides, und auf der Platte wird nicht gesucht; die Mappe sucht
+``app/ablage.py`` mit derselben Regel (:func:`waehle_mappe`). ``excel_ordner``
+und ``webdav_ordner`` schließen sich aus (:func:`speichere_benutzerwerte`).
+
+Die ``iserv_domain`` darf fehlen: das ist der erste Start, und das
+Programmfenster fragt zuerst danach. Der ausgelieferte Standard nennt keine.
+
 ``excel_pfad_kandidaten`` bleibt daneben bestehen und bleibt Pflicht: es ist der
 ausgelieferte Standard für einen Rechner, auf dem noch niemand etwas eingestellt
 hat, und im Arbeitskopie-Modus (``--config``, siehe ``START.sh``) der einzige
@@ -87,6 +96,7 @@ from .paths import benutzer_konfigurationspfad
 _BEKANNTE_SCHLUESSEL = frozenset({
     "iserv_domain",
     "excel_ordner",
+    "webdav_ordner",
     "excel_pfad_kandidaten",
     "blatt_raster",
     "sicherheitsbestand",
@@ -169,6 +179,31 @@ def pruefe_domain(domain: str) -> str | None:
     return None
 
 
+def waehle_mappe(kandidaten: list[tuple[str, float]]) -> str | None:
+    """Welcher Dateiname gewinnt - die Regel aus :func:`mappe_im_ordner`.
+
+    ``kandidaten`` sind Name und Änderungszeit aller Dateien **direkt** im
+    Ordner. Ausgesiebt werden hier, was keine ``.xlsx`` ist, und Excels eigene
+    ``~$``-Sperrdateien; danach gewinnt die größte Jahreszahl im Namen, bei
+    Gleichstand die jüngste Änderung. Ohne Dateizugriff, damit dieselbe Regel
+    für einen Ordner auf der Platte und einen im WebDAV von IServ gilt
+    (``app/ablage.py``).
+    """
+    passend = sorted(
+        (name, mtime) for name, mtime in kandidaten
+        if name.lower().endswith(".xlsx") and not name.startswith("~$")
+    )
+    if not passend:
+        return None
+
+    def schluessel(eintrag: tuple[str, float]) -> tuple[int, float]:
+        stamm = eintrag[0].rsplit(".", 1)[0]
+        jahre = [int(treffer) for treffer in _JAHR_MUSTER.findall(stamm)]
+        return (max(jahre) if jahre else 0, eintrag[1])
+
+    return max(passend, key=schluessel)[0]
+
+
 def mappe_im_ordner(ordner: Path) -> Path | None:
     """Die Arbeitsmappe in ``ordner``, nach einer festen Regel gewählt.
 
@@ -201,18 +236,33 @@ def mappe_im_ordner(ordner: Path) -> Path | None:
         # Ordner weg, Netzlaufwerk nicht verbunden, keine Leserechte: alles
         # dasselbe wie "keine Mappe gefunden". Der Aufrufer zeigt den Ordner an.
         return None
-    if not dateien:
-        return None
 
-    def schluessel(pfad: Path) -> tuple[int, float]:
-        jahre = [int(treffer) for treffer in _JAHR_MUSTER.findall(pfad.stem)]
+    def mtime(pfad: Path) -> float:
         try:
-            mtime = pfad.stat().st_mtime
+            return pfad.stat().st_mtime
         except OSError:
-            mtime = 0.0
-        return (max(jahre) if jahre else 0, mtime)
+            return 0.0
 
-    return max(sorted(dateien), key=schluessel)
+    name = waehle_mappe([(pfad.name, mtime(pfad)) for pfad in dateien])
+    return ordner / name if name else None
+
+
+def pruefe_webdav_ordner(ordner: str) -> str | None:
+    """Fehlermeldung, wenn ``ordner`` als Ablage nicht taugt, sonst None.
+
+    Erlaubt sind Ordner unter ``Files`` (eigene Dateien) und unter
+    ``Groups/<Gruppe>``. ``Groups`` selbst nicht: dort legt IServ nur die
+    Gruppenordner an, niemand sonst darf hinein schreiben. Die oberste Ebene
+    (``Homepage``, ``Print``, ``Temp`` …) ist keine Ablage für Mappen.
+    """
+    teile = [teil for teil in ordner.strip().strip("/").split("/") if teil]
+    if any(teil in (".", "..") or "\\" in teil for teil in teile):
+        return f"Kein gültiger Ordner: {ordner!r}"
+    if not teile or teile[0] not in ("Files", "Groups"):
+        return "Bitte einen Ordner unter „Eigene Dateien“ (Files) oder „Gruppen“ (Groups) wählen."
+    if teile == ["Groups"]:
+        return "Bitte eine Gruppe oder einen Ordner darin wählen - „Gruppen“ selbst geht nicht."
+    return None
 
 
 @dataclass(frozen=True)
@@ -223,6 +273,11 @@ class Einstellungen:
     # Der im Programmfenster eingestellte Ordner. Gesetzt schlägt er die
     # Kandidatenliste (siehe Modul-Docstring "Ordner schlägt Kandidatenliste").
     excel_ordner: Path | None = None
+    # Der Ordner im WebDAV von IServ, z. B. "Groups/Buchausleihe Admins".
+    # Gesetzt schlägt er ``excel_ordner`` und die Kandidaten: die Mappen
+    # liegen dann nur dort (``app/ablage.py``), gelesen mit der Anmeldung aus
+    # dem Programmfenster.
+    webdav_ordner: str | None = None
     sicherheitsbestand: int = 5
     match_overrides: dict[str, str] = field(default_factory=dict)
     port: int = 8765
@@ -349,9 +404,13 @@ class Einstellungen:
         Gemeinsamer Kern von ``laden`` und ``laden_mit_benutzerkonfiguration``,
         damit beide Wege exakt dieselben Prüfungen durchlaufen.
         """
-        domain_fehler = pruefe_domain(str(roh.get("iserv_domain", "")))
-        if domain_fehler:
-            raise EinstellungsFehler(f"config.json: {domain_fehler}")
+        # Fehlt die Domain, ist das der erste Start: das Programmfenster fragt
+        # danach, bevor es eine Anmeldung zulässt. Steht eine da, muss sie taugen.
+        domain_roh = roh.get("iserv_domain")
+        if domain_roh is not None:
+            domain_fehler = pruefe_domain(str(domain_roh))
+            if domain_fehler:
+                raise EinstellungsFehler(f"config.json: {domain_fehler}")
 
         kandidaten = roh.get("excel_pfad_kandidaten")
         if not isinstance(kandidaten, list) or not kandidaten:
@@ -369,6 +428,14 @@ class Einstellungen:
                 "config.json: 'excel_ordner' muss ein nicht leerer Textpfad sein "
                 "(oder fehlen, dann gilt 'excel_pfad_kandidaten')."
             )
+
+        webdav_roh = roh.get("webdav_ordner")
+        if webdav_roh is not None:
+            if not isinstance(webdav_roh, str):
+                raise EinstellungsFehler("config.json: 'webdav_ordner' muss ein Text sein.")
+            webdav_fehler = pruefe_webdav_ordner(webdav_roh)
+            if webdav_fehler:
+                raise EinstellungsFehler(f"config.json: 'webdav_ordner': {webdav_fehler}")
 
         blatt = roh.get("blatt_raster")
         if not isinstance(blatt, str) or not blatt.strip():
@@ -430,10 +497,12 @@ class Einstellungen:
         unbekannt = tuple(sorted(schluessel for schluessel in roh if schluessel not in _BEKANNTE_SCHLUESSEL))
 
         return cls(
-            iserv_domain=str(roh["iserv_domain"]),
+            iserv_domain=str(domain_roh) if domain_roh is not None else "",
             excel_pfad_kandidaten=tuple(Path(str(k)) for k in kandidaten),
             blatt_raster=str(blatt),
             excel_ordner=Path(ordner_roh.strip()) if isinstance(ordner_roh, str) else None,
+            webdav_ordner=(webdav_roh.strip().strip("/") if isinstance(webdav_roh, str)
+                           else None),
             sicherheitsbestand=stock,
             match_overrides=dict(overrides),
             port=port,
@@ -458,6 +527,9 @@ class Einstellungen:
         und nicht nur die ausgelieferten Vorschläge.
         """
         eintraege: list[tuple[Path, bool]] = []
+        if self.webdav_ordner is not None:
+            # Die Mappe liegt im WebDAV; auf der Platte wird nicht gesucht.
+            return eintraege
         if self.excel_ordner is not None:
             gefunden = mappe_im_ordner(self.excel_ordner)
             eintraege.append((gefunden, True) if gefunden else (self.excel_ordner, False))
@@ -482,6 +554,8 @@ class Einstellungen:
         dem ersten Erzeugen gibt es sie nicht, und dann ist genau dieser Pfad
         die Antwort auf die Frage, wo sie entstehen wird.
         """
+        if self.webdav_ordner is not None:
+            return None
         if self.excel_ordner is not None:
             return self.excel_ordner / self.mehrjahresbaende_datei
         mappe = self.excel_pfad()
@@ -495,18 +569,29 @@ class Einstellungen:
         zurück, wenn es die Datei noch nicht gibt: vor dem ersten Abgleich ist
         genau er die Antwort auf die Frage, wo sie entstehen wird.
         """
+        if self.webdav_ordner is not None:
+            return None
         ordner = self.excel_ordner
         if ordner is None:
             mappe = self.excel_pfad()
             if mappe is None:
                 return None
             ordner = mappe.parent
-        name = self.buchplanung_datei.replace("{schuljahr}", schuljahr.replace("/", "-").strip())
-        return ordner / name
+        return ordner / self.buchplanung_name(schuljahr)
 
-    def bestand_config(self) -> BestandConfig:
-        """Übersetzt in die Konfiguration der Bibliothek (englische Feldnamen)."""
-        pfad = self.excel_pfad()
+    def buchplanung_name(self, schuljahr: str) -> str:
+        """Der Dateiname der Planungsdatei eines Schuljahrs, ohne Ordner."""
+        return self.buchplanung_datei.replace("{schuljahr}", schuljahr.replace("/", "-").strip())
+
+    def bestand_config(self, *, excel_path: Path | None = None) -> BestandConfig:
+        """Übersetzt in die Konfiguration der Bibliothek (englische Feldnamen).
+
+        ``excel_path`` setzt den Pfad, wenn die Mappe nicht unter einem
+        Dateipfad liegt (WebDAV): der Abruf liest sie ohnehin über die Ablage
+        und braucht aus der Konfiguration nur Blatt, Sicherheitsbestand und
+        Zuordnungen.
+        """
+        pfad = excel_path or self.excel_pfad()
         if pfad is None:
             raise EinstellungsFehler("Keine der eingetragenen Excel-Dateien wurde gefunden.")
         return BestandConfig(
@@ -522,6 +607,7 @@ def speichere_benutzerwerte(
     *,
     iserv_domain: str | None = None,
     excel_ordner: Path | None = None,
+    webdav_ordner: str | None = None,
 ) -> Einstellungen:
     """Schreibt geänderte Einstellungen in die Benutzerkonfiguration zurück.
 
@@ -539,6 +625,10 @@ def speichere_benutzerwerte(
     Eine Funktion für alle Schlüssel, damit die Stelle, die atomar in das
     Overlay schreibt, eine bleibt.
 
+    ``excel_ordner`` und ``webdav_ordner`` schließen einander aus: wer den
+    einen einstellt, entfernt den anderen. Es gilt immer der zuletzt gewählte
+    Ort, und in der Datei steht nie ein zweiter, der nur scheinbar gilt.
+
     Gibt die neuen Einstellungen zurück; der Aufrufer ersetzt damit
     ``app.state.einstellungen``.
     """
@@ -550,11 +640,18 @@ def speichere_benutzerwerte(
         )
     ziel = Path(ziel)
 
+    if excel_ordner is not None and webdav_ordner is not None:
+        raise EinstellungsFehler("Nur ein Ordner auf einmal: auf dem Rechner oder in IServ.")
     aenderungen: dict[str, str] = {}
+    entfernen: tuple[str, ...] = ()
     if iserv_domain is not None:
         aenderungen["iserv_domain"] = iserv_domain
     if excel_ordner is not None:
         aenderungen["excel_ordner"] = str(excel_ordner)
+        entfernen = ("webdav_ordner",)
+    if webdav_ordner is not None:
+        aenderungen["webdav_ordner"] = webdav_ordner.strip().strip("/")
+        entfernen = ("excel_ordner",)
     if not aenderungen:
         return einstellungen
 
@@ -569,10 +666,13 @@ def speichere_benutzerwerte(
             vorhanden = {}
 
     vorhanden.update(aenderungen)
+    for schluessel in entfernen:
+        vorhanden.pop(schluessel, None)
     _schreibe_json_atomar(ziel, vorhanden)
 
-    return replace(
-        einstellungen,
-        iserv_domain=iserv_domain or einstellungen.iserv_domain,
-        excel_ordner=excel_ordner or einstellungen.excel_ordner,
-    )
+    neu = replace(einstellungen, iserv_domain=iserv_domain or einstellungen.iserv_domain)
+    if excel_ordner is not None:
+        neu = replace(neu, excel_ordner=excel_ordner, webdav_ordner=None)
+    if webdav_ordner is not None:
+        neu = replace(neu, webdav_ordner=aenderungen["webdav_ordner"], excel_ordner=None)
+    return neu

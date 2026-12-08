@@ -55,6 +55,11 @@ _LOCKINFO = (
 _XML = {"Content-Type": "application/xml; charset=utf-8"}
 
 
+def basis_fuer(domain: str) -> str:
+    """Die WebDAV-Adresse von IServ zu einer Domain: ``https://<domain>/webdav/``."""
+    return f"https://{domain.strip().strip('/')}/webdav/"
+
+
 class AnmeldungAbgelehnt(RuntimeError):
     """IServ nimmt Benutzername oder Passwort nicht an - HTTP 401."""
 

@@ -38,7 +38,7 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -390,7 +390,7 @@ def raster_blatt(wb: Workbook, blattname: str) -> Worksheet:
 ERFORDERLICHE_ZUSATZBLAETTER = ("bestellt", "zu Bestellen")
 
 
-def validiere_excel_mappe(pfad: Path, blatt_raster: str) -> None:
+def validiere_excel_mappe(pfad: Path | Callable[[], Workbook], blatt_raster: str) -> None:
     """Prüft eine **neu ausgewählte** Datei auf die Struktur, die das Dashboard braucht.
 
     Läuft vor dem Schreiben der Konfiguration. So kann keine beliebige
@@ -401,9 +401,13 @@ def validiere_excel_mappe(pfad: Path, blatt_raster: str) -> None:
     Jeder Fehlschlag wird zu :class:`MappeUngeeignet` mit Klartext. Auch das
     fehlende Raster-Blatt: an dieser Stelle ist es keine kaputte Mappe des
     Servers, sondern eine falsch ausgewählte Datei.
+
+    Statt eines Pfads darf ``pfad`` auch eine Funktion sein, die die Mappe lädt
+    - so prüft ``POST /api/einstellungen`` eine Mappe im WebDAV
+    (``WebdavDatei.lade``) nach denselben Regeln.
     """
     try:
-        wb = lade_mappe(pfad)
+        wb = pfad() if callable(pfad) else lade_mappe(pfad)
         ws = raster_blatt(wb, blatt_raster)
         fehlend = [b for b in ERFORDERLICHE_ZUSATZBLAETTER if b not in wb.sheetnames]
         if fehlend:

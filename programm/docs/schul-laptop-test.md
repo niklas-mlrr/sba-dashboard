@@ -117,7 +117,11 @@ Menschen — die frühere Fehlmeldung des Testskripts kam genau daher.
 | A1 | `START.bat` doppelklicken | Fenster öffnet sich, keine Admin-Abfrage, keine Firewall-Abfrage | Uhrzeit Start |
 | A2 | Warten, bis der Browser aufgeht | Liste ist sichtbar oder die Einrichtungsseite | **Dauer in Sekunden** |
 | A2b | Das **Programmfenster** ansehen | Es ist da, zeigt Server und Ordner, und die Knöpfe „Seite öffnen" und „Beenden" | ob es lesbar ist, Schriftgröße |
-| A2c | Zahnrad ⚙ → „Durchsuchen…" | Windows-Ordnerauswahl geht auf; ausgewählter Ordner steht danach im Feld | ob der Netzlaufwerk-Ordner darin auffindbar ist |
+| A2a | Erster Start ohne Benutzerkonfiguration | Fenster fragt zuerst nach der IServ-Domain; nach „Weiter" Bedienansicht mit „Server: …" | ob der Hinweis „ohne https://" verstanden wird |
+| A2b2 | Anmelden, solange kein Ordner eingestellt ist | Ordnerbrowser „Ordner im IServ wählen" geht von selbst auf; oben nur „Eigene Dateien" und „Gruppen"; „Gruppen" selbst nicht wählbar | Dauer bis der Baum steht |
+| A2b3 | Im Browser eine Gruppe aufklappen, Ordner mit der Mappe markieren, „Auswählen" | Unter dem Baum „Gefundene Mappe: …"; danach im Fenster „Ordner: IServ › Groups/…" und die Mappe | Sekunden bis zur Liste im Browser |
+| A2b4 | Im Browser „Neuer Ordner…" unter „Eigene Dateien" | Ordner erscheint im Baum und in IServ unter Dateien | — |
+| A2c | Zahnrad ⚙ → „Auf diesem Rechner…" | Windows-Ordnerauswahl geht auf; danach steht der Ordner unter „Ordner der Mappen" | ob der Netzlaufwerk-Ordner darin auffindbar ist |
 | A3 | `tools\diagnose.py` laufen lassen | Rückgabewert 0 | Bericht anhängen |
 | A4 | Im Bericht: Zeilen „Paket ausleihe" / „Paket bestand" | beide `ok`, Text „installiert" | Textzeile |
 | A5 | Im Bericht: Zeile „PYTHONPATH" | `ok`, „nicht gesetzt" | — |

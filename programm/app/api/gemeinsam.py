@@ -13,6 +13,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
 
+from ..ablage import ablageort
 from ..konfiguration import lade_einstellungen
 from ..settings import Einstellungen
 
@@ -58,6 +59,13 @@ def keine_datei(einstellungen: Einstellungen) -> JSONResponse:
     Die geprüften Pfade gehören mit hinein: "keine Datei gefunden" ohne die
     Angabe, *wo* gesucht wurde, ist auf einem Netzlaufwerk nicht zu klären.
     """
+    if einstellungen.webdav_ordner is not None:
+        ort = ablageort(einstellungen)
+        return JSONResponse(
+            {"fehler": f"Im eingestellten IServ-Ordner liegt keine Excel-Datei: {ort}",
+             "geprueft": [ort]},
+            status_code=503,
+        )
     return JSONResponse(
         {"fehler": "Keine der eingetragenen Excel-Dateien wurde gefunden.",
          "geprueft": [str(p) for p, _ in einstellungen.gepruefte_pfade()]},

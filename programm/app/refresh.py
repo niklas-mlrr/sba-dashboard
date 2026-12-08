@@ -6,6 +6,7 @@ Tests und mehrere App-Instanzen beeinflussen einander nicht.
 """
 from __future__ import annotations
 
+import contextvars
 import threading
 import uuid
 from collections.abc import Callable
@@ -205,9 +206,13 @@ class RefreshManager:
         with self._zustand_lock:
             self._aktueller = Lauf(job_id=job_id, gestartet=datetime.now().replace(microsecond=0))
 
+        # Der Thread bekommt den Kontext der Anfrage mit, und damit die
+        # Anmeldung, über die die Ablage eine Mappe im WebDAV erreicht
+        # (``app.ablage.zugang``). Ein nackter Thread begänne mit leerem Kontext.
+        kontext = contextvars.copy_context()
         threading.Thread(
-            target=self._lauf,
-            args=(einstellungen, client, sy_id),
+            target=kontext.run,
+            args=(self._lauf, einstellungen, client, sy_id),
             name=f"sba-refresh-{job_id[:8]}",
             daemon=True,
         ).start()
@@ -249,7 +254,7 @@ class RefreshManager:
             if datei is None:
                 self._abschluss(fehler="Die Excel-Datei wurde nicht gefunden.", fehlercode=503)
                 return
-            config = einstellungen.bestand_config()
+            config = einstellungen.bestand_config(excel_path=datei.cache_anker)
             warnungen: list[str] = []
 
             def fortschritt(event: str, payload: dict) -> None:

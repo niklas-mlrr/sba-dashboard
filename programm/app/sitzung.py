@@ -16,15 +16,21 @@ diese Klasse nicht einhalten könnte.
 Was sie stattdessen zusagt, und was die Tests in ``tests/test_sitzung.py``
 festhalten:
 
-* **Genau ein Besitzer.** Das Passwort liegt im Client-Objekt und sonst
-  nirgends - nicht in einem Feld dieser Klasse, nicht in ``app.state``, nicht
-  im Fortschrittszustand des Abrufs, nicht in einer Antwort und nicht im Log.
+* **Zwei Besitzer, eine Lebensdauer.** Das Passwort liegt im Client-Objekt und
+  in der WebDAV-``Verbindung`` (``app/webdav.py``), über die die Mappen im
+  IServ gelesen und gespeichert werden (seit 2026-12-08). Beide entstehen bei
+  derselben Anmeldung und fallen gemeinsam weg - beim Abmelden wie beim
+  Zeitschloss. Sonst liegt es nirgends: nicht in einem Feld dieser Klasse,
+  nicht in ``app.state``, nicht im Fortschrittszustand des Abrufs, nicht in
+  einer Antwort und nicht im Log.
 * **Nie auf der Platte.** Anders als Server und Ordner (die in der
   Benutzerkonfiguration landen, siehe ``app/settings.py``) wird hiervon nichts
   gespeichert.
-* **Ein Zeitschloss.** Nach :data:`ABLAUF_SEKUNDEN` ohne Abruf wird der Client
-  verworfen. Das ist der einzige wirksame Hebel auf die Liegezeit: er verkürzt
-  sie von "bis der Laptop abends zuklappt" auf die tatsächliche Arbeitsphase.
+* **Ein Zeitschloss.** Nach :data:`ABLAUF_SEKUNDEN` ohne Benutzung werden
+  Client und Verbindung verworfen. Benutzung ist ein Abruf, ein Entscheid in
+  der Änderungsliste und jeder Zugriff auf eine Mappe im WebDAV. Das ist der
+  einzige wirksame Hebel auf die Liegezeit: er verkürzt sie von "bis der
+  Laptop abends zuklappt" auf die tatsächliche Arbeitsphase.
 
 Was **nicht** zugesagt wird, und zwar bewusst nicht: dass das Passwort nach dem
 Verwerfen aus dem Speicher verschwunden *ist*. Python-Strings sind
@@ -41,9 +47,17 @@ from collections.abc import Callable
 from typing import Any
 
 from .refresh import AusleiheProtokoll, ClientFabrik, melde_an
-from .settings import Einstellungen
+from .settings import Einstellungen, EinstellungsFehler
+from .webdav import Verbindung, basis_fuer
 
-# Dreißig Minuten ohne Abruf. Lang genug, dass eine Arbeitsphase nicht
+VerbindungsFabrik = Callable[[str, str, str], Verbindung]
+
+
+def webdav_verbindung(domain: str, benutzer: str, passwort: str) -> Verbindung:
+    """Die Verbindung zum WebDAV der Schule, mit derselben Anmeldung wie der Abruf."""
+    return Verbindung(basis_fuer(domain), benutzer, passwort)
+
+# Dreißig Minuten ohne Benutzung. Lang genug, dass eine Arbeitsphase nicht
 # unterbrochen wird, kurz genug, dass ein vergessenes Fenster über Nacht kein
 # Passwort mehr hält.
 ABLAUF_SEKUNDEN = 30 * 60
@@ -90,11 +104,16 @@ class Anmeldung:
         *,
         ablauf_sekunden: int | None = None,
         zeit: Callable[[], float] = time.monotonic,
+        verbindungs_fabrik: VerbindungsFabrik = webdav_verbindung,
     ) -> None:
         self._lock = threading.Lock()
         self._zeit = zeit
         self._ablauf = ablauf_sekunden if ablauf_sekunden is not None else _ablauf_aus_umgebung()
+        # Einsetzbar, damit die Tests gegen einen lokalen wsgidav laufen statt
+        # gegen https://<domain>/webdav/.
+        self._verbindungs_fabrik = verbindungs_fabrik
         self._client: AusleiheProtokoll | None = None
+        self._verbindung: Verbindung | None = None
         self._benutzer: str | None = None
         self._zuletzt = 0.0
 
@@ -116,20 +135,34 @@ class Anmeldung:
         bestehende Anmeldung unangetastet - ein Tippfehler im zweiten Versuch
         wirft niemanden aus einer laufenden Sitzung.
         """
+        if not einstellungen.iserv_domain:
+            raise EinstellungsFehler(
+                "Es ist noch keine IServ-Domain eingestellt. Bitte zuerst die Domain "
+                "der Schule eingeben."
+            )
         client = melde_an(
             einstellungen.iserv_domain, benutzer, passwort, client_factory=client_factory,
         )
+        # Baut nur das Objekt, geht nicht ins Netz: eine falsche Anmeldung hat
+        # der Abruf-Client eben schon abgewiesen.
+        verbindung = self._verbindungs_fabrik(einstellungen.iserv_domain, benutzer, passwort)
         with self._lock:
             self._client = client
+            self._verbindung = verbindung
             self._benutzer = benutzer
             self._zuletzt = self._zeit()
 
     def abmelden(self) -> None:
-        """Verwirft den Client - und damit den einzigen Besitzer des Passworts."""
+        """Verwirft Client und Verbindung - die beiden Besitzer des Passworts."""
         with self._lock:
-            self._client = None
-            self._benutzer = None
-            self._zuletzt = 0.0
+            self._verwerfe()
+
+    def _verwerfe(self) -> None:
+        """Nur unter Lock."""
+        self._client = None
+        self._verbindung = None
+        self._benutzer = None
+        self._zuletzt = 0.0
 
     # ── Benutzung ────────────────────────────────────────────────────────────
 
@@ -145,6 +178,18 @@ class Anmeldung:
         """
         with self._lock:
             return self._benutze()
+
+    def verbindung(self) -> Verbindung:
+        """Die WebDAV-Verbindung der Anmeldung; zählt als Benutzung.
+
+        Jeder Zugriff auf eine Mappe im WebDAV geht hierüber
+        (``app/ablage.py``). Wer am Dashboard arbeitet, ohne abzurufen, soll
+        nach dreißig Minuten nicht plötzlich vor einer leeren Seite stehen.
+        """
+        with self._lock:
+            self._benutze()
+            assert self._verbindung is not None
+            return self._verbindung
 
     def benutzer(self) -> str:
         """Wer angemeldet ist - das Kürzel, mit dem ein Antrag entschieden wird.
@@ -166,10 +211,9 @@ class Anmeldung:
                 "Nicht bei IServ angemeldet. Bitte im Programmfenster anmelden."
             )
         if self._verfallen():
-            self._client = None
-            self._benutzer = None
+            self._verwerfe()
             raise Abgelaufen(
-                f"Die Anmeldung ist nach {self._ablauf // 60} Minuten ohne Abruf "
+                f"Die Anmeldung ist nach {self._ablauf // 60} Minuten ohne Benutzung "
                 "abgelaufen. Bitte im Programmfenster erneut anmelden."
             )
         self._zuletzt = self._zeit()
@@ -184,8 +228,7 @@ class Anmeldung:
         """
         with self._lock:
             if self._client is not None and self._verfallen():
-                self._client = None
-                self._benutzer = None
+                self._verwerfe()
             angemeldet = self._client is not None
             return {
                 "angemeldet": angemeldet,

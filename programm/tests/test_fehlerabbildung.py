@@ -31,8 +31,11 @@ def _zeile(client: TestClient) -> tuple[str, float]:
     ("/api/cell", {"key": "x", "spalte": "bestellt"}, "Änderungszeit"),
     ("/api/anmeldung", {}, "Benutzername und Passwort"),
     ("/api/anmeldung", {"benutzer": "  ", "passwort": "x"}, "Benutzername und Passwort"),
-    ("/api/einstellungen", {}, "Adresse des IServ-Servers"),
-    ("/api/einstellungen", {"server": "beispiel-schule.de"}, "Ordner"),
+    ("/api/einstellungen", {}, "nichts zum Speichern"),
+    ("/api/einstellungen", {"server": "  "}, "Adresse des IServ-Servers"),
+    ("/api/einstellungen", {"ordner": " "}, "Ordner"),
+    ("/api/einstellungen", {"webdav_ordner": " "}, "Ordner im IServ"),
+    ("/api/webdav/ordner", {"pfad": "Files", "name": " "}, "Namen"),
 ])
 def test_ungueltiger_koerper_ist_400_mit_deutschem_text(client, pfad, nutzlast, erwartet):
     antwort = client.post(pfad, json=nutzlast)
