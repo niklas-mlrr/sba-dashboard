@@ -597,6 +597,28 @@ def phase_schreiben(dav: Dav, testordner: str, bericht: Bericht) -> None:
             bericht.notiere("UNLOCK", OK if sperr_token is None else FEHLER,
                             f"HTTP {antwort.status_code}")
 
+        # LOCK auf eine Datei, die es nicht gibt. RFC 4918 erlaubt dem Server,
+        # dabei eine leere Datei anzulegen. Speichert Excel am Mac über Finder,
+        # fehlt die Mappe ein paar Sekunden (gemessen 2026-12-08); ein LOCK in
+        # diesem Fenster dürfte dann keine 0-Byte-Mappe hinterlassen.
+        fehlt = t + "gibt-es-nicht.xlsx"
+        antwort = dav.anfrage("LOCK", fehlt, data=_LOCKINFO.encode(), headers={
+            "Timeout": "Second-60", "Content-Type": "application/xml; charset=utf-8"})
+        token = antwort.headers.get("Lock-Token", "").strip()
+        _, e = dav.propfind(fehlt, "0")
+        if e:
+            groesse = e[0].groesse
+            bericht.notiere("LOCK auf fehlende Datei", WARNUNG,
+                            f"HTTP {antwort.status_code} - legt eine Datei an ({groesse} Byte); "
+                            "das Dashboard darf nie eine fehlende Mappe sperren")
+        else:
+            bericht.notiere("LOCK auf fehlende Datei", OK,
+                            f"HTTP {antwort.status_code} - es entsteht keine Datei")
+        if token:
+            dav.anfrage("UNLOCK", fehlt, headers={"Lock-Token": token})
+        if e:
+            dav.anfrage("DELETE", fehlt)
+
         # Umlaute im Dateinamen
         name = "Bücherlisten Prüfung äöüß.xlsx"
         antwort = dav.anfrage("PUT", t + name, data=inhalt_d)
