@@ -13,15 +13,24 @@ nicht jede Stelle, die eine Mappe anfasst, zwei Wege kennen muss, geht alles
 * ``geoeffnet`` / ``geoeffnet_von``: ist die Mappe gerade in Excel offen?
 * ``cache_anker``: der Pfad, nach dem sich der Sidecar-Cache richtet.
 
-:class:`PfadDatei` ist die einzige Umsetzung bisher und ruft genau die
-Funktionen aus ``app/excel.py`` auf, die vorher direkt benutzt wurden - am
-Verhalten ändert sich nichts.
+:class:`PfadDatei` ruft genau die Funktionen aus ``app/excel.py`` auf, die
+vorher direkt benutzt wurden - am Verhalten ändert sich nichts.
+:class:`WebdavDatei` liest und schreibt dieselbe Mappe über das WebDAV von
+IServ (``app/webdav.py``); den Ablauf beim Speichern begründet
+``docs/roadmap.md``, Umbauplan Schritt 2.
 """
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
-from dataclasses import dataclass
-from pathlib import Path
+import hashlib
+import threading
+import time
+import uuid
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass, field
+from datetime import datetime
+from io import BytesIO
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from openpyxl import Workbook, load_workbook
@@ -29,12 +38,18 @@ from openpyxl import Workbook, load_workbook
 from .excel import (
     Dateizustand,
     ExcelFehlt,
+    Gesperrt,
+    Konflikt,
+    _benutzer_aus_sperrdatei,
     arbeitsmappe_sperren,
     lade_mappe,
     speichere_mappe,
     sperr_benutzer,
     sperrdatei,
+    sperrtext,
 )
+from .paths import lokaler_cache_ordner
+from .webdav import APPLE_BESITZER, SPERR_BESITZER, Eintrag, Sperre, Verbindung
 
 if TYPE_CHECKING:
     from .settings import Einstellungen
@@ -130,6 +145,400 @@ class PfadDatei:
         return sperr_benutzer(self.pfad)
 
 
+# ── WebDAV ───────────────────────────────────────────────────────────────────
+
+_webdav_schloesser_guard = threading.Lock()
+_webdav_schloesser: dict[str, threading.Lock] = {}
+
+
+def _webdav_schloss(url: str) -> threading.Lock:
+    """Das Schloss dieses Prozesses für eine Mappe: Threads nacheinander."""
+    with _webdav_schloesser_guard:
+        return _webdav_schloesser.setdefault(url, threading.Lock())
+
+
+def _ist_dashboard(besitzer: str) -> bool:
+    return SPERR_BESITZER in besitzer
+
+
+def _als_bytes(wb: Workbook) -> bytes:
+    puffer = BytesIO()
+    wb.save(puffer)
+    return puffer.getvalue()
+
+
+def _name_aus_libreoffice(roh: bytes) -> str | None:
+    """``.~lock.<Mappe>#``: "Name,Benutzer,Rechner,Zeit,Profil;" - der Name zuerst."""
+    felder = roh.decode("utf-8", "replace").split(",")
+    for feld in felder[:2]:
+        if feld.strip() and feld.strip().isprintable():
+            return feld.strip()
+    return None
+
+
+@dataclass(eq=False)
+class WebdavDatei:
+    """Eine Mappe im WebDAV von IServ, z. B. ``Files/Bestand 2026.xlsx``.
+
+    Was IServ nicht leistet, ersetzt der Ablauf (gemessen 2026-12-03 bis
+    2026-12-08, ``docs/roadmap.md``):
+
+    * **Kein ETag:** Versionsstand ist ``getlastmodified``, sekundengenau.
+    * **Die WebDAV-Sperre sieht Excel über SMB nicht**, und Excel über SMB
+      sieht sie nicht. Verlässlich ist nur die ``~$``-Datei; vor jedem
+      Schreiben wird deshalb nach ihr gesehen. Die eigene Sperre schützt gegen
+      ein zweites Dashboard und gegen Excel über ein WebDAV-Laufwerk.
+    * **Die Mappe kann für ein paar Sekunden fehlen**, während Excel am Mac
+      über Finder-WebDAV speichert. Fehlt sie, wird gewartet und neu
+      gelesen - nie gesperrt (ein LOCK auf eine fehlende Datei darf eine
+      leere anlegen) und nie neu angelegt.
+    * **0 Byte ist nie Erfolg:** jede hochgeladene Datei wird nachgemessen.
+    """
+
+    verbindung: Verbindung
+    pfad: str
+    # Wie lange auf eine Mappe gewartet wird, die gerade fehlt (Finder ersetzt
+    # sie gemessen ~5 s lang), und in welchem Takt nachgesehen wird.
+    warte_fehlend: float = 10.0
+    takt: float = 1.0
+    # Wie lange ein anderes Dashboard die Mappe sperren darf, bevor 423 kommt -
+    # dieselbe Wartezeit wie ``arbeitsmappe_sperren`` im Pfadbetrieb.
+    warte_dashboard: float = 30.0
+    _sperre: Sperre | None = field(default=None, init=False, repr=False)
+    _erwartet: float | None = field(default=None, init=False, repr=False)
+    _im_zug: bool = field(default=False, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self.pfad = self.pfad.strip("/")
+        if not self.pfad or self.pfad.endswith((".", "/")):
+            raise ValueError(f"Kein Dateipfad: {self.pfad!r}")
+
+    def __str__(self) -> str:
+        return self.ort
+
+    @property
+    def name(self) -> str:
+        return self.pfad.rsplit("/", 1)[-1]
+
+    @property
+    def ordner(self) -> str:
+        return self.pfad.rsplit("/", 1)[0] if "/" in self.pfad else ""
+
+    @property
+    def url(self) -> str:
+        return self.verbindung.url(self.pfad)
+
+    @property
+    def ort(self) -> str:
+        return self.verbindung.basis + self.pfad
+
+    @property
+    def cache_anker(self) -> Path:
+        """Der Cache liegt bei WebDAV nur auf diesem Rechner, je Adresse ein Ordner."""
+        digest = hashlib.sha256(self.url.encode("utf-8")).hexdigest()[:16]
+        anker = lokaler_cache_ordner() / "webdav" / digest / self.name
+        anker.parent.mkdir(parents=True, exist_ok=True)
+        return anker
+
+    # ── Lesen ────────────────────────────────────────────────────────────────
+
+    def _liste(self) -> dict[str, Eintrag]:
+        liste = self.verbindung.liste(self.ordner)
+        if liste is None:
+            raise ExcelFehlt(f"Ordner nicht gefunden: {self.verbindung.basis}{self.ordner}")
+        return liste
+
+    def _sperrdateien(self) -> tuple[str, str]:
+        return f"~${self.name}", f".~lock.{self.name}#"
+
+    def _liste_mit_mappe(self, *, warten: bool = True) -> tuple[dict[str, Eintrag], Eintrag | None]:
+        """Ordnerliste und Eintrag der Mappe; fehlt sie, kurz warten.
+
+        Ohne ``warten`` nur dann, wenn eine ``~$``-Datei zeigt, dass Excel die
+        Mappe offen hat - dann ist ein Fehlen ein Speichern, kein Löschen.
+        """
+        ende = time.monotonic() + self.warte_fehlend
+        while True:
+            liste = self._liste()
+            eintrag = liste.get(self.name)
+            if eintrag is not None:
+                return liste, eintrag
+            offen = any(n in liste for n in self._sperrdateien())
+            if not (warten or offen) or time.monotonic() >= ende:
+                return liste, None
+            time.sleep(self.takt)
+
+    def gibt_es(self) -> bool:
+        return self._liste_mit_mappe(warten=False)[1] is not None
+
+    def zustand(self) -> Dateizustand:
+        _, eintrag = self._liste_mit_mappe()
+        if eintrag is None:
+            raise ExcelFehlt(f"Excel-Datei nicht gefunden: {self.ort}")
+        if eintrag.mtime is None:
+            raise ExcelFehlt(f"IServ nennt für {self.ort} keine Änderungszeit.")
+        return Dateizustand(pfad=PurePosixPath(self.pfad), mtime=eintrag.mtime,
+                            geaendert=datetime.fromtimestamp(eintrag.mtime))
+
+    def lade(self, *, nur_werte: bool = False) -> Workbook:
+        """GET; fehlt die Mappe (404) oder ist sie leer, einmal nach kurzer Zeit neu."""
+        ende = time.monotonic() + self.warte_fehlend
+        while True:
+            roh = self.verbindung.hole(self.pfad)
+            if roh or time.monotonic() >= ende:
+                break
+            time.sleep(self.takt)
+        if roh is None:
+            raise ExcelFehlt(f"Excel-Datei nicht gefunden: {self.ort}")
+        if not roh:
+            raise ExcelFehlt(f"Die Excel-Datei ist leer (0 Byte): {self.ort}. "
+                             "Die letzte gute Fassung liegt im Ordner backups.")
+        return load_workbook(BytesIO(roh), data_only=nur_werte)
+
+    # ── Geöffnet? ────────────────────────────────────────────────────────────
+
+    def _fremde_sperren(self, eintrag: Eintrag | None) -> list[str]:
+        if eintrag is None:
+            return []
+        return [b for b in eintrag.sperr_besitzer if not _ist_dashboard(b)]
+
+    def _wer(self, liste: dict[str, Eintrag]) -> str | None:
+        """Wer die Mappe offen hat: ``~$``-Name, sonst Besitzer der WebDAV-Sperre.
+
+        Excel über ein Windows-WebDAV-Laufwerk lässt die ``~$``-Datei leer, nennt
+        aber den IServ-Benutzer als Sperrbesitzer; Finder am Mac nennt nur sich.
+        """
+        excel, libreoffice = self._sperrdateien()
+        for sperrname, lesen in ((excel, _benutzer_aus_sperrdatei),
+                                 (libreoffice, _name_aus_libreoffice)):
+            if sperrname in liste:
+                roh = self.verbindung.hole(f"{self.ordner}/{sperrname}") or b""
+                name = lesen(roh[:4096])
+                if name:
+                    return name
+        for besitzer in self._fremde_sperren(liste.get(self.name)):
+            if besitzer == APPLE_BESITZER:
+                return "jemandem an einem Mac"
+            if besitzer:
+                return besitzer
+        return None
+
+    def _ist_offen(self, liste: dict[str, Eintrag]) -> bool:
+        return (any(n in liste for n in self._sperrdateien())
+                or bool(self._fremde_sperren(liste.get(self.name))))
+
+    def geoeffnet(self) -> bool:
+        return self._ist_offen(self._liste())
+
+    def geoeffnet_von(self) -> str | None:
+        liste = self._liste()
+        return self._wer(liste) if self._ist_offen(liste) else None
+
+    def _pruefe_nicht_offen(self, liste: dict[str, Eintrag]) -> None:
+        """Gesperrt, sobald ``~$``/``.~lock`` daneben liegt (Excel über SMB)."""
+        if any(n in liste for n in self._sperrdateien()):
+            wer = self._wer(liste)
+            raise Gesperrt(sperrtext(wer), wer)
+
+    # ── Sperren und Speichern ────────────────────────────────────────────────
+
+    def _hole_sperre(self) -> None:
+        """LOCK, eingerahmt von zwei Blicken in den Ordner (Umbauplan Schritt 2)."""
+        ende = time.monotonic() + self.warte_dashboard
+        while True:
+            liste, eintrag = self._liste_mit_mappe()
+            if eintrag is None:
+                # Nicht sperren: ein LOCK auf die fehlende Datei könnte eine
+                # leere anlegen (RFC 4918 erlaubt es, wsgidav tut es).
+                raise ExcelFehlt(f"Excel-Datei nicht gefunden: {self.ort}")
+            self._pruefe_nicht_offen(liste)
+            sperre = self.verbindung.sperre(self.pfad)
+            if sperre is None:
+                besitzer = eintrag.sperr_besitzer or ("",)
+                if all(_ist_dashboard(b) for b in besitzer) and any(besitzer):
+                    if time.monotonic() < ende:
+                        time.sleep(self.takt)
+                        continue
+                    raise Gesperrt("Ein anderes SBA Dashboard bearbeitet die Datei noch. "
+                                   "Bitte erneut versuchen.")
+                wer = self._wer(self._liste())
+                raise Gesperrt(sperrtext(wer), wer)
+
+            liste = self._liste()
+            eintrag = liste.get(self.name)
+            if eintrag is None or not eintrag.groesse:
+                # Zwischen Blick und LOCK verschwunden: Finder ersetzt sie gerade
+                # (oder der LOCK hat eine leere Datei angelegt, die das Ersetzen
+                # gleich überschreibt). Freigeben, warten, von vorn.
+                self.verbindung.entsperre(self.pfad, sperre)
+                if time.monotonic() < ende:
+                    time.sleep(self.takt)
+                    continue
+                if eintrag is None:
+                    raise ExcelFehlt(f"Excel-Datei nicht gefunden: {self.ort}")
+                raise ExcelFehlt(f"Die Excel-Datei ist leer (0 Byte): {self.ort}. "
+                                 "Die letzte gute Fassung liegt im Ordner backups.")
+            try:
+                self._pruefe_nicht_offen(liste)
+            except Gesperrt:
+                self.verbindung.entsperre(self.pfad, sperre)
+                raise
+            self._sperre = sperre
+            self._erwartet = eintrag.mtime
+            return
+
+    @contextmanager
+    def _zug(self) -> Iterator[None]:
+        schloss = _webdav_schloss(self.url)
+        if not schloss.acquire(timeout=self.warte_dashboard):
+            raise Gesperrt("Ein anderer Dashboard-Schreibvorgang bearbeitet die Datei noch. "
+                           "Bitte erneut versuchen.")
+        try:
+            self._hole_sperre()
+            self._im_zug = True
+            yield
+        finally:
+            self._im_zug = False
+            if self._sperre is not None:
+                self.verbindung.entsperre(self.pfad, self._sperre)
+            self._sperre = None
+            self._erwartet = None
+            schloss.release()
+
+    def sperren(self) -> AbstractContextManager[None]:
+        return self._zug()
+
+    def _sichere(self) -> str:
+        """COPY nach ``backups/<Name>.<Zeit>.xlsx`` wie ``atomic_save_workbook``."""
+        ordner = f"{self.ordner}/backups" if self.ordner else "backups"
+        self.verbindung.lege_ordner_an(ordner)
+        stamm, punkt, endung = self.name.rpartition(".")
+        if not punkt:
+            stamm, endung = self.name, ""
+        zeit = datetime.now().strftime("%Y%m%d-%H%M%S")
+        endung = f".{endung}" if endung else ""
+        for zaehler in range(100):
+            zusatz = f"-{zaehler}" if zaehler else ""
+            name = f"{stamm}.{zeit}{zusatz}{endung}"
+            status = self.verbindung.kopiere(self.pfad, f"{ordner}/{name}")
+            if status in (201, 204):
+                return name
+            if status != 412:
+                raise Gesperrt(f"Die Sicherung ließ sich nicht anlegen (HTTP {status}). "
+                               "Die bisherige Fassung ist unverändert.")
+        raise Gesperrt("Die Sicherung ließ sich nicht anlegen. "
+                       "Die bisherige Fassung ist unverändert.")
+
+    def _kuerze_backups(self, behalten: int) -> None:
+        """Wie ``kuerze_backups``: die ältesten ``.xlsx`` im Ordner backups löschen."""
+        if behalten < 0:
+            return
+        ordner = f"{self.ordner}/backups" if self.ordner else "backups"
+        liste = self.verbindung.liste(ordner) or {}
+        dateien = [e for e in liste.values() if not e.ist_ordner and e.name.endswith(".xlsx")]
+        dateien.sort(key=lambda e: e.mtime or 0.0, reverse=True)
+        for eintrag in dateien[behalten:]:
+            self.verbindung.loesche(f"{ordner}/{eintrag.name}")
+
+    def _lade_hoch(self, inhalt: bytes, ziel: str, *, alt: float | None) -> None:
+        """PUT in eine Nachbardatei, nachmessen, dann per MOVE an ``ziel``.
+
+        Scheitert ein Schritt, wird die Nachbardatei gelöscht; die Mappe selbst
+        ist bis zum MOVE unberührt.
+
+        ``alt`` ist die Änderungszeit der Fassung, die ersetzt wird. Trägt die
+        neue dieselbe Sekunde, wird nach einer Sekunde noch einmal hochgeladen:
+        sonst sähe ein Dashboard, das die alte Fassung geladen hat, keinen
+        Unterschied und überschriebe die neue (``getlastmodified`` ist der
+        einzige Versionsstand, den IServ hergibt).
+        """
+        stamm = self.name.rpartition(".")[0] or self.name
+        nachbar = f"{self.ordner}/.{stamm}.sba-{uuid.uuid4().hex[:8]}.tmp".lstrip("/")
+        try:
+            for versuch in range(3):
+                status = self.verbindung.lege_ab(nachbar, inhalt)
+                if status not in (200, 201, 204):
+                    raise Gesperrt(f"Die Datei ließ sich nicht hochladen (HTTP {status}). "
+                                   "Die bisherige Fassung ist unverändert.")
+                angekommen = self.verbindung.eintrag(nachbar)
+                if angekommen is None or angekommen.groesse != len(inhalt):
+                    groesse = "nichts" if angekommen is None else f"{angekommen.groesse} Byte"
+                    raise Gesperrt(f"Beim Hochladen kam {groesse} statt {len(inhalt)} Byte "
+                                   "an. Die bisherige Fassung ist unverändert.")
+                if alt is None or angekommen.mtime != alt or versuch == 2:
+                    break
+                time.sleep(1.0)
+            status = self.verbindung.verschiebe(nachbar, ziel, sperre=self._sperre)
+            if status not in (201, 204):
+                raise Gesperrt(f"Die Datei ließ sich nicht ersetzen (HTTP {status}). "
+                               "Die bisherige Fassung ist unverändert.")
+        except BaseException:
+            try:
+                self.verbindung.loesche(nachbar)
+            except Exception:  # noqa: BLE001 - Aufräumen darf den eigentlichen Fehler nicht verdecken
+                pass
+            raise
+
+    def speichere(self, wb: Workbook, *, backups_behalten: int) -> str | None:
+        """Sichern und atomar ersetzen - immer unter der eigenen WebDAV-Sperre."""
+        if not self._im_zug:
+            with self.sperren():
+                return self.speichere(wb, backups_behalten=backups_behalten)
+        inhalt = _als_bytes(wb)
+        if self._sperre is None:
+            # Zweites Speichern im selben Zug: der MOVE davor hat die Sperre
+            # aufgehoben (am IServ gemessen). Neu sperren, Stand muss passen.
+            erwartet = self._erwartet
+            self._hole_sperre()
+            if self._erwartet != erwartet:
+                raise Konflikt("Die Datei wurde inzwischen an anderer Stelle geändert. "
+                               "Bitte die Seite neu laden.", self._erwartet or 0.0)
+        liste = self._liste()
+        self._pruefe_nicht_offen(liste)
+        eintrag = liste.get(self.name)
+        if eintrag is None or eintrag.mtime != self._erwartet:
+            raise Konflikt(
+                "Die Datei wurde inzwischen an anderer Stelle geändert. Bitte die Seite "
+                "neu laden und die Änderung erneut eintragen.",
+                (eintrag.mtime if eintrag else None) or 0.0,
+            )
+        backup = self._sichere()
+        self._lade_hoch(inhalt, self.pfad, alt=self._erwartet)
+        # Der MOVE hebt die Sperre auf (IServ und wsgidav); ein Server, der sie
+        # stehen lässt, bekommt hier das UNLOCK.
+        if self._sperre is not None:
+            self.verbindung.entsperre(self.pfad, self._sperre)
+            self._sperre = None
+        neu = self.verbindung.eintrag(self.pfad)
+        self._erwartet = neu.mtime if neu else None
+        self._kuerze_backups(backups_behalten)
+        return backup
+
+    def _lege_ordner_an(self) -> None:
+        """Fehlende Ordner auf dem Weg zur Mappe anlegen, vorhandene nie anfassen."""
+        teile = [t for t in self.ordner.split("/") if t]
+        fehlend: list[str] = []
+        while teile and self.verbindung.eintrag("/".join(teile) + "/") is None:
+            fehlend.insert(0, "/".join(teile))
+            teile.pop()
+        for ordner in fehlend:
+            self.verbindung.lege_ordner_an(ordner)
+
+    def lege_an(self, wb: Workbook) -> None:
+        """Neu anlegen - nie über eine Datei, die es inzwischen gibt."""
+        self._lege_ordner_an()
+        inhalt = _als_bytes(wb)
+        status = self.verbindung.lege_ab(self.pfad, inhalt, nur_neu=True)
+        if status == 412:
+            raise Konflikt("Die Datei ist inzwischen an anderer Stelle angelegt worden. "
+                           "Bitte die Seite neu laden.", 0.0)
+        if status not in (200, 201, 204):
+            raise Gesperrt(f"Die Datei ließ sich nicht anlegen (HTTP {status}).")
+        angekommen = self.verbindung.eintrag(self.pfad)
+        if angekommen is None or angekommen.groesse != len(inhalt):
+            raise Gesperrt("Die neue Datei kam nicht vollständig an. Bitte erneut versuchen.")
+
+
 def als_datei(ziel: Path | Datei) -> Datei:
     """Ein Pfad wird zur :class:`PfadDatei`; eine Datei bleibt, was sie ist."""
     return PfadDatei(ziel) if isinstance(ziel, Path) else ziel
@@ -141,19 +550,30 @@ def als_datei(ziel: Path | Datei) -> Datei:
 # Datei.
 
 
+def _datei_fuer(pfad: Path) -> Datei:
+    """Aus einem Pfad der Einstellungen wird eine Datei.
+
+    Noch immer eine :class:`PfadDatei`: welcher Ordner über WebDAV liegt,
+    tragen erst die Einstellungen ein (Umbauplan Schritt 4). Die Tests
+    ersetzen diese Funktion, um dieselben API-Abläufe gegen wsgidav laufen zu
+    lassen (``tests/conftest.py``, Marke ``beide_ablagen``).
+    """
+    return PfadDatei(pfad)
+
+
 def bestandsmappe(einstellungen: Einstellungen) -> Datei | None:
     """Die Bestandsmappe - oder None, solange keine gefunden wird."""
     pfad = einstellungen.excel_pfad()
-    return PfadDatei(pfad) if pfad else None
+    return _datei_fuer(pfad) if pfad else None
 
 
 def mehrjahresbaende_datei(einstellungen: Einstellungen) -> Datei | None:
     """Die Mehrjahresbände-Übersicht, auch wenn es sie noch nicht gibt."""
     pfad = einstellungen.mehrjahresbaende_pfad()
-    return PfadDatei(pfad) if pfad else None
+    return _datei_fuer(pfad) if pfad else None
 
 
 def buchplanung_datei(einstellungen: Einstellungen, schuljahr: str) -> Datei | None:
     """Die Planungsdatei dieses Schuljahrs, auch wenn es sie noch nicht gibt."""
     pfad = einstellungen.buchplanung_pfad(schuljahr)
-    return PfadDatei(pfad) if pfad else None
+    return _datei_fuer(pfad) if pfad else None

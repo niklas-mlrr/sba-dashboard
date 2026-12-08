@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
@@ -136,3 +137,47 @@ def client(einstellungen: Einstellungen) -> TestClient:
     application = create_app(einstellungen=einstellungen)
     with TestClient(application, base_url=TEST_BASIS_URL) as testclient:
         yield testclient
+
+
+# ── Beide Ablagen ────────────────────────────────────────────────────────────
+# Ein Test mit der Marke ``beide_ablagen`` läuft zweimal: über Dateipfade wie
+# bisher und über WebDAV gegen einen wsgidav auf 127.0.0.1, der ``tmp_path``
+# ausliefert. Die Mappe liegt in beiden Fällen in derselben Datei, also prüfen
+# die Tests auf der Platte, was über WebDAV angekommen ist.
+
+
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    definition = metafunc.definition
+    if definition.get_closest_marker("nur_pfad"):
+        return
+    if definition.get_closest_marker("beide_ablagen"):
+        metafunc.parametrize("ablage", ["pfad", "webdav"], indirect=True)
+
+
+@pytest.fixture(autouse=True)
+def ablage(request: pytest.FixtureRequest, tmp_path: Path,
+           monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """``pfad`` (Vorgabe) oder ``webdav`` - siehe ``pytest_generate_tests``."""
+    art = getattr(request, "param", "pfad")
+    if art != "webdav":
+        yield art
+        return
+    from app import ablage as ablage_modul
+    from app.webdav import Verbindung
+    from tests.webdav_server import webdav_server
+
+    with webdav_server(tmp_path, TEST_BENUTZER, TEST_PASSWORT) as basis:
+        verbindung = Verbindung(basis, TEST_BENUTZER, TEST_PASSWORT)
+
+        def datei_fuer(pfad: Path) -> ablage_modul.Datei:
+            try:
+                relativ = pfad.resolve().relative_to(tmp_path.resolve())
+            except ValueError:
+                return ablage_modul.PfadDatei(pfad)
+            return ablage_modul.WebdavDatei(verbindung, relativ.as_posix(),
+                                            warte_fehlend=0.3, takt=0.05,
+                                            warte_dashboard=2.0)
+
+        monkeypatch.setattr(ablage_modul, "_datei_fuer", datei_fuer)
+        yield art
+

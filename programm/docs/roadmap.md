@@ -58,7 +58,7 @@ Die Sonderfälle aus Mockup E (Tests in `tests/test_buchplanung_js.py`): 1. und
 ergänzt - keine Frage. Mockup E zeigt noch die alte Wahl je Paar (neu oder
 deins); die Häkchen je Punkt sehen im Menü genauso aus.
 
-## WebDAV statt Netzlaufwerk (2026-12-03, zweiter Durchgang 2026-12-08) — gemessen, Umbauplan wartet auf Freigabe
+## WebDAV statt Netzlaufwerk (2026-12-03, zweiter Durchgang 2026-12-08) — WebdavDatei gebaut, Einstellungen offen
 
 Idee: Das Dashboard liest und schreibt die Mappen direkt über das WebDAV von
 IServ, damit vor allem zu Hause kein Netzlaufwerk eingerichtet werden muss.
@@ -164,8 +164,16 @@ Offen:
    Planungsdatei stehen Signaturen der bearbeitenden Lehrkräfte. Kurze Nachfrage
    bei der Schule, kein Hindernis.
 2. Nicht gemessen: Was tut IServ bei LOCK auf eine Datei, die es (gerade) nicht
-   gibt - legt es eine leere Datei an (RFC 4918 erlaubt das)? Gehört in Phase 2
-   des Prüfskripts, im Testordner.
+   gibt - legt es eine leere Datei an (RFC 4918 erlaubt das; wsgidav tut es,
+   201)? Das Prüfskript misst es seit de743f3 in Phase 2. Der Lauf vom
+   2026-12-08 18:10 (Niklas, Phase 2, `Files`) hatte die Zeile nicht - er lief
+   mit einem älteren Stand des Skripts; sonst bestätigte er alles oben (kein
+   ETag, If-Unmodified-Since 204/412, MOVE 204, COPY 201, LOCK exklusiv, PUT
+   ohne Token 423, Umlaute NFC). Blockiert nichts mehr: `WebdavDatei` sperrt
+   eine fehlende Mappe nie. Offen bleibt nur das Fenster zwischen Ordnerliste
+   und LOCK (~0,2 s); fällt die Mappe genau dort weg, sieht der Blick nach dem
+   LOCK eine fehlende oder leere Datei, gibt die Sperre frei und wartet - eine
+   vom LOCK angelegte leere Datei überschreibt der Finder beim Zurücklegen.
 3. Klein: welches Laufwerk am Schulrechner (`net use` zeigt `\\…\…` für SMB,
    `…@SSL\DavWWWRoot` für WebDAV - die Messung spricht für SMB). Ob IServ nach
    mehreren Fehlversuchen zusätzlich sperrt, ist nicht gemessen.
@@ -178,6 +186,36 @@ Planungsdatei und der Mehrjahresbände gehen über eine `Datei`
 (`gibt_es`, `zustand`, `lade`, `sperren`, `speichere`, `lege_an`, `geoeffnet`,
 `geoeffnet_von`, `cache_anker`). Noch auf Pfaden: die Suche nach der Mappe im
 Ordner (`settings.mappe_im_ordner`) und die Einrichtung.
+
+Stand 2026-12-08 abends: Schritte 2, 3 und die Tests aus 5 sind gebaut -
+`WebdavDatei` in `app/ablage.py`, der Client in `app/webdav.py` (`requests`).
+Noch nicht eingeschaltet: `ablage._datei_fuer` macht weiter aus jedem Pfad eine
+`PfadDatei`, bis die Einstellungen (Schritt 4) einen WebDAV-Ordner kennen.
+Was beim Bauen dazukam:
+
+- **Versionsstand rückt immer weiter.** `getlastmodified` ist sekundengenau;
+  trägt die hochgeladene Nachbardatei dieselbe Sekunde wie die ersetzte
+  Fassung, lädt `WebdavDatei` nach einer Sekunde noch einmal hoch. Sonst sähe
+  ein zweites Dashboard mit der alten Fassung keinen Unterschied. Kostet nur
+  beim zweiten Speichern innerhalb derselben Sekunde Zeit.
+- **Fehlende Mappe:** `lade`, `zustand` und `sperren` warten bis zu 10 s (Takt
+  1 s); `gibt_es` wartet nur, wenn `~$` daneben liegt - eine Mappe, die es
+  wirklich nicht gibt (neue Planungsdatei), soll nicht jedes Mal 10 s kosten.
+  `lege_an` schickt `If-None-Match: *` und überschreibt nie.
+- **Ein zweites Dashboard** erkennt man am Sperrbesitzer `SBA Dashboard`; auf
+  dessen Sperre wird bis zu 30 s gewartet (wie im Pfadbetrieb), sie gilt nicht
+  als „in Excel geöffnet". Jede andere WebDAV-Sperre schon.
+- **Fehler:** 401/403 → `AnmeldungAbgelehnt` (HTTP 401), Netz weg oder
+  unerwarteter Status → `NichtErreichbar` (eine `ExcelFehlt`, HTTP 503).
+  Speichern, das scheitert, ist wie im Pfadbetrieb 423 mit „bisherige Fassung
+  unverändert"; die Nachbardatei wird gelöscht, die Sperre freigegeben.
+- **Cache:** bei WebDAV nur lokal (`SBA_CACHE_DIR/webdav/<Hash der URL>/`), kein
+  Sidecar neben der Mappe.
+- **Tests:** `tests/webdav_server.py` startet wsgidav auf 127.0.0.1 über
+  `tmp_path` (wsgiref, Anfragekörper auf `Content-Length` begrenzt).
+  `tests/test_webdav_ablage.py` deckt die Fälle aus Schritt 5 ab; Tests mit der
+  Marke `beide_ablagen` laufen zusätzlich über WebDAV (`nur_pfad` nimmt die aus,
+  die die Mappe über ihren lokalen Pfad prüfen).
 
 1. **Schicht „Ablage"** (`app/ablage.py`), Umsetzungen Pfad (heutiges
    Verhalten) und WebDAV (`requests`). Darüber läuft alles, was das Dashboard
@@ -193,19 +231,22 @@ Ordner (`settings.mappe_im_ordner`) und die Einrichtung.
    in eine Nachbardatei mit `Content-Length` → Größe kontrollieren (0 Byte ist
    nie Erfolg) → MOVE mit getaggter If-Liste. Die Sperre gilt nur fürs
    Speichern; MOVE hebt sie auf, bei Fehlern UNLOCK und Nachbardatei löschen.
-   Vor der Umsetzung messen: LOCK auf eine fehlende Datei (Offen, Punkt 2).
+   **Gebaut 2026-12-08.**
 3. **„Geöffnet von …":** Name aus der `~$`-Datei (cp1252 oder Mac Roman); ist
    sie leer (Windows-WebDAV), Besitzer der WebDAV-Sperre (IServ-Benutzer), beim
    Apple-Eintrag „auf einem Mac geöffnet"; ohne beides „von jemandem geöffnet".
    Auch Lesen: Mappe kurz nicht da (404) → einmal nach ~5 s neu versuchen,
    erst dann „Mappe nicht gefunden". HTTP 403 (so meldet IServ ein falsches
-   Passwort) wie 401: „Benutzername oder Passwort falsch".
+   Passwort) wie 401: „Benutzername oder Passwort falsch". **Gebaut
+   2026-12-08**; „auf einem Mac" steht als „von jemandem an einem Mac" in der
+   Meldung, weil die Oberfläche „geöffnet von …" setzt.
 4. **Einstellungen:** Domain, Anmeldung wie beim Abruf, Ordnerbrowser nur mit
    `Files` und `Groups` → Gruppenordner; `Groups` selbst nicht wählbar.
    Unterordner (`backups/` usw.) per MKCOL.
 5. **Tests:** `wsgidav` als Fixture in der CI; die API-Tests laufen gegen beide
    Ablagen, dazu `~$` vorhanden, `~$` leer mit Sperre, fremde Änderung,
-   Sperre, Mappe kurz verschwunden, 0-Byte-Schutz.
+   Sperre, Mappe kurz verschwunden, 0-Byte-Schutz. **Gebaut 2026-12-08**
+   (wsgidav ist Dev-Abhängigkeit, die CI holt sie mit `uv sync --all-groups`).
 6. **Commits:** Ablage + Pfad-Umsetzung ohne Verhaltensänderung → WebDAV mit
    Tests → Einstellungen und Ordnerbrowser → Doku.
 

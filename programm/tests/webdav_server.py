@@ -1,0 +1,84 @@
+"""Ein WebDAV-Server für die Tests: wsgidav über einem Ordner, nur auf 127.0.0.1.
+
+Er steht für das WebDAV von IServ. Was IServ anders macht, steht in
+``docs/roadmap.md`` und wird in ``tests/test_webdav_ablage.py`` nachgestellt,
+wo es zählt (kein ETag, Sperre der anderen Seite). wsgidav liefert dagegen
+ein ETag; ``app/webdav.py`` fragt keines ab, also ändert das nichts.
+
+wsgiref statt eines eigenen Servers (cheroot): die Standardbibliothek reicht,
+wenn der Anfragekörper auf ``Content-Length`` begrenzt wird - wsgidav liest
+ihn bis zum Ende des Datenstroms, und wsgiref liefert ohne diese Hülle nie
+ein Ende (der PUT hing, gemessen 2026-12-08).
+"""
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from socketserver import ThreadingMixIn
+from typing import Any
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
+
+from wsgidav.wsgidav_app import WsgiDAVApp
+
+Umgebung = dict[str, Any]
+Antwortstart = Callable[..., Any]
+
+
+class _Server(ThreadingMixIn, WSGIServer):
+    daemon_threads = True
+
+
+class _Leise(WSGIRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        pass
+
+
+class _Begrenzt:
+    """``wsgi.input``, das nach ``Content-Length`` Bytes endet."""
+
+    def __init__(self, roh: Any, laenge: int) -> None:
+        self.roh = roh
+        self.rest = laenge
+
+    def read(self, n: int | None = -1) -> bytes:
+        if self.rest <= 0:
+            return b""
+        n = self.rest if n is None or n < 0 else min(n, self.rest)
+        block: bytes = self.roh.read(n)
+        self.rest -= len(block)
+        return block
+
+    def readline(self, *_: object) -> bytes:
+        return self.read()
+
+
+@contextmanager
+def webdav_server(wurzel: Path, benutzer: str, passwort: str) -> Iterator[str]:
+    """Startet den Server und gibt die Basisadresse zurück (``http://127.0.0.1:…/``)."""
+    app = WsgiDAVApp({
+        "provider_mapping": {"/": str(wurzel)},
+        "simple_dc": {"user_mapping": {"*": {benutzer: {"password": passwort}}}},
+        "http_authenticator": {"accept_basic": True, "accept_digest": False,
+                               "default_to_digest": False},
+        "lock_storage": True,
+        "verbose": 0,
+        "logging": {"enable": False},
+    })
+
+    def begrenzt(umgebung: Umgebung, start: Antwortstart) -> Iterable[bytes]:
+        laenge = int(umgebung.get("CONTENT_LENGTH") or 0)
+        umgebung["wsgi.input"] = _Begrenzt(umgebung["wsgi.input"], laenge)
+        antwort: Iterable[bytes] = app(umgebung, start)
+        return antwort
+
+    server = make_server("127.0.0.1", 0, begrenzt, server_class=_Server, handler_class=_Leise)
+    faden = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+    faden.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+        faden.join(timeout=5)

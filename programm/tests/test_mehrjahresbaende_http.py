@@ -16,6 +16,8 @@ from app.main import create_app
 from app.settings import Einstellungen
 from conftest import TEST_BASIS_URL
 
+pytestmark = pytest.mark.beide_ablagen
+
 # Schuljahr -> Jahrgang -> (ISBN, Titel, Fach, leihbar)
 _BUECHER: dict[str, dict[int, list[tuple[str, str, str, bool]]]] = {
     "2025/2026": {

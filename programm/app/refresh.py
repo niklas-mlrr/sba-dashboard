@@ -144,6 +144,12 @@ def fehlerabbildung(exc: BaseException) -> tuple[int, str]:
     """Ausnahmen der Ausleihe-Bibliothek auf HTTP und Klartext abbilden."""
     from ausleihe.exceptions import AuthError, ForbiddenError, TransportError
 
+    from .webdav import AnmeldungAbgelehnt, NichtErreichbar
+
+    if isinstance(exc, AnmeldungAbgelehnt):
+        return 401, str(exc)
+    if isinstance(exc, NichtErreichbar):
+        return 503, str(exc)
     if isinstance(exc, AuthError):
         return 401, "Zugangsdaten stimmen nicht. Bitte Benutzername und Passwort prüfen."
     if isinstance(exc, ForbiddenError):

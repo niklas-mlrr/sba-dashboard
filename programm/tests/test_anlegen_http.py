@@ -14,6 +14,8 @@ from app.main import create_app
 from app.settings import Einstellungen
 from conftest import TEST_BASIS_URL
 
+pytestmark = pytest.mark.beide_ablagen
+
 
 @pytest.fixture()
 def seiten(einstellungen: Einstellungen) -> TestClient:

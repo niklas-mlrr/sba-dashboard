@@ -28,6 +28,8 @@ from conftest import TEST_BASIS_URL
 from conftest import TEST_BENUTZER as BENUTZER
 from conftest import TEST_PASSWORT as PASSWORT
 
+pytestmark = pytest.mark.beide_ablagen
+
 
 def _warte_auf_ende(client, sekunden: float = 10.0) -> dict:
     """Pollt /api/refresh/status, bis der Lauf fertig ist."""
@@ -120,6 +122,7 @@ def test_abruf_schreibt_zahlen_und_cache(client, workbook_path: Path):
     assert wb[SHEET_NAME]["I3"].value == "=F3+F4-G3-H3"
 
 
+@pytest.mark.nur_pfad
 def test_cache_bekommt_formatierte_isbn(client, workbook_path: Path):
     """Im Live-Test stand in der Mappe 978-3-…, im Cache die nackte Ziffernfolge."""
     _abrufen(client)
@@ -275,6 +278,7 @@ def test_mehrdeutige_zuordnung_speichert_nichts(client, workbook_path: Path):
     assert workbook_path.stat().st_mtime == vorher
 
 
+@pytest.mark.nur_pfad
 def test_gesperrte_datei_ist_423(client, monkeypatch):
     from app import excel as excel_modul
 
@@ -371,6 +375,7 @@ def test_passwort_taucht_in_keiner_antwort_auf(client, caplog):
     assert PASSWORT not in protokoll
 
 
+@pytest.mark.nur_pfad
 def test_passwort_steht_in_keinem_ablesbaren_zustand(client, workbook_path: Path):
     """Es liegt im IServ-Client - und in nichts, was sich ausgeben lässt.
 

@@ -4,12 +4,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 
 from app.main import create_app
 from app.settings import Einstellungen
 from conftest import TEST_BASIS_URL
+
+pytestmark = pytest.mark.beide_ablagen
 
 
 def _einrichtungs_app(tmp_path, einstellungen: Einstellungen) -> tuple[TestClient, Path]:

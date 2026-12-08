@@ -30,6 +30,7 @@ def _zeile(daten, bestand_ref):
     return next(z for z in daten["zeilen"] if z["bestand_ref"] == bestand_ref)
 
 
+@pytest.mark.beide_ablagen
 def test_bestellt_wird_geschrieben_und_zurueckgemeldet(client, workbook_path: Path):
     daten = _zeilen(client)
     zeile = _zeile(daten, "G3")          # Erdkunde Jg 5-6, Bestand 60, Bestellt 30
@@ -48,6 +49,7 @@ def test_bestellt_wird_geschrieben_und_zurueckgemeldet(client, workbook_path: Pa
     assert wb[SHEET_NAME]["H3"].value == 71
 
 
+@pytest.mark.beide_ablagen
 def test_leerer_wert_loescht_die_zelle(client):
     daten = _zeilen(client)
     zeile = _zeile(daten, "G3")
@@ -58,6 +60,7 @@ def test_leerer_wert_loescht_die_zelle(client):
     assert antwort.json()["zeile"]["bestellt"] is None
 
 
+@pytest.mark.beide_ablagen
 def test_formelspalte_bleibt_nach_dem_schreiben_formel(client, workbook_path: Path):
     """Der Schreibpfad lädt mit data_only=False - sonst wären die Formeln danach weg."""
     daten = _zeilen(client)
@@ -82,6 +85,7 @@ def test_andere_spalten_werden_abgelehnt(client, spalte):
     assert "fehler" in antwort.json()
 
 
+@pytest.mark.beide_ablagen
 def test_unbekannter_schluessel_wird_abgelehnt(client):
     daten = _zeilen(client)
     antwort = client.post("/api/cell", json={
@@ -92,6 +96,7 @@ def test_unbekannter_schluessel_wird_abgelehnt(client):
     assert "neu laden" in antwort.json()["fehler"]
 
 
+@pytest.mark.beide_ablagen
 def test_zellbezug_statt_schluessel_schreibt_nichts(client, workbook_path: Path):
     """Ein freier Bezug ist kein Schlüssel - die Route löst ihn nicht auf."""
     vorher = load_workbook(str(workbook_path))[SHEET_NAME]["C3"].value
@@ -113,6 +118,7 @@ def test_ungueltige_werte_werden_abgelehnt(client, wert):
     assert antwort.status_code == 400
 
 
+@pytest.mark.beide_ablagen
 def test_veraltete_mtime_ist_ein_konflikt(client, workbook_path: Path):
     daten = _zeilen(client)
     zeile = _zeile(daten, "G3")
@@ -127,6 +133,7 @@ def test_veraltete_mtime_ist_ein_konflikt(client, workbook_path: Path):
     assert load_workbook(str(workbook_path))[SHEET_NAME]["H3"].value == 30
 
 
+@pytest.mark.beide_ablagen
 def test_zweiter_schreibvorgang_mit_alter_mtime_scheitert(client):
     """Genau der Fall, für den das optimistische Sperren da ist."""
     daten = _zeilen(client)
@@ -157,6 +164,7 @@ def test_ohne_mtime_wird_abgelehnt(client):
     assert "Änderungszeit" in antwort.json()["fehler"]
 
 
+@pytest.mark.beide_ablagen
 def test_backup_wird_angelegt(client, workbook_path: Path):
     daten = _zeilen(client)
     zeile = _zeile(daten, "G3")
@@ -169,6 +177,7 @@ def test_backup_wird_angelegt(client, workbook_path: Path):
     assert (workbook_path.parent / "backups" / name).is_file()
 
 
+@pytest.mark.beide_ablagen
 def test_backups_werden_auf_die_eingestellte_zahl_gekuerzt(client, einstellungen,
                                                            workbook_path: Path):
     """backups_behalten=3: nach fünf Änderungen liegen drei Dateien im Ordner."""

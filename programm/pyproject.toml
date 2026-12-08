@@ -39,8 +39,18 @@ dependencies = [
 # bloß langsamen Lauf nicht unterscheiden lässt. Genau diese Unterscheidung
 # fehlte im ersten Windows-Lauf (2026-09-04). Begründung der Zahlen:
 # tool.pytest.ini_options unten.
-dev = ["pytest>=8,<9", "pytest-timeout>=2.3,<3", "pytest-cov>=5,<8", "httpx2>=0.28",
-       "ruff>=0.8,<1", "mypy>=1.11,<2"]
+dev = [
+    "pytest>=8,<9",
+    "pytest-timeout>=2.3,<3",
+    "pytest-cov>=5,<8",
+    "httpx2>=0.28",
+    "ruff>=0.8,<1",
+    "mypy>=1.11,<2",
+    # Ein WebDAV-Server für die Tests (tests/webdav_server.py), nur auf
+    # 127.0.0.1 und nur während eines Tests. Nicht im Programm: das spricht
+    # mit IServ über requests (app/webdav.py).
+    "wsgidav>=4.3,<5",
+]
 
 # Das Geschwister-Layout ist verbindlich: ausleihe-api und sba-dashboard liegen
 # nebeneinander. Wer eines woandershin klont, bricht beide. Das Projekt selbst
@@ -83,6 +93,10 @@ testpaths = ["tests"]
 # skip-covered kürzt die Tabelle auf die Dateien mit Lücken; bei 20 Modulen ist
 # eine Liste voller "100%" nur Rauschen über dem, worauf es ankommt.
 addopts = "-q --timeout=300 --timeout-method=thread --cov --cov-report=term-missing:skip-covered"
+markers = [
+    "beide_ablagen: läuft einmal über Dateipfade und einmal über WebDAV (wsgidav, tests/conftest.py)",
+    "nur_pfad: nimmt einen Test aus beide_ablagen aus, weil er die Mappe über ihren Pfad prüft",
+]
 
 [tool.coverage.run]
 # Alle vier Pakete: die Bibliothek (tests/bibliothek/) läuft in derselben Suite

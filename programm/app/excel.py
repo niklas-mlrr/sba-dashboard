@@ -43,7 +43,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from math import isfinite
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import IO, TYPE_CHECKING
 from zipfile import BadZipFile
 
@@ -243,7 +243,9 @@ def arbeitsmappe_sperren(pfad: Path, *, wartezeit: float = 30.0) -> Iterator[Non
 
 @dataclass(frozen=True)
 class Dateizustand:
-    pfad: Path
+    # PurePath, nicht Path: bei WebDAV ist es der Pfad unter der Basisadresse
+    # (``PurePosixPath("Files/Mappe.xlsx")``), kein Ort auf diesem Rechner.
+    pfad: PurePath
     mtime: float
     geaendert: datetime
 
@@ -359,7 +361,11 @@ def sperr_benutzer(pfad: Path) -> str | None:
 
 def sperrmeldung(pfad: Path) -> str:
     """Klartext für HTTP 423, mit Namen wenn die ``~$…``-Datei einen hergibt."""
-    benutzer = sperr_benutzer(pfad)
+    return sperrtext(sperr_benutzer(pfad))
+
+
+def sperrtext(benutzer: str | None) -> str:
+    """Der Satz zu HTTP 423 für einen schon ermittelten Namen (oder keinen)."""
     wer = f" von {benutzer}" if benutzer else ""
     return (f"Die Datei ist gerade in Excel geöffnet{wer}. "
             "Bitte dort schließen und erneut versuchen.")

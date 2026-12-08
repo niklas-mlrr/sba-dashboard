@@ -19,6 +19,7 @@ zentral festlegen.
 | ``RequestValidationError`` | 400 | -                 |
 | ``NichtAngemeldet``   | 401    | -                    |
 | ``Abgelaufen``        | 401    | -                    |
+| ``AnmeldungAbgelehnt``| 401    | -                    |
 | ``Konflikt``          | 409    | ``mtime``            |
 | ``LaeuftBereits``     | 409    | ``status``           |
 | ``Gesperrt``          | 423    | ``benutzer``         |
@@ -56,6 +57,7 @@ from .modelle import KOERPER_UNBRAUCHBAR, MELDUNGEN
 from .refresh import LaeuftBereits
 from .settings import EinstellungsFehler
 from .sitzung import Abgelaufen, NichtAngemeldet
+from .webdav import AnmeldungAbgelehnt
 
 
 def _text(exc: Exception) -> str:
@@ -135,6 +137,10 @@ def registriere(application: FastAPI) -> None:
         # Derselbe Code wie NichtAngemeldet, aber ein anderer Satz: "abgelaufen"
         # ist für die Lehrkraft eine andere Auskunft als "nie angemeldet", und
         # beide Male ist dasselbe zu tun.
+        return _antwort(exc, 401)
+
+    @application.exception_handler(AnmeldungAbgelehnt)
+    async def _anmeldung_abgelehnt(request: Request, exc: AnmeldungAbgelehnt) -> JSONResponse:
         return _antwort(exc, 401)
 
     @application.exception_handler(Konflikt)

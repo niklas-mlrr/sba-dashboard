@@ -34,6 +34,8 @@ from app.main import create_app
 from app.settings import Einstellungen
 from conftest import TEST_BASIS_URL
 
+pytestmark = pytest.mark.beide_ablagen
+
 DEUTSCH = "9783060000005"
 TERRA = "9783121000562"
 ALT = "9783120000009"
@@ -163,6 +165,7 @@ def test_die_seite_reicht_die_kennung_weiter_nicht_den_namen(
                        json={"schuljahr": "2026/2027"}).status_code == 200
 
 
+@pytest.mark.nur_pfad
 def test_abgleich_schreibt_die_datei_je_schuljahr(
     abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
@@ -1384,6 +1387,7 @@ def test_das_menue_heisst_wie_in_iserv_und_fragt_nach_leihbar(
     assert 'data-planungsjahr="2026/2027" data-vorjahr="2025/2026"' in text
 
 
+@pytest.mark.nur_pfad
 def test_korrigiertes_leihbar_steht_in_der_liste(seiten: TestClient, abgeglichen: dict) -> None:
     antwort = seiten.post("/api/buchplanung/buch", json={
         "schuljahr": "2026/2027", "isbn": KAUF, "fach": "Latein",
@@ -1453,6 +1457,7 @@ def test_leihbar_umschalten_teilt_die_zeile(seiten: TestClient, abgeglichen: dic
     assert 'data-eingefuehrt-ab="2026/2027"' in liste
 
 
+@pytest.mark.nur_pfad
 def test_gleich_leihbar_anschliessende_zeilen_werden_fortlaufend_gespeichert(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
@@ -1492,6 +1497,7 @@ def test_das_menue_fragt_unter_den_preisen_nach_der_bemerkung(
     assert 'data-buchreihe-feld="bemerkung"' in neu
 
 
+@pytest.mark.nur_pfad
 def test_bemerkung_zum_buch_steht_in_der_datei_und_im_menue(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
@@ -2655,6 +2661,7 @@ def test_warten_zuruecknehmen_und_bestaetigen_ueber_die_api(
     assert _fach_stand(antwort.json(), "Latein")["status"] == "offen"
 
 
+@pytest.mark.nur_pfad
 def test_eine_eintragung_fuer_das_laufende_jahr_beendet_das_warten_ohne_warnung(
     seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
@@ -2669,6 +2676,7 @@ def test_eine_eintragung_fuer_das_laufende_jahr_beendet_das_warten_ohne_warnung(
     assert _fach_stand(antwort.json(), "Deutsch")["status"] == "Antrag ausstehend"
 
 
+@pytest.mark.nur_pfad
 def test_eine_eintragung_fuer_spaeter_laesst_das_warten_stehen(
     seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
