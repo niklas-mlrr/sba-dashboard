@@ -151,6 +151,40 @@ def test_sperren_wartet_auf_verschwundene_mappe_und_sperrt_sie_nie_leer(
     assert not pfad.exists()
 
 
+@pytest.mark.parametrize("kommt_zurueck", [True, False])
+def test_lock_legt_im_fenster_nach_dem_blick_keine_leere_mappe_zurueck(
+    datei: WebdavDatei, pfad: Path, monkeypatch, kommt_zurueck: bool,
+):
+    """Die Mappe verschwindet zwischen Ordnerliste und LOCK (Finder ersetzt sie).
+
+    IServ legt dann wie wsgidav eine leere Datei an (LOCK 201, gemessen
+    2026-12-08). Die muss wieder weg - sonst stünde eine 0-Byte-Mappe da, wenn
+    das Ersetzen scheitert.
+    """
+    beiseite = pfad.with_name("beiseite.xlsx")
+    echt = datei.verbindung.sperre
+    versuche: list[bool] = []
+
+    def verschwindet_vorher(ziel: str, **kwargs: object):
+        if not versuche:
+            pfad.rename(beiseite)
+            if kommt_zurueck:
+                threading.Timer(0.15, beiseite.rename, args=(pfad,)).start()
+        sperre = echt(ziel, **kwargs)  # type: ignore[arg-type]
+        versuche.append(bool(sperre and sperre.angelegt))
+        return sperre
+
+    monkeypatch.setattr(datei.verbindung, "sperre", verschwindet_vorher)
+    if kommt_zurueck:
+        with datei.sperren():
+            assert datei.lade().active["A1"].value == "alt"
+        assert versuche[0] is True
+    else:
+        with pytest.raises(ExcelFehlt), datei.sperren():
+            pass
+        assert not pfad.exists()
+
+
 def test_leere_mappe_ist_kein_erfolgreiches_laden(datei: WebdavDatei, pfad: Path):
     pfad.write_bytes(b"")
     with pytest.raises(ExcelFehlt, match="0 Byte"):

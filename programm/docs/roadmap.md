@@ -163,17 +163,15 @@ Offen:
 1. Datenschutz: Die Mappen enthalten nur Buchdaten, keine Schülerdaten; in der
    Planungsdatei stehen Signaturen der bearbeitenden Lehrkräfte. Kurze Nachfrage
    bei der Schule, kein Hindernis.
-2. Nicht gemessen: Was tut IServ bei LOCK auf eine Datei, die es (gerade) nicht
-   gibt - legt es eine leere Datei an (RFC 4918 erlaubt das; wsgidav tut es,
-   201)? Das Prüfskript misst es seit de743f3 in Phase 2. Der Lauf vom
-   2026-12-08 18:10 (Niklas, Phase 2, `Files`) hatte die Zeile nicht - er lief
-   mit einem älteren Stand des Skripts; sonst bestätigte er alles oben (kein
-   ETag, If-Unmodified-Since 204/412, MOVE 204, COPY 201, LOCK exklusiv, PUT
-   ohne Token 423, Umlaute NFC). Blockiert nichts mehr: `WebdavDatei` sperrt
-   eine fehlende Mappe nie. Offen bleibt nur das Fenster zwischen Ordnerliste
-   und LOCK (~0,2 s); fällt die Mappe genau dort weg, sieht der Blick nach dem
-   LOCK eine fehlende oder leere Datei, gibt die Sperre frei und wartet - eine
-   vom LOCK angelegte leere Datei überschreibt der Finder beim Zurücklegen.
+2. ~~LOCK auf eine fehlende Datei~~ - **gemessen 2026-12-08 19:38** (Phase 2,
+   `Files`, aktuelles Prüfskript): IServ antwortet 201 und legt eine leere
+   Datei an (0 Byte), wie wsgidav. Ein Lauf um 18:10 hatte die Zeile nicht, er
+   lief noch mit einem alten Stand des Skripts; beide bestätigten sonst alles
+   oben (kein ETag, If-Unmodified-Since 204/412, MOVE 204, COPY 201, LOCK
+   exklusiv, PUT ohne Token 423, Umlaute NFC). Folge in `WebdavDatei`: eine
+   fehlende Mappe wird nie gesperrt; verschwindet sie im Fenster zwischen
+   Ordnerliste und LOCK (~0,2 s), zeigt das 201, und die selbst angelegte leere
+   Datei wird freigegeben und gelöscht, solange sie leer ist.
 3. Klein: welches Laufwerk am Schulrechner (`net use` zeigt `\\…\…` für SMB,
    `…@SSL\DavWWWRoot` für WebDAV - die Messung spricht für SMB). Ob IServ nach
    mehreren Fehlversuchen zusätzlich sperrt, ist nicht gemessen.

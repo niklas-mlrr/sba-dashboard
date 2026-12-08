@@ -364,12 +364,25 @@ class WebdavDatei:
                 wer = self._wer(self._liste())
                 raise Gesperrt(sperrtext(wer), wer)
 
+            if sperre.angelegt:
+                # Zwischen Blick und LOCK verschwunden (Finder ersetzt sie
+                # gerade), und der LOCK hat an ihrer Stelle eine leere Datei
+                # angelegt. Die eigene leere Datei wieder entfernen - aber nur,
+                # solange sie leer ist -, dann warten und von vorn.
+                self.verbindung.entsperre(self.pfad, sperre)
+                angelegt = self.verbindung.eintrag(self.pfad)
+                if angelegt is not None and not angelegt.groesse:
+                    self.verbindung.loesche(self.pfad)
+                if time.monotonic() < ende:
+                    time.sleep(self.takt)
+                    continue
+                raise ExcelFehlt(f"Excel-Datei nicht gefunden: {self.ort}")
+
             liste = self._liste()
             eintrag = liste.get(self.name)
             if eintrag is None or not eintrag.groesse:
-                # Zwischen Blick und LOCK verschwunden: Finder ersetzt sie gerade
-                # (oder der LOCK hat eine leere Datei angelegt, die das Ersetzen
-                # gleich überschreibt). Freigeben, warten, von vorn.
+                # Fehlt nach dem LOCK oder ist leer: wird gerade ersetzt.
+                # Freigeben, warten, von vorn.
                 self.verbindung.entsperre(self.pfad, sperre)
                 if time.monotonic() < ende:
                     time.sleep(self.takt)

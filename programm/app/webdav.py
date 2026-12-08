@@ -84,6 +84,9 @@ class Sperre:
 
     url: str
     token: str
+    # LOCK mit 201 statt 200: die Datei gab es nicht, der LOCK hat sie leer
+    # angelegt. IServ tut das (gemessen 2026-12-08, Phase 2), wsgidav auch.
+    angelegt: bool = False
 
     @property
     def if_kopf(self) -> str:
@@ -197,7 +200,7 @@ class Verbindung:
         token = antwort.headers.get("Lock-Token", "").strip().strip("<>")
         if not token:
             raise NichtErreichbar(f"IServ hat {pfad} gesperrt, aber kein Sperr-Token geschickt.")
-        return Sperre(url=self.url(pfad), token=token)
+        return Sperre(url=self.url(pfad), token=token, angelegt=antwort.status_code == 201)
 
     def entsperre(self, pfad: str, sperre: Sperre) -> None:
         """UNLOCK; Fehler zählen nicht - die Sperre läuft ohnehin ab."""
