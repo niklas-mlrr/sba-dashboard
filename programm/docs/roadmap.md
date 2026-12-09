@@ -203,7 +203,8 @@ wie im Pfadbetrieb in einem Ordner (Mappe, Planungsdateien, Mehrjahresbände,
 `backups/`); ob Unterordner dazukommen und ob der Weg über ein Netzlaufwerk
 bleibt, ist nicht entschieden.
 
-**Handtest am echten IServ, 2026-12-09, nur Windows** (Prüfliste A2b2-A2b7 in
+**Handtest am echten IServ, 2026-12-09, nur Windows, Zeiten von Hand gestoppt
+und nur ungefähr** (Prüfliste A2b2-A2b7 in
 [`schul-laptop-test.md`](schul-laptop-test.md); der Mac steht noch aus):
 Baum steht nach 2 s (A2b2), Ordner wählen bis zur Liste im Browser 7 s
 (A2b3), „Neuer Ordner…" geht (A2b4), eine Zelle speichern 4 s mit
@@ -214,7 +215,7 @@ Fortschrittsdialog, den der Neulade-Hinweis verdeckte und der zwei Sekunden
 später weg war. Behoben: der Server bildet einen Satz („Abruf von 10:42 Uhr:
 3 Zellen geändert, 2 Titel nachzubestellen (45 Exemplare).",
 `app/refresh.py`, `abrufsatz`), die Seite zeigt ihn samt Warnungen nach dem
-Neuladen oben stehen. 4 s für 16-17 Anfragen sind rund 0,25 s je Anfrage.
+Neuladen oben stehen. 4 s für 17 Anfragen sind grob 0,25 s je Anfrage.
 
 **Sparplan WebDAV-Anfragen (2026-12-09, freigegeben und umgesetzt).** Gezählt
 gegen wsgidav, wer welche Anfrage stellt. Eine Zelle kostete im IServ-Betrieb
@@ -239,7 +240,7 @@ gemessen; wsgidav antwortet darauf mit 409). Umgesetzt:
 
 Ergebnis (gezählt, IServ-Betrieb): Zelle 17 → 11, Startseite 5 → 2,
 `/api/rows` 4 → 2, Schritt im Ordnerbrowser 2 → 1, Abruf 18 → 13. Bei
-0,25 s je Anfrage erwartet: Zelle rund 2,8 s statt 4 s. Die Tests zählen mit
+grob 0,25 s je Anfrage erwartet: Zelle knapp 3 s statt 4 s, ungefähr. Die Tests zählen mit
 (`tests/test_iserv_ablage.py`, `tests/test_webdav_ablage.py`). Am IServ noch
 nicht gestoppt (A2b5 im nächsten Durchgang). Nicht gemacht: `_kuerze_backups`
 seltener aufrufen (-1, aber `backups_behalten` gälte dann nur ungefähr).
