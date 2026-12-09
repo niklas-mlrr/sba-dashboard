@@ -205,8 +205,8 @@ bleibt, ist nicht entschieden.
 
 **Handtest am echten IServ, 2026-12-09, nur Windows** (Prüfliste A2b2-A2b7 in
 [`schul-laptop-test.md`](schul-laptop-test.md); der Mac steht noch aus):
-Baum steht nach 2 s (A2b2), Ordner wählen geht (A2b3), „Neuer Ordner…" 7 s
-(A2b4, vermutlich mit dem Eintippen des Namens), eine Zelle speichern 4 s mit
+Baum steht nach 2 s (A2b2), Ordner wählen bis zur Liste im Browser 7 s
+(A2b3), „Neuer Ordner…" geht (A2b4), eine Zelle speichern 4 s mit
 Sicherung in `backups/` (A2b5, wie erwartet), ein Abruf 9 s (A2b7). A2b6
 offen: das Konto hat keine Gruppe, in der es nur lesen darf. Abweichung: nach
 dem Abruf war keine Zusammenfassung zu sehen - sie stand nur im
@@ -239,8 +239,15 @@ Alles nur in `WebdavDatei`, Aufrufer unverändert:
 
 16 → 11 Anfragen, rund 4 s → 2,8 s je Zelle; der Abruf spart durch 3 und 4
 zwei Anfragen.
+5. Lesen: Startseite und `/api/rows` holen dieselbe Ordnerliste in einer
+   Anfrage drei- bis viermal (`bestandsmappe`, `zustand`, `geoeffnet`,
+   `geoeffnet_von`). Eine Liste je Seitenaufruf reicht: Startseite 5 → 2,
+   Liste 4 → 2, rund 0,75 s bei jedem Laden der Seite und beim Ordnerwählen
+   (A2b3, 7 s, davon GET und Prüfung der Mappe beim Speichern der Einstellung,
+   Start des Browsers, Startseite).
+
 Nicht im Plan: `_kuerze_backups` seltener aufrufen (-1, aber `backups_behalten`
-gälte dann nur ungefähr) und die Startseite/Liste, die ohne Sperre lesen.
+gälte dann nur ungefähr).
 
 Vorbereitet 2026-12-09, ohne Messung am IServ: ein 403 beim Schreiben meldet
 jetzt „keine Schreibrechte" statt „Passwort falsch", wenn ein lesendes PROPFIND
