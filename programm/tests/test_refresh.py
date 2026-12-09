@@ -14,6 +14,7 @@ import logging
 import threading
 import time
 from dataclasses import fields
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -22,7 +23,7 @@ from openpyxl import load_workbook
 
 from app import cache as cache_modul
 from app.main import create_app
-from app.refresh import Lauf, RefreshManager
+from app.refresh import Lauf, RefreshManager, abrufsatz
 from bestand.core.testing import SHEET_NAME, FakeClient
 from conftest import TEST_BASIS_URL
 from conftest import TEST_BENUTZER as BENUTZER
@@ -114,6 +115,9 @@ def test_abruf_schreibt_zahlen_und_cache(client, workbook_path: Path):
     assert stand["fortschritt"] == 100
     assert stand["zusammenfassung"]["schuljahr"] == "2026/2027"
     assert stand["zusammenfassung"]["geaendert"] > 0
+    # Den Satz zeigt die Seite nach dem Neuladen (Handtest A2b7, 2026-12-09).
+    assert stand["zusammenfassung"]["satz"].startswith("Abruf von ")
+    assert f": {stand['zusammenfassung']['geaendert']} Zelle" in stand["zusammenfassung"]["satz"]
 
     wb = load_workbook(str(workbook_path))
     # Terra 5/6: 60 im Bestand laut Fake-IServ, in G3 (Jg 5-6 verbunden).
@@ -462,3 +466,31 @@ def test_fehlende_buecherliste_wird_zur_warnung(client, workbook_path: Path):
     zeilen = client.get("/api/rows").json()["zeilen"]
     jg7 = [z for z in zeilen if z["jahrgang"] == "7"]
     assert jg7 and all(z["titel"] is None for z in jg7)
+
+
+# ── Der Satz der Zusammenfassung ─────────────────────────────────────────────
+# Bis 2026-12-09 verschwand die Zusammenfassung mit dem Neuladen; im Handtest
+# am Windows-Rechner (A2b7) war keine zu sehen. Jetzt bildet der Server einen
+# Satz, den die Seite nach dem Neuladen stehen lässt.
+
+def test_abrufsatz_nennt_uhrzeit_zellen_und_bedarf():
+    satz = abrufsatz(datetime(2026, 12, 9, 10, 42, 7), 3, 2, 45)
+    assert satz == ("Abruf von 10:42 Uhr: 3 Zellen geändert, "
+                    "2 Titel nachzubestellen (45 Exemplare).")
+
+
+def test_abrufsatz_einzahl_und_nichts_geaendert():
+    assert abrufsatz(datetime(2026, 12, 9, 8, 5), 1, 1, 1) == (
+        "Abruf von 08:05 Uhr: 1 Zelle geändert, 1 Titel nachzubestellen (1 Exemplar).")
+    assert abrufsatz(datetime(2026, 12, 9, 8, 5), 0, 0, 0) == (
+        "Abruf von 08:05 Uhr: keine Zahl hat sich geändert, nichts nachzubestellen.")
+
+
+def test_seite_zeigt_den_satz_nach_dem_neuladen():
+    """Der Vertrag mit app.js: der Satz geht nach dem Neuladen in die Meldung,
+    nicht nur in den Fortschrittsdialog, den das Neuladen verdeckt."""
+    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "app.js").read_text(
+        encoding="utf-8")
+    nachladen = js[js.index("async function standNachladen"):]
+    assert "zusammenfassung.satz" in nachladen
+    assert "zeige(" in nachladen

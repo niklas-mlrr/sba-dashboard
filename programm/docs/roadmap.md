@@ -201,9 +201,46 @@ sein. Einzelheiten in [`architektur.md`](architektur.md#die-mappen-im-iserv-webd
 **Offen - Entscheidung Niklas:** die Speicherarchitektur. Bis dahin liegt alles
 wie im Pfadbetrieb in einem Ordner (Mappe, Planungsdateien, Mehrjahresbände,
 `backups/`); ob Unterordner dazukommen und ob der Weg über ein Netzlaufwerk
-bleibt, ist nicht entschieden. Am Schulrechner noch nicht ausprobiert:
-der Ordnerbrowser gegen das echte IServ (Prüfliste A2a-A2b7 in
-[`schul-laptop-test.md`](schul-laptop-test.md)).
+bleibt, ist nicht entschieden.
+
+**Handtest am echten IServ, 2026-12-09, nur Windows** (Prüfliste A2b2-A2b7 in
+[`schul-laptop-test.md`](schul-laptop-test.md); der Mac steht noch aus):
+Baum steht nach 2 s (A2b2), Ordner wählen geht (A2b3), „Neuer Ordner…" 7 s
+(A2b4, vermutlich mit dem Eintippen des Namens), eine Zelle speichern 4 s mit
+Sicherung in `backups/` (A2b5, wie erwartet), ein Abruf 9 s (A2b7). A2b6
+offen: das Konto hat keine Gruppe, in der es nur lesen darf. Abweichung: nach
+dem Abruf war keine Zusammenfassung zu sehen - sie stand nur im
+Fortschrittsdialog, den der Neulade-Hinweis verdeckte und der zwei Sekunden
+später weg war. Behoben: der Server bildet einen Satz („Abruf von 10:42 Uhr:
+3 Zellen geändert, 2 Titel nachzubestellen (45 Exemplare).",
+`app/refresh.py`, `abrufsatz`), die Seite zeigt ihn samt Warnungen nach dem
+Neuladen oben stehen. 4 s für 16-17 Anfragen sind rund 0,25 s je Anfrage.
+
+**Sparplan Zelle speichern (Entwurf 2026-12-09, nicht freigegeben).** Gezählt
+gegen wsgidav, wer welche Anfrage stellt (16, ohne die zweite Runde PUT und
+PROPFIND, die nur beim Speichern innerhalb derselben Sekunde anfällt): die
+Ordnerliste (PROPFIND Tiefe 1) kommt sechsmal. Zwei davon sind überflüssig:
+direkt nach dem LOCK fragt `schreibe_zelle` noch `gibt_es` und `zustand`, die
+`_hole_sperre` Millisekunden vorher beantwortet hat. Eine dritte kommt nach
+dem Speichern für eine Änderungszeit, die das PROPFIND auf die Mappe direkt
+davor schon kennt. Dazu MKCOL `backups/` bei jedem Speichern und ein UNLOCK
+nach dem MOVE, obwohl der MOVE die Sperre schon aufgehoben hat (am IServ
+gemessen; wsgidav antwortet auf das UNLOCK mit 409).
+Alles nur in `WebdavDatei`, Aufrufer unverändert:
+
+1. Solange die eigene Sperre gilt, beantworten `gibt_es`/`zustand` die Frage
+   aus der Liste, die `_hole_sperre` nach dem LOCK geholt hat (-2). Die
+   `~$`-Prüfung direkt vor dem Hochladen bleibt.
+2. Nach dem Speichern liefert `zustand` den Eintrag aus dem PROPFIND auf die
+   neue Mappe (-1).
+3. MKCOL `backups/` nur, wenn die Ordnerliste ihn nicht zeigt (-1).
+4. Kein UNLOCK nach erfolgreichem MOVE (-1); ein liegengebliebener LOCK liefe
+   nach 60 s ab, das andere Dashboard wartet bis zu 30 s.
+
+16 → 11 Anfragen, rund 4 s → 2,8 s je Zelle; der Abruf spart durch 3 und 4
+zwei Anfragen.
+Nicht im Plan: `_kuerze_backups` seltener aufrufen (-1, aber `backups_behalten`
+gälte dann nur ungefähr) und die Startseite/Liste, die ohne Sperre lesen.
 
 Vorbereitet 2026-12-09, ohne Messung am IServ: ein 403 beim Schreiben meldet
 jetzt „keine Schreibrechte" statt „Passwort falsch", wenn ein lesendes PROPFIND

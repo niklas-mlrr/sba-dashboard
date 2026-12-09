@@ -123,7 +123,7 @@ Menschen — die frühere Fehlmeldung des Testskripts kam genau daher.
 | A2b4 | Im Browser „Neuer Ordner…" unter „Eigene Dateien" | Ordner erscheint im Baum und in IServ unter Dateien | — |
 | A2b5 | In der Liste eine `Bestellt`-Zahl ändern (Mappe im IServ-Ordner aus A2b3) | Feld übernimmt den Wert; in IServ neben der Mappe `backups/` mit einer Sicherung | **Sekunden bis zur Bestätigung** (gezählt: 17 Anfragen, erwartet 3-4 s) |
 | A2b6 | Falls es eine Gruppe gibt, in der das Konto nur lesen darf: dort im Browser „Neuer Ordner…" | Meldung „keine Schreibrechte", **nicht** „Passwort falsch"; danach ist man weiter angemeldet | Wortlaut der Meldung |
-| A2b7 | „Aus IServ abrufen" mit der Mappe im IServ-Ordner | Abruf läuft durch, Zusammenfassung wie in F2 | **Dauer in Sekunden** |
+| A2b7 | „Aus IServ abrufen" mit der Mappe im IServ-Ordner | Abruf läuft durch; nach dem Neuladen steht oben auf der Seite „Abruf von … Uhr: … Zellen geändert, … Titel nachzubestellen (… Exemplare)." | **Dauer in Sekunden**, den Satz |
 | A2c | Zahnrad ⚙ → „Auf diesem Rechner…" | Windows-Ordnerauswahl geht auf; danach steht der Ordner unter „Ordner der Mappen" | ob der Netzlaufwerk-Ordner darin auffindbar ist |
 | A3 | `tools\diagnose.py` laufen lassen | Rückgabewert 0 | Bericht anhängen |
 | A4 | Im Bericht: Zeilen „Paket ausleihe" / „Paket bestand" | beide `ok`, Text „installiert" | Textzeile |
@@ -193,7 +193,7 @@ Mit dem **eigenen** Konto, nicht mit einem Verwalterzugang von jemand anderem.
 | F0 | Ohne Anmeldung „Abrufen" klicken | Klartext „Bitte im Programmfenster anmelden", HTTP 401, kein Absturz | Wortlaut |
 | F1a | Im Programmfenster anmelden | Statuszeile: „Angemeldet als …, verfällt in 30 Minuten"; das Passwortfeld ist sofort leer | **Dauer der Anmeldung** |
 | F1 | „Aktuelle Daten aus IServ abrufen", dann „Abrufen" | Der Fortschrittsbalken bewegt sich | **Gesamtdauer** |
-| F2 | Zusammenfassung am Ende | Zahl geänderter Zellen, Nachbestellungen | Zahlen |
+| F2 | Zusammenfassung am Ende: der Satz „Abruf von … Uhr: …", der nach dem Neuladen oben auf der Seite stehen bleibt | Zahl geänderter Zellen, Nachbestellungen | Zahlen |
 | F2b | Direkt nach dem Neuladen | Die geänderten Zahlen sind ~10 s gelb hinterlegt, danach nicht mehr | ob es auffällt |
 | F2c | Während des Abrufs ein zweites Fenster auf `127.0.0.1:8765` öffnen | Auch dort läuft der Fortschrittsbalken, und auch dort lädt die Seite am Ende neu | — |
 | F3 | Warnungen in der Zusammenfassung | Erwartet wird **keine** Cache-Warnung. Steht dort „Titel und ISBN konnten diesmal nicht zwischengespeichert werden", ist **beides** fehlgeschlagen, Gruppenordner *und* lokaler Rückfallort | Wortlaut |

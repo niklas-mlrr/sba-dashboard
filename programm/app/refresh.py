@@ -141,6 +141,29 @@ class Lauf:
         )
 
 
+def _anzahl(zahl: int, einzahl: str, mehrzahl: str) -> str:
+    return f"{zahl} {einzahl if zahl == 1 else mehrzahl}"
+
+
+def abrufsatz(zeit: datetime, geaendert: int, titel: int, exemplare: int) -> str:
+    """Die Zusammenfassung eines Abrufs als ein Satz, wie die Seite ihn zeigt.
+
+    Bis 2026-12-09 stand sie nur im Fortschrittsdialog, und den verdeckte zwei
+    Sekunden später das Neuladen: im Handtest am Windows-Rechner (A2b7) war
+    keine Zusammenfassung zu sehen. Jetzt steht der Satz nach dem Neuladen
+    oben auf der Seite (``app/static/app.js``, ``standNachladen``), mit Uhrzeit,
+    damit ein späterer Blick in ein neues Fenster ihn nicht für frisch hält.
+    """
+    zellen = ("keine Zahl hat sich geändert" if geaendert == 0
+              else f"{_anzahl(geaendert, 'Zelle', 'Zellen')} geändert")
+    if titel == 0:
+        bedarf = "nichts nachzubestellen"
+    else:
+        bedarf = (f"{_anzahl(titel, 'Titel', 'Titel')} nachzubestellen "
+                  f"({_anzahl(exemplare, 'Exemplar', 'Exemplare')})")
+    return f"Abruf von {zeit:%H:%M} Uhr: {zellen}, {bedarf}."
+
+
 def fehlerabbildung(exc: BaseException) -> tuple[int, str]:
     """Ausnahmen der Ausleihe-Bibliothek auf HTTP und Klartext abbilden."""
     from ausleihe.exceptions import AuthError, ForbiddenError, TransportError
@@ -295,15 +318,18 @@ class RefreshManager:
             # Zahl stand - als Hervorhebung wären das nach dem ersten Abruf
             # sämtliche 72 Zeilen, also keine Auskunft mehr.
             geaenderte_refs = [c.ref for c in result.changes if c.old != c.new]
+            stueckzahl = sum(z.stueckzahl for z in zeilen)
             self._abschluss(
                 warnungen=warnungen,
                 zusammenfassung={
+                    "satz": abrufsatz(datetime.now(), len(geaenderte_refs), len(zeilen),
+                                      stueckzahl),
                     "geaendert": len(geaenderte_refs),
                     "geschrieben": len(result.changes),
                     "geaenderte_refs": geaenderte_refs,
                     "uebersprungen": len(result.skipped),
                     "nachbestellungen": len(zeilen),
-                    "stueckzahl": sum(z.stueckzahl for z in zeilen),
+                    "stueckzahl": stueckzahl,
                     "stand": result.stand.isoformat(timespec="seconds") if result.stand else None,
                     "schuljahr": snapshot.schoolyear_id,
                     "backup": backup,

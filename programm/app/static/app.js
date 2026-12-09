@@ -319,11 +319,13 @@
       zeige(stand.fehler, "warnung");
       return;
     }
-    const z = stand.zusammenfassung || {};
-    fortschrittText.textContent =
-      `Fertig: ${z.geaendert} Zellen geändert, ${z.nachbestellungen} Titel nachzubestellen ` +
-      `(${z.stueckzahl} Exemplare). Die Seite lädt gleich neu.`;
-    neuLaden("Der Abruf ist fertig - die Seite lädt neu …", 2000);
+    // Der Satz kommt vom Server (app/refresh.py, abrufsatz) und bleibt nach
+    // dem Neuladen oben auf der Seite stehen (standNachladen). Hier stand er
+    // bis 2026-12-09 nur im Fortschrittsdialog - verdeckt vom Neulade-Hinweis
+    // und zwei Sekunden später weg (Handtest A2b7).
+    const satz = (stand.zusammenfassung || {}).satz || "Der Abruf ist fertig.";
+    fortschrittText.textContent = satz;
+    neuLaden(`${satz} Die Seite lädt neu …`, 2000);
   }
 
   formular.addEventListener("submit", async (ereignis) => {
@@ -426,8 +428,7 @@
       return;
     }
     if (!stand.fertig || stand.fehler || !stand.job_id) return;
-    const refs = (stand.zusammenfassung || {}).geaenderte_refs;
-    if (!refs || refs.length === 0) return;
+    const zusammenfassung = stand.zusammenfassung || {};
     try {
       if (window.sessionStorage.getItem(VERMERK) === stand.job_id) return;
       window.sessionStorage.setItem(VERMERK, stand.job_id);
@@ -435,7 +436,15 @@
       // Ein Browser ohne sessionStorage (Privatmodus mit gesperrtem Speicher)
       // hebt dann bei jedem Neuladen erneut hervor. Lieber das als gar nichts.
     }
-    hervorheben(refs);
+    // Die Zusammenfassung bleibt stehen, bis die nächste Änderung sie ablöst -
+    // mit den Warnungen des Laufs (F3), die sonst ebenfalls mit dem Neuladen
+    // verschwänden.
+    if (zusammenfassung.satz) {
+      const warnungen = stand.warnungen || [];
+      zeige([zusammenfassung.satz, ...warnungen].join(" "), warnungen.length ? "warnung" : "");
+    }
+    const refs = zusammenfassung.geaenderte_refs;
+    if (refs && refs.length > 0) hervorheben(refs);
   }
 
   standNachladen();

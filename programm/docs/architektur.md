@@ -913,8 +913,10 @@ Fällen bestehen; ein 403 auf eine lesende Anfrage ist immer `AnmeldungAbgelehnt
 **Anfragen je Vorgang** (gezählt gegen wsgidav, 2026-12-09): Startseite 5,
 `/api/rows` 4, eine Zelle speichern 17 (davon 10 PROPFIND), ein Abruf 18, ein
 Schritt im Ordnerbrowser 2. Bei 150-280 ms je Anfrage am IServ (gemessen
-2026-12-03) sind das rund 1 s für die Liste und 3-4 s für eine Zelle. Ob das
-stört, zeigt die Prüfliste (A2b5); erst danach lohnt es, Anfragen zu sparen.
+2026-12-03) sind das rund 1 s für die Liste und 3-4 s für eine Zelle. Am
+Windows-Rechner gestoppt (2026-12-09): eine Zelle 4 s, ein Abruf 9 s (WebDAV davon
+geschätzt 3-4 s, der Rest Ausleihe-Abfrage und Rechnen), der Ordnerbaum 2 s.
+Wo eine Zelle Anfragen verschenkt, steht im Sparplan in `roadmap.md`.
 
 ### Was validiert wird
 
