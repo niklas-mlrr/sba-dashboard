@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from app.start import HOST, Startfehler, freier_port, main, warte_auf_server
+from app.start import HOST, VERSUCHE, Startfehler, freier_port, main, warte_auf_server
 
 WURZEL = Path(__file__).resolve().parents[1]
 START_SH = WURZEL / "START.sh"
@@ -26,12 +26,16 @@ def test_freier_port_nimmt_den_wunschport():
 
 
 def test_belegter_port_wird_uebersprungen():
-    """Ein zweites Fenster soll ausweichen, nicht abbrechen."""
+    """Ein zweites Fenster soll ausweichen, nicht abbrechen.
+
+    Nicht ``== port + 1``: der Nachbarport kann auf dem Rechner (CI-Runner)
+    gerade anderweitig belegt sein - so am 2026-12-09 unter Python 3.10.
+    """
     with socket.socket() as belegt:
         belegt.bind((HOST, 0))
         belegt.listen(1)
         port = belegt.getsockname()[1]
-        assert freier_port(port) == port + 1
+        assert port < freier_port(port) < port + VERSUCHE
 
 
 def test_alle_ports_belegt_meldet_klartext(monkeypatch):
