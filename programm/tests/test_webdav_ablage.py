@@ -23,6 +23,7 @@ from app.webdav import (
     APPLE_BESITZER,
     SPERR_BESITZER,
     AnmeldungAbgelehnt,
+    KeineSchreibrechte,
     NichtErreichbar,
     Verbindung,
     lies_multistatus,
@@ -391,11 +392,14 @@ class _Antwort:
 
 
 class _Sitzung:
-    def __init__(self, status: int) -> None:
+    def __init__(self, status: int, lesen: int | None = None) -> None:
         self.status = status
+        self.lesen = status if lesen is None else lesen
+        self.methoden: list[str] = []
 
-    def request(self, *args: object, **kwargs: object) -> _Antwort:
-        return _Antwort(self.status)
+    def request(self, methode: str, *args: object, **kwargs: object) -> _Antwort:
+        self.methoden.append(methode)
+        return _Antwort(self.lesen if methode == "PROPFIND" else self.status)
 
 
 def test_iserv_meldet_falsches_passwort_mit_403():
@@ -403,6 +407,24 @@ def test_iserv_meldet_falsches_passwort_mit_403():
     verbindung._sitzung = _Sitzung(403)  # type: ignore[assignment]
     with pytest.raises(AnmeldungAbgelehnt):
         verbindung.eintrag("Files/Mappe.xlsx")
+
+
+def test_403_beim_schreiben_mit_gueltiger_anmeldung_heisst_keine_schreibrechte():
+    verbindung = Verbindung("https://schule.example/webdav/", "b", "p")
+    sitzung = _Sitzung(403, lesen=207)
+    verbindung._sitzung = sitzung  # type: ignore[assignment]
+    with pytest.raises(KeineSchreibrechte, match="„Groups/Ausleihe“"):
+        verbindung.lege_ab("Groups/Ausleihe/Mappe.xlsx", b"x")
+    assert sitzung.methoden == ["PUT", "PROPFIND"]
+    with pytest.raises(KeineSchreibrechte, match="„Groups/Ausleihe“"):
+        verbindung.lege_ordner_an("Groups/Ausleihe/backups")
+
+
+def test_403_beim_schreiben_mit_falschem_passwort_bleibt_anmeldung_falsch():
+    verbindung = Verbindung("https://schule.example/webdav/", "b", "p")
+    verbindung._sitzung = _Sitzung(403)  # type: ignore[assignment]
+    with pytest.raises(AnmeldungAbgelehnt):
+        verbindung.sperre("Files/Mappe.xlsx")
 
 
 def test_unerwarteter_status_ist_nicht_erreichbar():
@@ -481,3 +503,4 @@ def test_abruf_bildet_webdav_fehler_ab():
 
     assert fehlerabbildung(AnmeldungAbgelehnt("Passwort falsch"))[0] == 401
     assert fehlerabbildung(NichtErreichbar("weg"))[0] == 503
+    assert fehlerabbildung(KeineSchreibrechte("keine Schreibrechte"))[0] == 403

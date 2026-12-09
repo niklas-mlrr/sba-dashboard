@@ -54,9 +54,20 @@ class _Begrenzt:
         return self.read()
 
 
+# Was IServ in einem Ordner ohne Schreibrechte ablehnt (alles außer Lesen).
+_LESEND = {"GET", "HEAD", "OPTIONS", "PROPFIND"}
+
+
 @contextmanager
-def webdav_server(wurzel: Path, benutzer: str, passwort: str) -> Iterator[str]:
-    """Startet den Server und gibt die Basisadresse zurück (``http://127.0.0.1:…/``)."""
+def webdav_server(wurzel: Path, benutzer: str, passwort: str, *,
+                  nur_lesen: tuple[str, ...] = ()) -> Iterator[str]:
+    """Startet den Server und gibt die Basisadresse zurück (``http://127.0.0.1:…/``).
+
+    ``nur_lesen`` sind Ordner (relativ zur Wurzel), in denen das Konto nur
+    lesen darf, wie in einem fremden Gruppenordner: jede schreibende Anfrage
+    darin, auch ein MKCOL darunter, bekommt 403.
+    """
+    gesperrt = tuple("/" + o.strip("/") for o in nur_lesen)  # ASCII: PATH_INFO ist Latin-1
     app = WsgiDAVApp({
         "provider_mapping": {"/": str(wurzel)},
         "simple_dc": {"user_mapping": {"*": {benutzer: {"password": passwort}}}},
@@ -70,6 +81,11 @@ def webdav_server(wurzel: Path, benutzer: str, passwort: str) -> Iterator[str]:
     def begrenzt(umgebung: Umgebung, start: Antwortstart) -> Iterable[bytes]:
         laenge = int(umgebung.get("CONTENT_LENGTH") or 0)
         umgebung["wsgi.input"] = _Begrenzt(umgebung["wsgi.input"], laenge)
+        eltern = "/" + umgebung.get("PATH_INFO", "").strip("/").rpartition("/")[0]
+        if umgebung["REQUEST_METHOD"] not in _LESEND and any(
+                eltern == g or eltern.startswith(g + "/") for g in gesperrt):
+            start("403 Forbidden", [("Content-Length", "0")])
+            return [b""]
         antwort: Iterable[bytes] = app(umgebung, start)
         return antwort
 

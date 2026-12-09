@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from ..ablage import mappe_im_webdav_ordner
 from ..modelle import OrdnerAnlegenAnfrage
 from ..settings import pruefe_webdav_ordner
-from ..webdav import AnmeldungAbgelehnt, Verbindung
+from ..webdav import KeineSchreibrechte, Verbindung
 
 router = APIRouter()
 
@@ -115,9 +115,7 @@ def api_webdav_ordner_anlegen(request: Request, anfrage: OrdnerAnlegenAnfrage) -
     neu = f"{eltern}/{name}"
     try:
         verbindung.lege_ordner_an(neu)
-    except AnmeldungAbgelehnt:
-        # Die Ordnerliste eben ging mit derselben Anmeldung durch: ein 403
-        # hier heißt "keine Schreibrechte", nicht "Passwort falsch".
+    except KeineSchreibrechte:
         return JSONResponse(
             {"fehler": "IServ lässt hier keinen neuen Ordner zu (keine Schreibrechte in "
                        "diesem Ordner)."},

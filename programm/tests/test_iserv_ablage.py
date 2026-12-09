@@ -312,6 +312,36 @@ def test_neuen_ordner_anlegen(iserv: TestClient, wurzel: Path):
     assert not (wurzel / "Groups" / "Neu").exists()
 
 
+
+def test_gruppenordner_ohne_schreibrechte_ist_kein_falsches_passwort(
+        iserv_einstellungen: Einstellungen, wurzel: Path):
+    """IServ antwortet auf ein Schreiben ohne Rechte mit 403 - wie auf ein falsches
+    Passwort. Gemeldet wird das fehlende Recht, die Anmeldung bleibt bestehen."""
+    with webdav_server(wurzel, TEST_BENUTZER, TEST_PASSWORT, nur_lesen=(GRUPPE,)) as basis:
+        anmeldung = Anmeldung(verbindungs_fabrik=lambda _domain, benutzer, passwort:
+                              Verbindung(basis, benutzer, passwort))
+        app = create_app(einstellungen=iserv_einstellungen, anmeldung=anmeldung)
+        with TestClient(app, base_url=TEST_BASIS_URL) as client:
+            melde_an(client)
+            vorher = _mappe_im_dav(wurzel).read_bytes()
+            daten = client.get("/api/rows").json()
+            zeile = next(z for z in daten["zeilen"] if z["bestand_ref"] == "G3")
+            antwort = client.post("/api/cell", json={
+                "key": zeile["key"], "spalte": "bestellt", "wert": 71, "mtime": daten["mtime"],
+            })
+            assert antwort.status_code == 403, antwort.text
+            assert "keine Schreibrechte" in antwort.json()["fehler"]
+            assert GRUPPE in antwort.json()["fehler"]
+            assert "Passwort" not in antwort.json()["fehler"]
+            assert _mappe_im_dav(wurzel).read_bytes() == vorher
+            assert client.get("/api/rows").status_code == 200
+
+            neu = client.post("/api/webdav/ordner", json={"pfad": GRUPPE, "name": "Neu"})
+            assert neu.status_code == 403
+            assert "keine Schreibrechte" in neu.json()["fehler"]
+            assert not (wurzel / GRUPPE / "Neu").exists()
+
+
 # ── Erster Start: zuerst die Domain ──────────────────────────────────────────
 
 @pytest.fixture()

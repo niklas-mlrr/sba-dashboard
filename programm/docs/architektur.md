@@ -901,6 +901,21 @@ des Programmfensters bedienen `GET`/`POST /api/webdav/ordner`
 Sicherungen in `backups/`), ist wie im Pfadbetrieb; ob das so bleibt, ist noch
 offen (`docs/roadmap.md`).
 
+**403 heißt nicht immer „Passwort falsch".** IServ beantwortet ein falsches
+Passwort mit 403, ein Schreiben in einem Ordner ohne Schreibrechte (etwa einem
+Gruppenordner, in dem das Konto nur lesen darf) aber auch. `Verbindung.anfrage`
+trennt die beiden: Kommt 403 auf eine schreibende Anfrage (PUT, MOVE, COPY,
+LOCK, MKCOL, DELETE), fragt sie einmal per PROPFIND an der Basis nach. Geht
+das durch, ist es `KeineSchreibrechte` (HTTP 403, die Meldung nennt den
+Ordner), sonst `AnmeldungAbgelehnt` (401). Die Anmeldung bleibt in beiden
+Fällen bestehen; ein 403 auf eine lesende Anfrage ist immer `AnmeldungAbgelehnt`.
+
+**Anfragen je Vorgang** (gezählt gegen wsgidav, 2026-12-09): Startseite 5,
+`/api/rows` 4, eine Zelle speichern 17 (davon 10 PROPFIND), ein Abruf 18, ein
+Schritt im Ordnerbrowser 2. Bei 150-280 ms je Anfrage am IServ (gemessen
+2026-12-03) sind das rund 1 s für die Liste und 3-4 s für eine Zelle. Ob das
+stört, zeigt die Prüfliste (A2b5); erst danach lohnt es, Anfragen zu sparen.
+
 ### Was validiert wird
 
 Nicht aus Ordnungsliebe, sondern weil jeder dieser Werte einen Fehlerweg hat,

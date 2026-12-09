@@ -121,6 +121,9 @@ Menschen — die frühere Fehlmeldung des Testskripts kam genau daher.
 | A2b2 | Anmelden, solange kein Ordner eingestellt ist | Ordnerbrowser „Ordner im IServ wählen" geht von selbst auf; oben nur „Eigene Dateien" und „Gruppen"; „Gruppen" selbst nicht wählbar | Dauer bis der Baum steht |
 | A2b3 | Im Browser eine Gruppe aufklappen, Ordner mit der Mappe markieren, „Auswählen" | Unter dem Baum „Gefundene Mappe: …"; danach im Fenster „Ordner: IServ › Groups/…" und die Mappe | Sekunden bis zur Liste im Browser |
 | A2b4 | Im Browser „Neuer Ordner…" unter „Eigene Dateien" | Ordner erscheint im Baum und in IServ unter Dateien | — |
+| A2b5 | In der Liste eine `Bestellt`-Zahl ändern (Mappe im IServ-Ordner aus A2b3) | Feld übernimmt den Wert; in IServ neben der Mappe `backups/` mit einer Sicherung | **Sekunden bis zur Bestätigung** (gezählt: 17 Anfragen, erwartet 3-4 s) |
+| A2b6 | Falls es eine Gruppe gibt, in der das Konto nur lesen darf: dort im Browser „Neuer Ordner…" | Meldung „keine Schreibrechte", **nicht** „Passwort falsch"; danach ist man weiter angemeldet | Wortlaut der Meldung |
+| A2b7 | „Aus IServ abrufen" mit der Mappe im IServ-Ordner | Abruf läuft durch, Zusammenfassung wie in F2 | **Dauer in Sekunden** |
 | A2c | Zahnrad ⚙ → „Auf diesem Rechner…" | Windows-Ordnerauswahl geht auf; danach steht der Ordner unter „Ordner der Mappen" | ob der Netzlaufwerk-Ordner darin auffindbar ist |
 | A3 | `tools\diagnose.py` laufen lassen | Rückgabewert 0 | Bericht anhängen |
 | A4 | Im Bericht: Zeilen „Paket ausleihe" / „Paket bestand" | beide `ok`, Text „installiert" | Textzeile |

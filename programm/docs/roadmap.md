@@ -202,8 +202,14 @@ sein. Einzelheiten in [`architektur.md`](architektur.md#die-mappen-im-iserv-webd
 wie im Pfadbetrieb in einem Ordner (Mappe, Planungsdateien, Mehrjahresbände,
 `backups/`); ob Unterordner dazukommen und ob der Weg über ein Netzlaufwerk
 bleibt, ist nicht entschieden. Am Schulrechner noch nicht ausprobiert:
-der Ordnerbrowser gegen das echte IServ (Prüfliste A2a-A2b4 in
+der Ordnerbrowser gegen das echte IServ (Prüfliste A2a-A2b7 in
 [`schul-laptop-test.md`](schul-laptop-test.md)).
+
+Vorbereitet 2026-12-09, ohne Messung am IServ: ein 403 beim Schreiben meldet
+jetzt „keine Schreibrechte" statt „Passwort falsch", wenn ein lesendes PROPFIND
+mit derselben Anmeldung durchgeht (`KeineSchreibrechte`, HTTP 403). Gezählt:
+eine Zelle speichern kostet 17 WebDAV-Anfragen, die Liste 4 (Einzelheiten in
+`architektur.md`); die Prüfliste misst jetzt die Sekunden dafür (A2b5, A2b7).
 
 Stand 2026-12-08 abends: Schritte 2, 3 und die Tests aus 5 sind gebaut -
 `WebdavDatei` in `app/ablage.py`, der Client in `app/webdav.py` (`requests`).

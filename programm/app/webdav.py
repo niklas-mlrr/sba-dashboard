@@ -10,8 +10,12 @@ Zwei Dinge gelten für jede Anfrage:
 
 * **Keine Weiterleitungen.** ``requests`` könnte die Zugangsdaten sonst an ein
   anderes Ziel schicken; eine Weiterleitung heißt hier: falsche Adresse.
-* **401 und 403 heißen beide „Anmeldung falsch“.** IServ beantwortet ein
-  falsches Passwort mit 403, auf alles, auch OPTIONS (gemessen 2026-12-08).
+* **401 und 403 heißen „Anmeldung falsch“ - außer beim Schreiben.** IServ
+  beantwortet ein falsches Passwort mit 403, auf alles, auch OPTIONS (gemessen
+  2026-12-08). Ein 403 auf eine schreibende Anfrage (PUT, MOVE, LOCK, MKCOL …)
+  kann aber auch heißen: in diesem Ordner keine Schreibrechte, etwa in einem
+  Gruppenordner. Dann fragt der Client einmal lesend an der Basis nach; geht
+  das durch, ist es :class:`KeineSchreibrechte`, sonst :class:`AnmeldungAbgelehnt`.
 """
 from __future__ import annotations
 
@@ -54,6 +58,9 @@ _LOCKINFO = (
 
 _XML = {"Content-Type": "application/xml; charset=utf-8"}
 
+# Anfragen, die nichts verändern: ein 403 darauf heißt immer „Anmeldung falsch“.
+_LESEND = frozenset({"GET", "HEAD", "OPTIONS", "PROPFIND"})
+
 
 def basis_fuer(domain: str) -> str:
     """Die WebDAV-Adresse von IServ zu einer Domain: ``https://<domain>/webdav/``."""
@@ -62,6 +69,10 @@ def basis_fuer(domain: str) -> str:
 
 class AnmeldungAbgelehnt(RuntimeError):
     """IServ nimmt Benutzername oder Passwort nicht an - HTTP 401."""
+
+
+class KeineSchreibrechte(RuntimeError):
+    """Die Anmeldung gilt, aber IServ lässt hier nicht schreiben - HTTP 403."""
 
 
 class NichtErreichbar(ExcelFehlt):
@@ -144,19 +155,16 @@ class Verbindung:
     def anfrage(self, methode: str, pfad: str, *, erwartet: tuple[int, ...] = (),
                 headers: dict[str, str] | None = None,
                 data: bytes | None = None) -> requests.Response:
-        """Eine Anfrage; Anmeldung falsch → :class:`AnmeldungAbgelehnt`, Netz weg →
-        :class:`NichtErreichbar`. Mit ``erwartet`` ist jeder andere Status ebenfalls
-        :class:`NichtErreichbar`."""
-        try:
-            antwort = self.sitzung.request(
-                methode, self.url(pfad), headers=headers, data=data,
-                timeout=self.zeitgrenze, allow_redirects=False,
+        """Eine Anfrage; Anmeldung falsch → :class:`AnmeldungAbgelehnt`, schreiben
+        verboten → :class:`KeineSchreibrechte`, Netz weg → :class:`NichtErreichbar`.
+        Mit ``erwartet`` ist jeder andere Status ebenfalls :class:`NichtErreichbar`."""
+        antwort = self._schicke(methode, pfad, headers=headers, data=data)
+        if antwort.status_code == 403 and methode not in _LESEND and self._anmeldung_gilt():
+            raise KeineSchreibrechte(
+                f"IServ lässt in {self._ordner_von(pfad)} nicht schreiben (keine "
+                "Schreibrechte). Bitte einen Ordner wählen, in dem dieses Konto Dateien "
+                "ändern darf, oder in IServ die Rechte der Gruppe prüfen."
             )
-        except requests.RequestException as exc:
-            raise NichtErreichbar(
-                f"IServ ist gerade nicht erreichbar ({type(exc).__name__}). "
-                "Bitte die Netzverbindung prüfen und es erneut versuchen."
-            ) from exc
         if antwort.status_code in (401, 403):
             raise AnmeldungAbgelehnt(
                 "IServ nimmt die Anmeldung nicht an: Benutzername oder Passwort falsch."
@@ -166,6 +174,38 @@ class Verbindung:
                 f"IServ hat {methode} auf {pfad} mit HTTP {antwort.status_code} beantwortet."
             )
         return antwort
+
+    def _schicke(self, methode: str, pfad: str, *, headers: dict[str, str] | None = None,
+                 data: bytes | None = None) -> requests.Response:
+        try:
+            return self.sitzung.request(
+                methode, self.url(pfad), headers=headers, data=data,
+                timeout=self.zeitgrenze, allow_redirects=False,
+            )
+        except requests.RequestException as exc:
+            raise NichtErreichbar(
+                f"IServ ist gerade nicht erreichbar ({type(exc).__name__}). "
+                "Bitte die Netzverbindung prüfen und es erneut versuchen."
+            ) from exc
+
+    def _anmeldung_gilt(self) -> bool:
+        """Nach einem 403 beim Schreiben: nimmt IServ die Anmeldung zum Lesen an?
+
+        Kostet eine Anfrage, aber nur im Fehlerfall. Bei falschem Passwort
+        antwortet IServ hier nach etwa 2 s mit 403 (gemessen 2026-12-08).
+        """
+        antwort = self._schicke("PROPFIND", "", data=_PROPFIND,
+                                headers={"Depth": "0", **_XML})
+        return antwort.status_code == 207
+
+    @staticmethod
+    def _ordner_von(pfad: str) -> str:
+        """Der Ordner, in dem geschrieben werden sollte, für die Meldung.
+
+        Bei einer Datei ihr Ordner, bei MKCOL (``…/neu/``) der Ordner darüber.
+        """
+        ordner = [t for t in pfad.strip("/").split("/") if t][:-1]
+        return f"„{'/'.join(ordner)}“" if ordner else "diesem Ordner"
 
     # ── Lesen ────────────────────────────────────────────────────────────────
 
@@ -211,7 +251,7 @@ class Verbindung:
         """UNLOCK; Fehler zählen nicht - die Sperre läuft ohnehin ab."""
         try:
             self.anfrage("UNLOCK", pfad, headers={"Lock-Token": f"<{sperre.token}>"})
-        except (NichtErreichbar, AnmeldungAbgelehnt):
+        except (NichtErreichbar, AnmeldungAbgelehnt, KeineSchreibrechte):
             pass
 
     def lege_ab(self, pfad: str, inhalt: bytes, *, nur_neu: bool = False,

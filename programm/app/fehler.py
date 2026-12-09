@@ -20,6 +20,7 @@ zentral festlegen.
 | ``NichtAngemeldet``   | 401    | -                    |
 | ``Abgelaufen``        | 401    | -                    |
 | ``AnmeldungAbgelehnt``| 401    | -                    |
+| ``KeineSchreibrechte``| 403    | -                    |
 | ``Konflikt``          | 409    | ``mtime``            |
 | ``LaeuftBereits``     | 409    | ``status``           |
 | ``Gesperrt``          | 423    | ``benutzer``         |
@@ -57,7 +58,7 @@ from .modelle import KOERPER_UNBRAUCHBAR, MELDUNGEN
 from .refresh import LaeuftBereits
 from .settings import EinstellungsFehler
 from .sitzung import Abgelaufen, NichtAngemeldet
-from .webdav import AnmeldungAbgelehnt
+from .webdav import AnmeldungAbgelehnt, KeineSchreibrechte
 
 
 def _text(exc: Exception) -> str:
@@ -142,6 +143,10 @@ def registriere(application: FastAPI) -> None:
     @application.exception_handler(AnmeldungAbgelehnt)
     async def _anmeldung_abgelehnt(request: Request, exc: AnmeldungAbgelehnt) -> JSONResponse:
         return _antwort(exc, 401)
+
+    @application.exception_handler(KeineSchreibrechte)
+    async def _keine_schreibrechte(request: Request, exc: KeineSchreibrechte) -> JSONResponse:
+        return _antwort(exc, 403)
 
     @application.exception_handler(Konflikt)
     async def _konflikt(request: Request, exc: Konflikt) -> JSONResponse:
