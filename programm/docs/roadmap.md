@@ -211,6 +211,9 @@ IServ gleich. Einzelheiten in
 Nebenbei behoben: im selben Ordner hätte die Planungsdatei (`2026-2027`) als
 Bestandsmappe gegolten.
 
+Ebenfalls 2026-12-09: Die Bücherlisten öffnen sich ohne Planungsdatei und
+ohne Jahresordner. Beides entsteht erst, wenn die Datei angelegt wird.
+
 **Offen:**
 - Die Dateinamen. Niklas erläutert später, wie die Dateien heißen sollen.
 - Ob der Weg über ein Netzlaufwerk bleibt.

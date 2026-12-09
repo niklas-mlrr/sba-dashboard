@@ -290,8 +290,22 @@ class WebdavDatei:
         return self._gemerkt if self._im_zug else None
 
     def gibt_es(self) -> bool:
+        """Fehlt schon der Ordner, gibt es die Datei nicht - wie bei :class:`PfadDatei`.
+
+        Ein Jahresordner entsteht erst mit der ersten Datei darin
+        (:meth:`lege_an`); bis dahin ist sein Fehlen kein Fehler, sondern der
+        Zustand vor dem Anlegen (Entscheidung 2026-12-09).
+        """
         if self._gemerkt_im_zug() is not None:
             return True
+        liste = self.verbindung.liste(self.ordner)
+        if liste is None:
+            return False
+        if self.name in liste:
+            return True
+        if not any(n in liste for n in self._sperrdateien()):
+            return False
+        # Fehlt sie, aber Excel hat sie offen (~$ daneben): kurz abwarten.
         return self._liste_mit_mappe(warten=False)[1] is not None
 
     def zustand(self) -> Dateizustand:

@@ -947,6 +947,15 @@ Buchausleihe Admins/
   das neue). Die Planungsdatei liegt im Ordner ihres Schuljahrs. Den
   Jahresordner legt das Programm erst an, wenn es dort zum ersten Mal speichert,
   und die Sicherungen landen in seinem `backups/`.
+- **Bücherlisten ohne Datei und ohne Jahresordner** (Entscheidung Niklas,
+  2026-12-09). Die Bücherlisten öffnen sich auch, wenn es für das Schuljahr
+  weder Planungsdatei noch Jahresordner gibt: Sie zeigen IServ und das Menü
+  „Planungsdatei anlegen“. Ordner und Datei entstehen erst beim Anlegen (aus
+  IServ, als Kopie des Vorjahrs oder beim Abgleich). Dafür heißt ein fehlender
+  Ordner für `WebdavDatei.gibt_es` nur „keine Datei“, wie `Path.is_file` auf
+  der Platte; `zustand` und `lade` melden ihn weiter als Fehler. Vorher brach
+  im IServ schon die Seite ab, weil das Menü den fehlenden Vorjahresordner
+  nachsah. Tests: `tests/test_buecherliste_ohne_jahresordner.py`.
 - **Welche Datei der Bestand ist.** Im Jahresordner liegen drei `.xlsx`. Die
   Regel „größte Jahreszahl gewinnt" nähme sonst die Planungsdatei (`2026-2027`),
   deshalb siebt `Einstellungen.ist_andere_mappe` Planung und Mehrjahresbände aus.

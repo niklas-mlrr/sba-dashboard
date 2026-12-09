@@ -127,10 +127,16 @@ def test_fehlende_mappe(verbindung: Verbindung):
         datei.zustand()
 
 
-def test_fehlender_ordner_ist_excel_fehlt(verbindung: Verbindung):
+def test_ohne_ordner_gibt_es_die_datei_nicht(verbindung: Verbindung):
+    """Ein Jahresordner entsteht erst mit seiner ersten Datei (2026-12-09).
+
+    Bis dahin heißt sein Fehlen nur „keine Datei“ - wie auf der Platte. Lesen
+    und der Stand bleiben ein Fehler mit dem fehlenden Ordner im Satz.
+    """
     datei = WebdavDatei(verbindung, "gibt-es-nicht/Mappe.xlsx", warte_fehlend=0.1, takt=0.05)
+    assert not datei.gibt_es()
     with pytest.raises(ExcelFehlt, match="Ordner nicht gefunden"):
-        datei.gibt_es()
+        datei.zustand()
 
 
 def test_kurz_verschwundene_mappe_wird_abgewartet(datei: WebdavDatei, pfad: Path):
