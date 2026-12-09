@@ -208,7 +208,7 @@ def test_einstellungen_speichern_server_und_ordner(
 
     assert gelesen["server"] == "neu-schule.de"
     assert gelesen["ordner"] == str(ordner)
-    assert gelesen["mappe"].endswith(f"Buchausleihe/2026-2027/{mappe.name}")
+    assert gelesen["mappe"].replace("\\", "/").endswith(f"Buchausleihe/2026-2027/{mappe.name}")
     assert gelesen["gekennzeichnet"] is True
 
     gespeichert = json.loads(config_pfad.read_text(encoding="utf-8"))
