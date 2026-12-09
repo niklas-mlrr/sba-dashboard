@@ -209,6 +209,12 @@ class WebdavDatei:
     _sperre: Sperre | None = field(default=None, init=False, repr=False)
     _erwartet: float | None = field(default=None, init=False, repr=False)
     _im_zug: bool = field(default=False, init=False, repr=False)
+    # Der Eintrag der Mappe, wie ihn dieser Zug zuletzt gesehen hat: nach dem
+    # LOCK aus der Ordnerliste, nach dem Speichern aus dem PROPFIND auf die neue
+    # Fassung. ``gibt_es`` und ``zustand`` antworten im Zug daraus, statt den
+    # Ordner Millisekunden später noch einmal zu listen (Sparplan 2026-12-09,
+    # Schritte 1 und 2). Die ``~$``-Prüfung vor dem Hochladen listet weiter frisch.
+    _gemerkt: Eintrag | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.pfad = self.pfad.strip("/")
@@ -244,8 +250,8 @@ class WebdavDatei:
 
     # ── Lesen ────────────────────────────────────────────────────────────────
 
-    def _liste(self) -> dict[str, Eintrag]:
-        liste = self.verbindung.liste(self.ordner)
+    def _liste(self, *, frisch: bool = False) -> dict[str, Eintrag]:
+        liste = self.verbindung.liste(self.ordner, frisch=frisch)
         if liste is None:
             raise ExcelFehlt(f"Ordner nicht gefunden: {self.verbindung.basis}{self.ordner}")
         return liste
@@ -253,15 +259,18 @@ class WebdavDatei:
     def _sperrdateien(self) -> tuple[str, str]:
         return f"~${self.name}", f".~lock.{self.name}#"
 
-    def _liste_mit_mappe(self, *, warten: bool = True) -> tuple[dict[str, Eintrag], Eintrag | None]:
+    def _liste_mit_mappe(self, *, warten: bool = True,
+                         frisch: bool = False) -> tuple[dict[str, Eintrag], Eintrag | None]:
         """Ordnerliste und Eintrag der Mappe; fehlt sie, kurz warten.
 
         Ohne ``warten`` nur dann, wenn eine ``~$``-Datei zeigt, dass Excel die
         Mappe offen hat - dann ist ein Fehlen ein Speichern, kein Löschen.
+        Nach dem ersten Blick wird immer frisch gelistet: eine gemerkte Liste
+        zeigte die fehlende Mappe bis zum Ende der Wartezeit.
         """
         ende = time.monotonic() + self.warte_fehlend
         while True:
-            liste = self._liste()
+            liste = self._liste(frisch=frisch)
             eintrag = liste.get(self.name)
             if eintrag is not None:
                 return liste, eintrag
@@ -269,12 +278,18 @@ class WebdavDatei:
             if not (warten or offen) or time.monotonic() >= ende:
                 return liste, None
             time.sleep(self.takt)
+            frisch = True
+
+    def _gemerkt_im_zug(self) -> Eintrag | None:
+        return self._gemerkt if self._im_zug else None
 
     def gibt_es(self) -> bool:
+        if self._gemerkt_im_zug() is not None:
+            return True
         return self._liste_mit_mappe(warten=False)[1] is not None
 
     def zustand(self) -> Dateizustand:
-        _, eintrag = self._liste_mit_mappe()
+        eintrag = self._gemerkt_im_zug() or self._liste_mit_mappe()[1]
         if eintrag is None:
             raise ExcelFehlt(f"Excel-Datei nicht gefunden: {self.ort}")
         if eintrag.mtime is None:
@@ -347,8 +362,14 @@ class WebdavDatei:
     def _hole_sperre(self) -> None:
         """LOCK, eingerahmt von zwei Blicken in den Ordner (Umbauplan Schritt 2)."""
         ende = time.monotonic() + self.warte_dashboard
+        # Der erste Blick darf die Liste nehmen, die dieselbe Anfrage eben beim
+        # Suchen der Mappe geholt hat (``bestandsmappe``); maßgeblich ist der
+        # Blick nach dem LOCK, und der ist immer frisch. Jeder weitere Durchlauf
+        # (Warten auf ein anderes Dashboard) listet frisch.
+        frisch = False
         while True:
-            liste, eintrag = self._liste_mit_mappe()
+            liste, eintrag = self._liste_mit_mappe(frisch=frisch)
+            frisch = True
             if eintrag is None:
                 # Nicht sperren: ein LOCK auf die fehlende Datei könnte eine
                 # leere anlegen (RFC 4918 erlaubt es, wsgidav tut es).
@@ -363,7 +384,7 @@ class WebdavDatei:
                         continue
                     raise Gesperrt("Ein anderes SBA Dashboard bearbeitet die Datei noch. "
                                    "Bitte erneut versuchen.")
-                wer = self._wer(self._liste())
+                wer = self._wer(self._liste(frisch=True))
                 raise Gesperrt(sperrtext(wer), wer)
 
             if sperre.angelegt:
@@ -380,7 +401,7 @@ class WebdavDatei:
                     continue
                 raise ExcelFehlt(f"Excel-Datei nicht gefunden: {self.ort}")
 
-            liste = self._liste()
+            liste = self._liste(frisch=True)
             eintrag = liste.get(self.name)
             if eintrag is None or not eintrag.groesse:
                 # Fehlt nach dem LOCK oder ist leer: wird gerade ersetzt.
@@ -400,6 +421,7 @@ class WebdavDatei:
                 raise
             self._sperre = sperre
             self._erwartet = eintrag.mtime
+            self._gemerkt = eintrag
             return
 
     @contextmanager
@@ -418,15 +440,22 @@ class WebdavDatei:
                 self.verbindung.entsperre(self.pfad, self._sperre)
             self._sperre = None
             self._erwartet = None
+            self._gemerkt = None
             schloss.release()
 
     def sperren(self) -> AbstractContextManager[None]:
         return self._zug()
 
-    def _sichere(self) -> str:
-        """COPY nach ``backups/<Name>.<Zeit>.xlsx`` wie ``atomic_save_workbook``."""
+    def _sichere(self, liste: dict[str, Eintrag]) -> str:
+        """COPY nach ``backups/<Name>.<Zeit>.xlsx`` wie ``atomic_save_workbook``.
+
+        ``liste`` ist die frische Ordnerliste von eben: zeigt sie ``backups``
+        schon als Ordner, entfällt das MKCOL (Sparplan 2026-12-09, Schritt 3).
+        """
         ordner = f"{self.ordner}/backups" if self.ordner else "backups"
-        self.verbindung.lege_ordner_an(ordner)
+        vorhanden = liste.get("backups")
+        if vorhanden is None or not vorhanden.ist_ordner:
+            self.verbindung.lege_ordner_an(ordner)
         stamm, punkt, endung = self.name.rpartition(".")
         if not punkt:
             stamm, endung = self.name, ""
@@ -508,7 +537,7 @@ class WebdavDatei:
             if self._erwartet != erwartet:
                 raise Konflikt("Die Datei wurde inzwischen an anderer Stelle geändert. "
                                "Bitte die Seite neu laden.", self._erwartet or 0.0)
-        liste = self._liste()
+        liste = self._liste(frisch=True)
         self._pruefe_nicht_offen(liste)
         eintrag = liste.get(self.name)
         if eintrag is None or eintrag.mtime != self._erwartet:
@@ -517,15 +546,18 @@ class WebdavDatei:
                 "neu laden und die Änderung erneut eintragen.",
                 (eintrag.mtime if eintrag else None) or 0.0,
             )
-        backup = self._sichere()
+        self._gemerkt = None
+        backup = self._sichere(liste)
         self._lade_hoch(inhalt, self.pfad, alt=self._erwartet)
-        # Der MOVE hebt die Sperre auf (IServ und wsgidav); ein Server, der sie
-        # stehen lässt, bekommt hier das UNLOCK.
-        if self._sperre is not None:
-            self.verbindung.entsperre(self.pfad, self._sperre)
-            self._sperre = None
+        # Der MOVE hebt die Sperre auf (am IServ gemessen; wsgidav beantwortet
+        # ein UNLOCK danach mit 409). Bis 2026-12-09 kam trotzdem eins - eine
+        # Anfrage für nichts (Sparplan Schritt 4). Ließe ein Server sie doch
+        # stehen, liefe sie nach 60 s ab; ein anderes Dashboard wartet so lange
+        # (``warte_dashboard``) oder meldet "bitte erneut versuchen".
+        self._sperre = None
         neu = self.verbindung.eintrag(self.pfad)
         self._erwartet = neu.mtime if neu else None
+        self._gemerkt = neu
         self._kuerze_backups(backups_behalten)
         return backup
 

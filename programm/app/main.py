@@ -36,6 +36,7 @@ from .schuljahr import Auswahl
 from .settings import Einstellungen
 from .sicherheit import HerkunftMiddleware, erlaubte_hosts
 from .sitzung import Anmeldung
+from .webdav import eine_liste_je_aufruf
 
 _HIER = Path(__file__).resolve().parent
 
@@ -57,7 +58,10 @@ class ZugangMiddleware:
             return
         marke = ablage_zugang.set(scope["app"].state.anmeldung)
         try:
-            await self.app(scope, receive, send)
+            # Jeder Ordner im IServ höchstens einmal je Anfrage gelistet
+            # (``app/webdav.py``, ``eine_liste_je_aufruf``).
+            with eine_liste_je_aufruf():
+                await self.app(scope, receive, send)
         finally:
             ablage_zugang.reset(marke)
 

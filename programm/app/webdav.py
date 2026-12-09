@@ -21,6 +21,9 @@ from __future__ import annotations
 
 import threading
 import xml.etree.ElementTree as ET
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from email.utils import parsedate_to_datetime
@@ -60,6 +63,32 @@ _XML = {"Content-Type": "application/xml; charset=utf-8"}
 
 # Anfragen, die nichts verändern: ein 403 darauf heißt immer „Anmeldung falsch“.
 _LESEND = frozenset({"GET", "HEAD", "OPTIONS", "PROPFIND"})
+
+# Die Ordnerlisten eines Seitenaufrufs (Sparplan 2026-12-09, Schritt 5). Die
+# Startseite fragte denselben Ordner bis zu viermal ab - Mappe finden,
+# Änderungszeit, "in Excel offen?", "von wem?" -, bei rund 0,25 s je Anfrage
+# am IServ. Gilt nur innerhalb von :func:`eine_liste_je_aufruf` (eine Anfrage
+# an das Dashboard, ``app/main.py``); jede schreibende WebDAV-Anfrage leert
+# den Speicher, und wer eine frische Liste braucht (vor dem Sperren und
+# Schreiben, beim Warten auf eine fehlende Mappe), fragt mit ``frisch=True``.
+_listen: ContextVar[dict[tuple[int, str], dict[str, Eintrag] | None] | None] = (
+    ContextVar("sba_webdav_listen", default=None))
+
+
+@contextmanager
+def eine_liste_je_aufruf() -> Iterator[None]:
+    """Innerhalb dieses Blocks wird jeder Ordner höchstens einmal gelistet."""
+    marke = _listen.set({})
+    try:
+        yield
+    finally:
+        _listen.reset(marke)
+
+
+def ohne_listenspeicher() -> None:
+    """Für einen Thread, der den Kontext einer Anfrage erbt, aber länger lebt
+    (der Abruf, ``app/refresh.py``): er listet immer frisch."""
+    _listen.set(None)
 
 
 def basis_fuer(domain: str) -> str:
@@ -158,6 +187,8 @@ class Verbindung:
         """Eine Anfrage; Anmeldung falsch → :class:`AnmeldungAbgelehnt`, schreiben
         verboten → :class:`KeineSchreibrechte`, Netz weg → :class:`NichtErreichbar`.
         Mit ``erwartet`` ist jeder andere Status ebenfalls :class:`NichtErreichbar`."""
+        if methode not in _LESEND and (gemerkt := _listen.get()) is not None:
+            gemerkt.clear()
         antwort = self._schicke(methode, pfad, headers=headers, data=data)
         if antwort.status_code == 403 and methode not in _LESEND and self._anmeldung_gilt():
             raise KeineSchreibrechte(
@@ -221,12 +252,22 @@ class Verbindung:
         eintraege = self.eigenschaften(pfad, "0")
         return eintraege[0] if eintraege else None
 
-    def liste(self, ordner: str) -> dict[str, Eintrag] | None:
-        """Der Inhalt eines Ordners nach Namen (ohne den Ordner selbst)."""
+    def liste(self, ordner: str, *, frisch: bool = False) -> dict[str, Eintrag] | None:
+        """Der Inhalt eines Ordners nach Namen (ohne den Ordner selbst).
+
+        Innerhalb von :func:`eine_liste_je_aufruf` nur einmal je Ordner, außer
+        mit ``frisch``.
+        """
+        gemerkt = _listen.get()
+        schluessel = (id(self), ordner.strip("/"))
+        if gemerkt is not None and not frisch and schluessel in gemerkt:
+            liste = gemerkt[schluessel]
+            return None if liste is None else dict(liste)
         eintraege = self.eigenschaften(ordner.rstrip("/") + "/", "1")
-        if eintraege is None:
-            return None
-        return {e.name: e for e in eintraege[1:]}
+        liste = None if eintraege is None else {e.name: e for e in eintraege[1:]}
+        if gemerkt is not None:
+            gemerkt[schluessel] = liste
+        return None if liste is None else dict(liste)
 
     def hole(self, pfad: str) -> bytes | None:
         """GET; ``None`` bei 404."""

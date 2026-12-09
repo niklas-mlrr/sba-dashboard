@@ -216,38 +216,33 @@ später weg war. Behoben: der Server bildet einen Satz („Abruf von 10:42 Uhr:
 `app/refresh.py`, `abrufsatz`), die Seite zeigt ihn samt Warnungen nach dem
 Neuladen oben stehen. 4 s für 16-17 Anfragen sind rund 0,25 s je Anfrage.
 
-**Sparplan Zelle speichern (Entwurf 2026-12-09, nicht freigegeben).** Gezählt
-gegen wsgidav, wer welche Anfrage stellt (16, ohne die zweite Runde PUT und
-PROPFIND, die nur beim Speichern innerhalb derselben Sekunde anfällt): die
-Ordnerliste (PROPFIND Tiefe 1) kommt sechsmal. Zwei davon sind überflüssig:
-direkt nach dem LOCK fragt `schreibe_zelle` noch `gibt_es` und `zustand`, die
-`_hole_sperre` Millisekunden vorher beantwortet hat. Eine dritte kommt nach
-dem Speichern für eine Änderungszeit, die das PROPFIND auf die Mappe direkt
-davor schon kennt. Dazu MKCOL `backups/` bei jedem Speichern und ein UNLOCK
-nach dem MOVE, obwohl der MOVE die Sperre schon aufgehoben hat (am IServ
-gemessen; wsgidav antwortet auf das UNLOCK mit 409).
-Alles nur in `WebdavDatei`, Aufrufer unverändert:
+**Sparplan WebDAV-Anfragen (2026-12-09, freigegeben und umgesetzt).** Gezählt
+gegen wsgidav, wer welche Anfrage stellt. Eine Zelle kostete im IServ-Betrieb
+17 Anfragen; die Ordnerliste (PROPFIND Tiefe 1) kam siebenmal, meist
+Millisekunden nacheinander. Dazu MKCOL `backups/` bei jedem Speichern und ein
+UNLOCK nach dem MOVE, obwohl der MOVE die Sperre schon aufhebt (am IServ
+gemessen; wsgidav antwortet darauf mit 409). Umgesetzt:
 
 1. Solange die eigene Sperre gilt, beantworten `gibt_es`/`zustand` die Frage
-   aus der Liste, die `_hole_sperre` nach dem LOCK geholt hat (-2). Die
-   `~$`-Prüfung direkt vor dem Hochladen bleibt.
+   aus der Liste, die `_hole_sperre` nach dem LOCK geholt hat.
 2. Nach dem Speichern liefert `zustand` den Eintrag aus dem PROPFIND auf die
-   neue Mappe (-1).
-3. MKCOL `backups/` nur, wenn die Ordnerliste ihn nicht zeigt (-1).
-4. Kein UNLOCK nach erfolgreichem MOVE (-1); ein liegengebliebener LOCK liefe
-   nach 60 s ab, das andere Dashboard wartet bis zu 30 s.
+   neue Fassung.
+3. MKCOL `backups/` nur, wenn die frische Ordnerliste ihn nicht zeigt.
+4. Kein UNLOCK nach erfolgreichem MOVE. Ließe ein Server die Sperre stehen,
+   liefe sie nach 60 s ab; ein anderes Dashboard wartet bis zu 30 s.
+5. Eine Ordnerliste je Anfrage an das Dashboard (`webdav.eine_liste_je_aufruf`,
+   gesetzt in `app/main.py`). Jede schreibende WebDAV-Anfrage vergisst sie;
+   frisch gelistet wird weiter nach dem LOCK, direkt vor dem Schreiben und
+   beim Warten auf eine fehlende Mappe. Der erste Blick vor dem LOCK nimmt
+   die Liste, mit der die Anfrage eben die Mappe gefunden hat. Der Abruf-Thread
+   erbt den Kontext seiner Anfrage und schaltet den Speicher deshalb ab.
 
-16 → 11 Anfragen, rund 4 s → 2,8 s je Zelle; der Abruf spart durch 3 und 4
-zwei Anfragen.
-5. Lesen: Startseite und `/api/rows` holen dieselbe Ordnerliste in einer
-   Anfrage drei- bis viermal (`bestandsmappe`, `zustand`, `geoeffnet`,
-   `geoeffnet_von`). Eine Liste je Seitenaufruf reicht: Startseite 5 → 2,
-   Liste 4 → 2, rund 0,75 s bei jedem Laden der Seite und beim Ordnerwählen
-   (A2b3, 7 s, davon GET und Prüfung der Mappe beim Speichern der Einstellung,
-   Start des Browsers, Startseite).
-
-Nicht im Plan: `_kuerze_backups` seltener aufrufen (-1, aber `backups_behalten`
-gälte dann nur ungefähr).
+Ergebnis (gezählt, IServ-Betrieb): Zelle 17 → 11, Startseite 5 → 2,
+`/api/rows` 4 → 2, Schritt im Ordnerbrowser 2 → 1, Abruf 18 → 13. Bei
+0,25 s je Anfrage erwartet: Zelle rund 2,8 s statt 4 s. Die Tests zählen mit
+(`tests/test_iserv_ablage.py`, `tests/test_webdav_ablage.py`). Am IServ noch
+nicht gestoppt (A2b5 im nächsten Durchgang). Nicht gemacht: `_kuerze_backups`
+seltener aufrufen (-1, aber `backups_behalten` gälte dann nur ungefähr).
 
 Vorbereitet 2026-12-09, ohne Messung am IServ: ein 403 beim Schreiben meldet
 jetzt „keine Schreibrechte" statt „Passwort falsch", wenn ein lesendes PROPFIND

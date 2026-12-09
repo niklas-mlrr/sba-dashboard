@@ -910,14 +910,20 @@ das durch, ist es `KeineSchreibrechte` (HTTP 403, die Meldung nennt den
 Ordner), sonst `AnmeldungAbgelehnt` (401). Die Anmeldung bleibt in beiden
 Fällen bestehen; ein 403 auf eine lesende Anfrage ist immer `AnmeldungAbgelehnt`.
 
-**Anfragen je Vorgang** (gezählt gegen wsgidav, 2026-12-09): Startseite 5,
-`/api/rows` 4, eine Zelle speichern 17 (davon 10 PROPFIND), ein Abruf 18, ein
-Schritt im Ordnerbrowser 2. Bei 150-280 ms je Anfrage am IServ (gemessen
-2026-12-03) sind das rund 1 s für die Liste und 3-4 s für eine Zelle. Am
-Windows-Rechner gestoppt (2026-12-09): eine Zelle 4 s, ein Abruf 9 s (WebDAV davon
-geschätzt 3-4 s, der Rest Ausleihe-Abfrage und Rechnen), der Ordnerbaum 2 s,
-Ordner wählen bis zur Liste im Browser 7 s.
-Wo eine Zelle Anfragen verschenkt, steht im Sparplan in `roadmap.md`.
+**Anfragen je Vorgang** (gezählt gegen wsgidav, IServ-Betrieb). Vor dem
+Sparplan (2026-12-09 früh): Startseite 5, `/api/rows` 4, eine Zelle 17, ein
+Abruf 18, ein Schritt im Ordnerbrowser 2. Am Windows-Rechner gestoppt: eine
+Zelle 4 s, ein Abruf 9 s (WebDAV davon geschätzt 4 s, der Rest
+Ausleihe-Abfrage und Rechnen), der Ordnerbaum 2 s, Ordner wählen bis zur Liste
+im Browser 7 s - rund 0,25 s je Anfrage. Seit dem Sparplan (Einzelheiten in
+`roadmap.md`): Startseite 2, `/api/rows` 2, Zelle 11, Abruf 13, Ordnerbrowser 1.
+
+Zwei Regeln halten das: Innerhalb einer Anfrage an das Dashboard wird jeder
+Ordner höchstens einmal gelistet (`webdav.eine_liste_je_aufruf`, jede
+schreibende WebDAV-Anfrage vergisst die Listen), und unter der eigenen Sperre
+antworten `gibt_es`/`zustand` aus dem, was der Zug zuletzt gesehen hat
+(`WebdavDatei._gemerkt`). Frisch gelistet wird immer nach dem LOCK, direkt
+vor dem Schreiben (`~$`-Datei, Stand) und beim Warten auf eine fehlende Mappe.
 
 ### Was validiert wird
 

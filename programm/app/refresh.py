@@ -38,6 +38,7 @@ from . import cache as cache_modul
 from .ablage import Datei, bestandsmappe
 from .excel import Gesperrt, raster_blatt
 from .settings import Einstellungen
+from .webdav import ohne_listenspeicher
 
 _PHASEN = {
     "anmeldung": (5, "Anmeldung bei IServ"),
@@ -274,6 +275,9 @@ class RefreshManager:
     def _lauf(self, einstellungen: Einstellungen, client: AusleiheProtokoll,
               sy_id: str | None) -> None:
         """Der eigentliche Abruf. Der Thread lässt keine Ausnahme durch."""
+        # Der Thread erbt den Kontext der Anfrage, die ihn gestartet hat, und
+        # damit deren gemerkte Ordnerlisten. Er lebt länger als sie: frisch listen.
+        ohne_listenspeicher()
         try:
             datei = bestandsmappe(einstellungen)
             if datei is None:

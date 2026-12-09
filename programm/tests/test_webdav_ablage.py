@@ -7,6 +7,7 @@ und Speichern, eine kurz verschwundene Mappe und der Schutz vor 0 Byte.
 """
 from __future__ import annotations
 
+import contextvars
 import os
 import threading
 import time
@@ -26,7 +27,9 @@ from app.webdav import (
     KeineSchreibrechte,
     NichtErreichbar,
     Verbindung,
+    eine_liste_je_aufruf,
     lies_multistatus,
+    ohne_listenspeicher,
 )
 from conftest import TEST_BENUTZER, TEST_PASSWORT
 from tests.webdav_server import webdav_server
@@ -504,3 +507,83 @@ def test_abruf_bildet_webdav_fehler_ab():
     assert fehlerabbildung(AnmeldungAbgelehnt("Passwort falsch"))[0] == 401
     assert fehlerabbildung(NichtErreichbar("weg"))[0] == 503
     assert fehlerabbildung(KeineSchreibrechte("keine Schreibrechte"))[0] == 403
+
+
+# ── Eine Ordnerliste je Aufruf (Sparplan 2026-12-09, Schritt 5) ──────────────
+
+
+def _zaehle_listen(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    gesehen: list[str] = []
+    original = Verbindung.eigenschaften
+
+    def eigenschaften(self: Verbindung, pfad: str, tiefe: str = "0"):
+        if tiefe == "1":
+            gesehen.append(pfad)
+        return original(self, pfad, tiefe)
+
+    monkeypatch.setattr(Verbindung, "eigenschaften", eigenschaften)
+    return gesehen
+
+
+def test_im_aufruf_wird_ein_ordner_einmal_gelistet(verbindung: Verbindung,
+                                                   monkeypatch: pytest.MonkeyPatch):
+    listen = _zaehle_listen(monkeypatch)
+    with eine_liste_je_aufruf():
+        erste = verbindung.liste(ORDNER)
+        assert verbindung.liste(ORDNER) == erste
+        assert len(listen) == 1
+        verbindung.liste(ORDNER, frisch=True)
+        assert len(listen) == 2
+        # Jede schreibende Anfrage vergisst die gemerkten Listen.
+        verbindung.lege_ordner_an(f"{ORDNER}/neu")
+        assert "neu" in verbindung.liste(ORDNER)
+        assert len(listen) == 3
+    verbindung.liste(ORDNER)
+    verbindung.liste(ORDNER)
+    assert len(listen) == 5  # außerhalb des Aufrufs: immer frisch
+
+
+def test_der_abruf_thread_listet_trotz_geerbtem_kontext_frisch(
+        verbindung: Verbindung, monkeypatch: pytest.MonkeyPatch):
+    """Der Abruf (``app/refresh.py``) erbt den Kontext der Anfrage, die ihn
+    gestartet hat, und lebt länger als sie."""
+    listen = _zaehle_listen(monkeypatch)
+    with eine_liste_je_aufruf():
+        verbindung.liste(ORDNER)
+        geerbt = contextvars.copy_context()
+
+    def lauf() -> None:
+        ohne_listenspeicher()
+        verbindung.liste(ORDNER)
+        verbindung.liste(ORDNER)
+
+    geerbt.run(lauf)
+    assert len(listen) == 3
+
+
+def test_gemerkte_fehlende_mappe_wird_trotzdem_abgewartet(datei: WebdavDatei, pfad: Path):
+    """Die gemerkte Liste zeigt die Mappe als fehlend - das Warten fragt frisch."""
+    weg = pfad.with_name("beiseite.xlsx")
+    pfad.rename(weg)
+    with eine_liste_je_aufruf():
+        assert not datei.gibt_es()
+        zurueck = threading.Timer(0.15, weg.rename, args=(pfad,))
+        zurueck.start()
+        try:
+            assert datei.zustand().mtime == pytest.approx(pfad.stat().st_mtime, abs=1)
+        finally:
+            zurueck.join()
+
+
+def test_im_zug_antworten_gibt_es_und_zustand_ohne_neue_liste(
+        datei: WebdavDatei, monkeypatch: pytest.MonkeyPatch):
+    listen = _zaehle_listen(monkeypatch)
+    with datei.sperren():
+        nach_dem_lock = len(listen)
+        assert datei.gibt_es()
+        vorher = datei.zustand()
+        assert len(listen) == nach_dem_lock
+        datei.speichere(_mappe("neu"), backups_behalten=5)
+        nachher = datei.zustand()
+    assert nachher.mtime >= vorher.mtime
+    assert nachher.mtime == datei.zustand().mtime  # dieselbe Zeit wie frisch gelistet

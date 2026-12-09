@@ -461,3 +461,150 @@ def test_der_ordnerbrowser_laesst_gruppen_nicht_waehlen(iserv: TestClient):
         assert gewaehlt and gewaehlt[0].startswith("Gespeichert.")
     finally:
         wurzel.destroy()
+
+
+# ── Anfragen je Vorgang (Sparplan 2026-12-09) ────────────────────────────────
+# Am IServ kostet jede WebDAV-Anfrage rund 0,25 s (Handtest Windows: eine Zelle
+# 4 s bei 17 Anfragen). Diese Tests zählen mit, was über die Leitung geht, und
+# halten fest, welche Anfragen gestrichen sind - und welche bleiben müssen.
+
+
+@pytest.fixture()
+def mitschnitt(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, str]]:
+    """(Methode, Depth, Pfad) jeder WebDAV-Anfrage, in Reihenfolge."""
+    anfragen: list[tuple[str, str, str]] = []
+    original = Verbindung._schicke
+
+    def schicke(self: Verbindung, methode: str, pfad: str, *,
+                headers: dict[str, str] | None = None, data: bytes | None = None) -> Any:
+        anfragen.append((methode, (headers or {}).get("Depth", ""), pfad))
+        return original(self, methode, pfad, headers=headers, data=data)
+
+    monkeypatch.setattr(Verbindung, "_schicke", schicke)
+    return anfragen
+
+
+def _ordnerlisten(anfragen: list[tuple[str, str, str]]) -> int:
+    return sum(1 for m, tiefe, pfad in anfragen
+               if m == "PROPFIND" and tiefe == "1" and pfad.rstrip("/") == GRUPPE)
+
+
+def _alte_mappe(wurzel: Path) -> None:
+    """Die Mappe eine Minute in die Vergangenheit - sonst lädt das Speichern
+    innerhalb derselben Sekunde ein zweites Mal hoch (``_lade_hoch``)."""
+    mappe = _mappe_im_dav(wurzel)
+    alt = time.time() - 60
+    os.utime(mappe, (alt, alt))
+
+
+def test_startseite_und_liste_listen_den_ordner_einmal(iserv: TestClient,
+                                                        mitschnitt: list):
+    melde_an(iserv)
+    mitschnitt.clear()
+    assert iserv.get("/").status_code == 200
+    assert _ordnerlisten(mitschnitt) == 1, mitschnitt
+    assert [m for m, _, _ in mitschnitt] == ["PROPFIND", "GET"]
+
+    mitschnitt.clear()
+    assert iserv.get("/api/rows").status_code == 200
+    assert [m for m, _, _ in mitschnitt] == ["PROPFIND", "GET"]
+
+    # Der Speicher gilt je Anfrage: die nächste listet wieder selbst.
+    mitschnitt.clear()
+    iserv.get("/api/rows")
+    assert _ordnerlisten(mitschnitt) == 1
+
+
+def test_zelle_speichern_kommt_mit_elf_anfragen_aus(iserv: TestClient, wurzel: Path,
+                                                    mitschnitt: list):
+    melde_an(iserv)
+    (wurzel / GRUPPE / "backups").mkdir()
+    _alte_mappe(wurzel)
+    daten = iserv.get("/api/rows").json()
+    zeile = next(z for z in daten["zeilen"] if z["bestand_ref"] == "G3")
+    mitschnitt.clear()
+    antwort = iserv.post("/api/cell", json={
+        "key": zeile["key"], "spalte": "bestellt", "wert": 71, "mtime": daten["mtime"],
+    })
+    assert antwort.status_code == 200, antwort.text
+    methoden = [m for m, _, _ in mitschnitt]
+    assert methoden == [
+        "PROPFIND",              # Mappe finden; der Blick vor dem LOCK nimmt dieselbe Liste
+        "LOCK",
+        "PROPFIND",              # nach dem LOCK, frisch: gibt_es/zustand antworten daraus
+        "GET",
+        "PROPFIND",              # direkt vor dem Schreiben: ~$-Datei? Stand unverändert?
+        "COPY",                  # backups/ steht in dieser Liste - kein MKCOL
+        "PUT",
+        "PROPFIND",              # die hochgeladene Datei nachmessen
+        "MOVE",                  # hebt die Sperre auf - kein UNLOCK
+        "PROPFIND",              # neue Änderungszeit, auch für die Antwort
+        "PROPFIND",              # backups/ kürzen
+    ], mitschnitt
+    # Die Antwort trägt die Änderungszeit der neuen Fassung.
+    assert antwort.json()["mtime"] == pytest.approx(_mappe_im_dav(wurzel).stat().st_mtime, abs=1)
+
+
+def test_ohne_backups_ordner_wird_er_angelegt(iserv: TestClient, wurzel: Path,
+                                              mitschnitt: list):
+    melde_an(iserv)
+    _alte_mappe(wurzel)
+    daten = iserv.get("/api/rows").json()
+    zeile = next(z for z in daten["zeilen"] if z["bestand_ref"] == "G3")
+    mitschnitt.clear()
+    assert iserv.post("/api/cell", json={
+        "key": zeile["key"], "spalte": "bestellt", "wert": 5, "mtime": daten["mtime"],
+    }).status_code == 200
+    assert [m for m, _, _ in mitschnitt].count("MKCOL") == 1
+    assert list((wurzel / GRUPPE / "backups").glob("*.xlsx"))
+
+
+def test_zweite_zelle_sieht_die_erste(iserv: TestClient, wurzel: Path):
+    """Nach dem Speichern zählt die neue Fassung: die Antwort der ersten Zelle
+    ist der Stand, mit dem die zweite ohne Konflikt durchgeht."""
+    melde_an(iserv)
+    _alte_mappe(wurzel)
+    daten = iserv.get("/api/rows").json()
+    zeile = next(z for z in daten["zeilen"] if z["bestand_ref"] == "G3")
+    erste = iserv.post("/api/cell", json={
+        "key": zeile["key"], "spalte": "bestellt", "wert": 1, "mtime": daten["mtime"],
+    })
+    assert erste.status_code == 200, erste.text
+    time.sleep(1.1)  # getlastmodified ist sekundengenau
+    zweite = iserv.post("/api/cell", json={
+        "key": zeile["key"], "spalte": "bestellt", "wert": 2, "mtime": erste.json()["mtime"],
+    })
+    assert zweite.status_code == 200, zweite.text
+    assert load_workbook(str(_mappe_im_dav(wurzel)))[SHEET_NAME]["H3"].value == 2
+
+
+def test_excel_oeffnet_zwischen_laden_und_speichern(iserv: TestClient, wurzel: Path):
+    """Die ~$-Datei, die erst nach dem Blick beim Laden der Seite erscheint,
+    hält das Speichern auf - die Prüfung vor dem Schreiben listet frisch."""
+    melde_an(iserv)
+    daten = iserv.get("/api/rows").json()
+    zeile = next(z for z in daten["zeilen"] if z["bestand_ref"] == "G3")
+    mappe = _mappe_im_dav(wurzel)
+    (mappe.parent / f"~${mappe.name}").write_bytes(b"\x05Lehrer" + b" " * 50)
+    antwort = iserv.post("/api/cell", json={
+        "key": zeile["key"], "spalte": "bestellt", "wert": 9, "mtime": daten["mtime"],
+    })
+    assert antwort.status_code == 423, antwort.text
+    assert load_workbook(str(mappe))[SHEET_NAME]["H3"].value != 9
+
+
+def test_der_abruf_speichert_ohne_unlock(iserv: TestClient, wurzel: Path,
+                                        mitschnitt: list):
+    """Der Abruf geht denselben Speicherweg wie eine Zelle, im eigenen Thread.
+    Dass der Thread frisch listet, prüft ``test_webdav_ablage.py``."""
+    melde_an(iserv)
+    _alte_mappe(wurzel)
+    mitschnitt.clear()
+    assert iserv.post("/api/refresh").status_code == 202
+    frist = time.monotonic() + 20
+    while not (stand := iserv.get("/api/refresh/status").json())["fertig"]:
+        assert time.monotonic() < frist, stand
+        time.sleep(0.05)
+    assert stand["fehler"] is None, stand
+    assert "UNLOCK" not in [m for m, _, _ in mitschnitt]
+    assert _ordnerlisten(mitschnitt) >= 3, mitschnitt
