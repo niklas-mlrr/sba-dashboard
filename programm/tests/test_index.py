@@ -199,7 +199,9 @@ def test_einstellungen_speichern_server_und_ordner(
         assert antwort.status_code == 200
         # Über WebDAV (beide_ablagen) steht hier die Adresse statt des Pfads.
         assert antwort.json()["hinweis"] is None
-        assert antwort.json()["mappe"].endswith(f"Buchausleihe/2026-2027/{mappe.name}")
+        # Unter Windows mit Rückstrichen.
+        assert antwort.json()["mappe"].replace("\\", "/").endswith(
+            f"Buchausleihe/2026-2027/{mappe.name}")
         # Was das Fenster danach vorbelegt anzeigt, kommt aus derselben Quelle
         # wie das, womit der Server arbeitet - deshalb dieselbe Runde hier.
         gelesen = testclient.get("/api/einstellungen").json()

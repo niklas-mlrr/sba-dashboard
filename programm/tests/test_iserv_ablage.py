@@ -526,7 +526,10 @@ def test_der_ordnerbrowser_laesst_gruppen_nicht_waehlen(iserv: TestClient):
 
         baum.focus(GRUPPE)
         dialog._ausgewaehlt(None)
-        assert "Gefundene Mappe" in dialog._zeile_mappe.cget("text")
+        # Seit 2026-12-09 nennt die Zeile den Ordner des Dashboards und seine
+        # Jahresordner statt einer Mappe.
+        zeile = dialog._zeile_mappe.cget("text")
+        assert "Ordner des Dashboards" in zeile and "2026-2027" in zeile
         dialog._waehlen()
         assert gewaehlt and gewaehlt[0].startswith("Gespeichert.")
     finally:
