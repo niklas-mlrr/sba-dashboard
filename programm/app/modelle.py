@@ -51,14 +51,16 @@ class EinstellungenAnfrage(BaseModel):
     Jeder Wert einzeln: beim ersten Start kommt zuerst nur die Domain, nach
     der Anmeldung der Ordner. ``ordner`` ist ein Ordner auf diesem Rechner,
     ``webdav_ordner`` einer im IServ (``Files/…`` oder ``Groups/<Gruppe>/…``);
-    beide zugleich geht nicht. Eingestellt wird der **Ordner**, nicht die
-    Datei: der Dateiname trägt die Jahreszahl und wechselt (siehe
-    ``app.settings.waehle_mappe``).
+    beide zugleich geht nicht. Eingestellt wird der **Hauptordner** des
+    Dashboards (``app/settings.py``). Trägt er noch keine Kennungsdatei,
+    antwortet der Server mit einer Frage (409, ``frage``); ``kennzeichnen``
+    ist die Antwort „Ja“ darauf.
     """
 
     server: NichtLeer | None = None
     ordner: NichtLeer | None = None
     webdav_ordner: NichtLeer | None = None
+    kennzeichnen: bool = False
 
 
 class OrdnerAnlegenAnfrage(BaseModel):

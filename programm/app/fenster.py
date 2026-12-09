@@ -61,6 +61,14 @@ class FensterFehler(RuntimeError):
     """Eine Anfrage ans eigene Backend ist gescheitert - mit Klartext für die Zeile."""
 
 
+class Rueckfrage(FensterFehler):
+    """Der Server will erst eine Antwort: Soll der Ordner der des Dashboards werden?
+
+    ``str(exc)`` ist die Frage. Mit „Ja“ wird derselbe Ordner mit
+    ``kennzeichnen=True`` noch einmal geschickt.
+    """
+
+
 @dataclass(frozen=True)
 class Antwort:
     """Eine HTTP-Antwort, soweit das Fenster sie braucht."""
@@ -209,15 +217,34 @@ class Fenstersteuerung:
 
     @staticmethod
     def einrichtungsschritt(einstellungen: dict[str, Any]) -> str | None:
-        """Was beim ersten Start noch fehlt: ``"domain"``, ``"ordner"`` oder nichts."""
+        """Was noch fehlt: ``"domain"``, ``"ordner"``, ``"kennung"`` oder nichts.
+
+        ``"kennung"``: ein Ordner ist eingestellt, trägt aber keine Kennungsdatei
+        (eingestellt vor 2026-12-09, oder jemand hat sie gelöscht).
+        """
         schritt = einstellungen.get("einrichtung")
-        return schritt if schritt in ("domain", "ordner") else None
+        return schritt if schritt in ("domain", "ordner", "kennung") else None
 
     def _speichere(self, koerper: dict[str, Any]) -> dict[str, Any]:
         antwort = self._ruf("api/einstellungen", "POST", koerper)
+        frage = antwort.koerper.get("frage")
+        if antwort.status == 409 and isinstance(frage, str) and frage:
+            raise Rueckfrage(frage)
         if not antwort.ok:
             raise FensterFehler(antwort.fehlertext)
         return antwort.koerper
+
+    @staticmethod
+    def _gespeichert(koerper: dict[str, Any]) -> str:
+        """Die Zeile nach dem Wählen: die gefundene Bestandsmappe und der Hinweis."""
+        teile = ["Gespeichert."]
+        mappe = koerper.get("mappe")
+        if mappe:
+            teile.append(f"Bestandsmappe: {mappe}")
+        hinweis = koerper.get("hinweis")
+        if hinweis:
+            teile.append(str(hinweis))
+        return " ".join(teile)
 
     def speichere_domain(self, server: str) -> str:
         """Speichert die IServ-Domain der Schule."""
@@ -226,22 +253,21 @@ class Fenstersteuerung:
         self._speichere({"server": server.strip()})
         return f"Gespeichert. Server: {server.strip()}"
 
-    def speichere_lokalen_ordner(self, ordner: str) -> str:
-        """Ein Ordner auf diesem Rechner (Netzlaufwerk). Gibt die Zeile mit der Mappe zurück."""
+    def speichere_lokalen_ordner(self, ordner: str, *, kennzeichnen: bool = False) -> str:
+        """Ein Ordner auf diesem Rechner (Netzlaufwerk). Gibt die Zeile mit der Mappe zurück.
+
+        Trägt er noch keine Kennungsdatei, kommt :class:`Rueckfrage`; mit
+        ``kennzeichnen`` wird er zum Ordner des Dashboards.
+        """
         if not ordner.strip():
             raise FensterFehler("Bitte einen Ordner wählen.")
-        koerper = self._speichere({"ordner": ordner.strip()})
-        mappe = koerper.get("mappe")
-        return f"Gespeichert. Verwendet wird: {mappe}" if mappe else "Gespeichert."
+        return self._gespeichert(self._speichere(
+            {"ordner": ordner.strip(), "kennzeichnen": kennzeichnen}))
 
-    def waehle_iserv_ordner(self, pfad: str) -> str:
-        """Ein Ordner im IServ. Gibt die Zeile mit der Mappe oder dem Hinweis zurück."""
-        koerper = self._speichere({"webdav_ordner": pfad})
-        mappe = koerper.get("mappe")
-        if mappe:
-            return f"Gespeichert. Verwendet wird: {mappe}"
-        hinweis = koerper.get("hinweis")
-        return f"Gespeichert. {hinweis}" if hinweis else "Gespeichert."
+    def waehle_iserv_ordner(self, pfad: str, *, kennzeichnen: bool = False) -> str:
+        """Ein Ordner im IServ - sonst wie :meth:`speichere_lokalen_ordner`."""
+        return self._gespeichert(self._speichere(
+            {"webdav_ordner": pfad, "kennzeichnen": kennzeichnen}))
 
     def iserv_ordner(self, pfad: str = "") -> dict[str, Any]:
         """Die Unterordner eines IServ-Ordners für den Ordnerbrowser."""
@@ -272,14 +298,16 @@ class Fenstersteuerung:
 
     @staticmethod
     def mappenzeile(einstellungen: dict[str, Any], *, angemeldet: bool = True) -> str:
-        """Welche Mappe gerade gilt - oder wo vergeblich gesucht wurde."""
+        """Welche Bestandsmappe gerade gilt - oder wo vergeblich gesucht wurde."""
         mappe = einstellungen.get("mappe")
         if isinstance(mappe, str) and mappe:
             return mappe
-        if einstellungen.get("webdav_ordner"):
-            if not angemeldet:
-                return "wird nach der Anmeldung im IServ gesucht"
-            return "noch keine im Ordner"
+        if einstellungen.get("webdav_ordner") and not angemeldet:
+            return "wird nach der Anmeldung im IServ gesucht"
+        if einstellungen.get("gekennzeichnet") is False:
+            return "der Ordner ist noch nicht als Ordner des Dashboards gekennzeichnet"
+        if einstellungen.get("webdav_ordner") or einstellungen.get("ordner"):
+            return "noch keine im Ordner des laufenden Schuljahrs"
         geprueft = einstellungen.get("geprueft") or []
         if geprueft:
             return f"keine gefunden (geprüft: {', '.join(str(p) for p in geprueft)})"

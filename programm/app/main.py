@@ -28,6 +28,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import fehler
+from .ablage import schuljahr_quelle
 from .ablage import zugang as ablage_zugang
 from .api import ROUTER
 from .frische import KeinZwischenspeicherMiddleware
@@ -41,8 +42,23 @@ from .webdav import eine_liste_je_aufruf
 _HIER = Path(__file__).resolve().parent
 
 
+def _laufendes_schuljahr(state: Any) -> str | None:
+    """Das laufende Schuljahr aus IServ - nur mit Anmeldung, sonst ``None``.
+
+    ``Auswahl.laufendes`` merkt sich die Liste ein paar Minuten; der Reiter
+    „Schuljahr“ fragt sie ohnehin bei jedem Seitenaufruf.
+    """
+    anmeldung = state.anmeldung
+    if not anmeldung.status()["angemeldet"]:
+        return None
+    return str(state.schuljahr.laufendes(anmeldung.client()))
+
+
 class ZugangMiddleware:
     """Setzt für jede Anfrage ``app.ablage.zugang`` auf die Anmeldung dieser App.
+
+    Dazu die Quelle des laufenden Schuljahrs (``app.ablage.schuljahr_quelle``):
+    in seinem Jahresordner liegen Bestand und Mehrjahresbände.
 
     Eine reine ASGI-Middleware und kein ``BaseHTTPMiddleware``: der Wert einer
     ``ContextVar`` erreicht so sicher die Route, auch die synchrone im
@@ -56,13 +72,16 @@ class ZugangMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        marke = ablage_zugang.set(scope["app"].state.anmeldung)
+        state = scope["app"].state
+        marke = ablage_zugang.set(state.anmeldung)
+        marke_jahr = schuljahr_quelle.set(lambda: _laufendes_schuljahr(state))
         try:
             # Jeder Ordner im IServ höchstens einmal je Anfrage gelistet
             # (``app/webdav.py``, ``eine_liste_je_aufruf``).
             with eine_liste_je_aufruf():
                 await self.app(scope, receive, send)
         finally:
+            schuljahr_quelle.reset(marke_jahr)
             ablage_zugang.reset(marke)
 
 

@@ -96,7 +96,7 @@ def erzeuge(
     Was erhalten bleibt, ist die **Spaltenfolge** der vorhandenen Datei: wer
     sie kennt, soll seine Fächer wiederfinden.
     """
-    datei = mehrjahresbaende_datei(einstellungen)
+    datei = mehrjahresbaende_datei(einstellungen, schuljahr)
     if datei is None:
         raise ExcelFehlt(
             "Es ist kein Ordner für die Mehrjahresbände-Datei bekannt. Bitte zuerst im "

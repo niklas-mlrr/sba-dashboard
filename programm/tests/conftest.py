@@ -54,6 +54,26 @@ def _isolierte_plattformordner(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     monkeypatch.setenv("SBA_CACHE_DIR", str(tmp_path / "sba-cache-dir"))
 
 
+@pytest.fixture(autouse=True)
+def _frischer_kennungsspeicher() -> Iterator[None]:
+    """Jeder Test liest die Kennungsdatei seines Hauptordners selbst (``app/ablage.py``)."""
+    from app.ablage import vergiss_kennungen
+
+    vergiss_kennungen()
+    yield
+    vergiss_kennungen()
+
+
+@pytest.fixture(autouse=True)
+def _festes_kalenderschuljahr(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ohne Anmeldung gilt das Schuljahr nach dem Kalender (``app/ablage.py``) -
+    in den Tests fest 2026/2027, wie beim FakeClient. Sonst stünde die
+    Bestandsmappe der Tests ab dem 1. August 2027 im falschen Jahresordner."""
+    from app import ablage
+
+    monkeypatch.setattr(ablage, "kalender_schuljahr", lambda _heute: "2026/2027")
+
+
 @pytest.fixture()
 def leeres_workbook(tmp_path: Path) -> Path:
     """Das Raster ohne Zahlen - so sieht die Mappe vor dem ersten Abruf aus."""

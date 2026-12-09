@@ -13,9 +13,9 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
 
-from ..ablage import ablageort
+from ..ablage import ablageort, laufendes_schuljahr, mit_kennung
 from ..konfiguration import lade_einstellungen
-from ..settings import Einstellungen
+from ..settings import Einstellungen, jahresordner_name
 
 _APP = Path(__file__).resolve().parent.parent
 
@@ -32,7 +32,19 @@ vorlagen.env.globals["programmstart"] = str(time.time_ns())
 
 
 def aktuelle_einstellungen(request: Request) -> Einstellungen:
-    """Die Einstellungen dieser Anwendung - injiziert oder frisch geladen.
+    """Die Einstellungen, mit denen gearbeitet wird: die des Rechners, darüber
+    die gemeinsamen Werte aus der Kennungsdatei des Hauptordners
+    (``app.ablage.mit_kennung``).
+
+    Zum Zurückschreiben in die Benutzerkonfiguration nie diese, sondern
+    :func:`lokale_einstellungen`: sonst landen die Werte der Kennungsdatei als
+    Werte des Rechners in seinem Speicher.
+    """
+    return mit_kennung(lokale_einstellungen(request))
+
+
+def lokale_einstellungen(request: Request) -> Einstellungen:
+    """Die Einstellungen dieses Rechners - injiziert oder frisch geladen.
 
     ``app.state.einstellungen`` ist gesetzt, wenn ``create_app`` sie bekommen
     hat (Produktivstart, Tests). Bleibt es ``None``, wird bei jeder Anfrage
@@ -59,10 +71,10 @@ def keine_datei(einstellungen: Einstellungen) -> JSONResponse:
     Die geprüften Pfade gehören mit hinein: "keine Datei gefunden" ohne die
     Angabe, *wo* gesucht wurde, ist auf einem Netzlaufwerk nicht zu klären.
     """
-    if einstellungen.webdav_ordner is not None:
-        ort = ablageort(einstellungen)
+    if einstellungen.mit_hauptordner:
+        ort = f"{ablageort(einstellungen)}/{jahresordner_name(laufendes_schuljahr())}"
         return JSONResponse(
-            {"fehler": f"Im eingestellten IServ-Ordner liegt keine Excel-Datei: {ort}",
+            {"fehler": f"Im Ordner des laufenden Schuljahrs liegt keine Bestandsmappe: {ort}",
              "geprueft": [ort]},
             status_code=503,
         )

@@ -17,22 +17,36 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from starlette.responses import Response
 
-from ..ablage import WebdavDatei, ablageort, mappe_im_webdav_ordner
-from ..excel import BlattFehlt, ExcelFehlt, validiere_excel_mappe
+from ..ablage import (
+    Hauptordner,
+    PfadHauptordner,
+    WebdavHauptordner,
+    ablageort,
+    bestandsmappe,
+    kennung,
+    kennung_frisch,
+    kennzeichne,
+    laufendes_schuljahr,
+    lose_dateien,
+    mit_kennung,
+)
+from ..excel import BlattFehlt, ExcelFehlt, MappeUngeeignet, validiere_excel_mappe
 from ..modelle import EinstellungenAnfrage
 from ..paths import benutzer_konfigurationspfad
 from ..rows import lies_tabelle
 from ..settings import (
+    KENNUNGSDATEI,
     Einstellungen,
     EinstellungsFehler,
-    mappe_im_ordner,
+    ist_jahresordner,
+    jahresordner_name,
     pruefe_domain,
     pruefe_webdav_ordner,
     speichere_benutzerwerte,
 )
 from ..sitzung import Abgelaufen, NichtAngemeldet
 from ..webdav import AnmeldungAbgelehnt
-from .gemeinsam import aktuelle_einstellungen, vorlagen
+from .gemeinsam import aktuelle_einstellungen, lokale_einstellungen, vorlagen
 
 router = APIRouter()
 
@@ -76,26 +90,101 @@ def _fehler(text: str, status: int) -> JSONResponse:
     return JSONResponse({"fehler": text}, status_code=status)
 
 
+def _frage(ordner: Hauptordner) -> str:
+    return (f"Der Ordner „{ordner.ort}“ ist noch kein Ordner des SBA Dashboards. Soll er "
+            f"dafür benutzt werden? Das Programm legt darin die Datei {KENNUNGSDATEI} an und "
+            "je Schuljahr einen Ordner wie „2026-2027“. Was schon darin liegt, bleibt "
+            "unverändert.")
+
+
+def _uebergeordnet(ordner: Hauptordner) -> Hauptordner | None:
+    """Der Ordner über einem Jahresordner (``…/2026-2027``), sonst ``None``."""
+    if isinstance(ordner, PfadHauptordner):
+        if ist_jahresordner(ordner.pfad.name):
+            return PfadHauptordner(ordner.pfad.parent)
+        return None
+    if isinstance(ordner, WebdavHauptordner):
+        eltern, _, name = ordner.ordner.rpartition("/")
+        if ist_jahresordner(name) and eltern and pruefe_webdav_ordner(eltern) is None:
+            return WebdavHauptordner(ordner.verbindung, eltern)
+    return None
+
+
+def _waehle_hauptordner(ordner: Hauptordner, *, kennzeichnen: bool,
+                        einstellungen: Einstellungen) -> tuple[Hauptordner, str | None] | JSONResponse:
+    """Prüft den gewählten Ordner und kennzeichnet ihn auf Wunsch.
+
+    Drei Fälle: gekennzeichnet - gut. Ein Jahresordner unter einem
+    gekennzeichneten Ordner - dann gilt der darüber, mit Hinweis (wer sich
+    durchklickt, landet leicht eine Ebene zu tief). Sonst die Frage, ob der
+    Ordner es werden soll; mit ``kennzeichnen`` wird er es.
+    """
+    if not ordner.gibt_es():
+        return _fehler(f"Der Ordner wurde nicht gefunden: {ordner.ort}", 400)
+    if kennung_frisch(ordner) is not None:
+        return ordner, None
+    darueber = _uebergeordnet(ordner)
+    if darueber is not None and kennung_frisch(darueber) is not None:
+        return darueber, (f"Gewählt war der Jahresordner „{ordner.ort}“; eingestellt ist der "
+                          f"Ordner darüber: {darueber.ort}")
+    if not kennzeichnen:
+        frage = _frage(ordner)
+        return JSONResponse({"fehler": frage, "frage": frage}, status_code=409)
+    kennzeichne(ordner, einstellungen)
+    return ordner, None
+
+
+def _bestandszeile(einstellungen: Einstellungen) -> str | None:
+    """Die Bestandsmappe im Ordner des laufenden Schuljahrs, zum Anzeigen - oder None."""
+    try:
+        datei = bestandsmappe(einstellungen)
+    except (EinstellungsFehler, NichtAngemeldet, Abgelaufen, AnmeldungAbgelehnt, ExcelFehlt):
+        return None
+    return datei.ort if datei is not None else None
+
+
+def _pruefe_bestandsmappe(einstellungen: Einstellungen) -> tuple[str | None, str | None]:
+    """Die Bestandsmappe des laufenden Schuljahrs und, falls sie nicht taugt, warum.
+
+    Eine untaugliche Mappe hält das Speichern nicht auf (anders als bis
+    2026-12-09): der Ordner trägt auch die Bücherlisten, und die sollen nicht an
+    einer kaputten Bestandsmappe hängen. Gesagt wird es trotzdem sofort.
+    """
+    try:
+        datei = bestandsmappe(einstellungen)
+    except (EinstellungsFehler, NichtAngemeldet, Abgelaufen, AnmeldungAbgelehnt, ExcelFehlt):
+        return None, None
+    if datei is None:
+        return None, None
+    try:
+        validiere_excel_mappe(lambda: datei.lade(), einstellungen.blatt_raster)
+    except MappeUngeeignet as exc:
+        return datei.ort, f"Die Bestandsmappe taugt so nicht: {exc}"
+    except ExcelFehlt:
+        return datei.ort, None
+    return datei.ort, None
+
+
 @router.post("/api/einstellungen")
 def api_einstellungen(request: Request, anfrage: EinstellungenAnfrage) -> JSONResponse:
     """Nimmt Domain und Ordner aus dem Programmfenster an, prüft sie, speichert sie.
 
-    Die Reihenfolge ist der Punkt: erst prüfen, dann speichern. Sonst könnte ein
-    Ordner ohne brauchbare Mappe den funktionierenden Stand in der
+    Die Reihenfolge ist der Punkt: erst prüfen, dann speichern. Sonst könnte
+    ein unbrauchbarer Ordner den funktionierenden Stand in der
     Benutzerkonfiguration verdrängen, und der Fehler fiele erst beim nächsten
     Seitenaufbau auf - ohne jeden Hinweis darauf, was ihn ausgelöst hat.
 
     Jeder Wert kommt einzeln: beim ersten Start zuerst die Domain, nach der
-    Anmeldung der Ordner. Ein Ordner im IServ (``webdav_ordner``) darf noch
-    leer sein - dort wird gespeichert, und die Mappe kann später dazukommen.
-    Liegt schon eine darin, muss sie taugen wie auf der Platte.
+    Anmeldung der Ordner. Ein Ordner muss keine Bestandsmappe enthalten (das
+    Dashboard führt auch die Bücherlisten), aber die Kennungsdatei tragen
+    oder sie auf Nachfrage bekommen (:func:`_waehle_hauptordner`).
     """
     if anfrage.server is None and anfrage.ordner is None and anfrage.webdav_ordner is None:
         return _fehler("Es wurde nichts zum Speichern geschickt.", 400)
     if anfrage.ordner is not None and anfrage.webdav_ordner is not None:
         return _fehler("Bitte nur einen Ordner wählen: auf diesem Rechner oder im IServ.", 400)
 
-    einstellungen = aktuelle_einstellungen(request)
+    einstellungen = lokale_einstellungen(request)
     if anfrage.server is not None:
         domain_fehler = pruefe_domain(anfrage.server)
         if domain_fehler:
@@ -109,72 +198,63 @@ def api_einstellungen(request: Request, anfrage: EinstellungenAnfrage) -> JSONRe
             return _fehler("Die IServ-Domain lässt sich nur im abgemeldeten Zustand "
                            "ändern. Bitte zuerst abmelden.", 409)
 
-    mappe: str | None = None
-    hinweis: str | None = None
-    ordner: Path | None = None
+    gewaehlt: Hauptordner | None = None
     if anfrage.ordner is not None:
-        ordner = Path(anfrage.ordner)
-        if not ordner.is_dir():
-            return _fehler(f"Der Ordner wurde nicht gefunden: {ordner}", 400)
-        gefunden = mappe_im_ordner(ordner)
-        if gefunden is None:
-            return _fehler(f"In diesem Ordner liegt keine Excel-Datei (.xlsx): {ordner}", 400)
-        # Wirft MappeUngeeignet -> 400 samt Klartext (app/fehler.py).
-        validiere_excel_mappe(gefunden, einstellungen.blatt_raster)
-        mappe = str(gefunden)
-
-    webdav_ordner: str | None = None
+        gewaehlt = PfadHauptordner(Path(anfrage.ordner))
     if anfrage.webdav_ordner is not None:
         webdav_ordner = anfrage.webdav_ordner.strip().strip("/")
         ordner_fehler = pruefe_webdav_ordner(webdav_ordner)
         if ordner_fehler:
             return _fehler(ordner_fehler, 400)
         # Ohne Anmeldung: NichtAngemeldet -> 401 (app/fehler.py).
-        verbindung = request.app.state.anmeldung.verbindung()
-        eintrag = verbindung.eintrag(webdav_ordner + "/")
-        if eintrag is None or not eintrag.ist_ordner:
-            return _fehler(f"Der Ordner wurde im IServ nicht gefunden: {webdav_ordner}", 400)
-        name = mappe_im_webdav_ordner(verbindung, webdav_ordner)
-        if name is None:
-            hinweis = ("In diesem Ordner liegt noch keine Bestandsmappe. Bitte die Excel-Datei "
-                       "dort ablegen; das Programm findet sie dann selbst.")
-        else:
-            datei = WebdavDatei(verbindung, f"{webdav_ordner}/{name}")
-            # Erst laden (fehlt sie oder ist IServ weg: 503 wie überall), dann
-            # prüfen - sonst würde ein Netzfehler zu "Datei ungeeignet".
-            wb = datei.lade()
-            validiere_excel_mappe(lambda: wb, einstellungen.blatt_raster)
-            mappe = datei.ort
+        gewaehlt = WebdavHauptordner(request.app.state.anmeldung.verbindung(), webdav_ordner)
+
+    hinweis: str | None = None
+    ordner: Path | None = None
+    webdav: str | None = None
+    if gewaehlt is not None:
+        ergebnis = _waehle_hauptordner(gewaehlt, kennzeichnen=anfrage.kennzeichnen,
+                                       einstellungen=einstellungen)
+        if isinstance(ergebnis, JSONResponse):
+            return ergebnis
+        gewaehlt, hinweis = ergebnis
+        if isinstance(gewaehlt, PfadHauptordner):
+            ordner = gewaehlt.pfad
+        elif isinstance(gewaehlt, WebdavHauptordner):
+            webdav = gewaehlt.ordner
 
     try:
-        request.app.state.einstellungen = speichere_benutzerwerte(
+        neu = speichere_benutzerwerte(
             _zielkonfiguration(request, einstellungen),
-            iserv_domain=anfrage.server, excel_ordner=ordner, webdav_ordner=webdav_ordner,
+            iserv_domain=anfrage.server, excel_ordner=ordner, webdav_ordner=webdav,
         )
     except (OSError, ValueError) as exc:
         # Kein Fall für app/fehler.py: OSError und ValueError sind zu weit, um
         # sie anwendungsweit auf einen Status abzubilden. Hier ist die Bedeutung
         # dagegen eindeutig - die Eingabe ließ sich nicht ablegen.
         return _fehler(f"Die Einstellungen konnten nicht gespeichert werden: {exc}", 500)
+    request.app.state.einstellungen = neu
+
+    mappe: str | None = None
+    if gewaehlt is not None:
+        mappe, warnung = _pruefe_bestandsmappe(mit_kennung(neu))
+        if warnung:
+            hinweis = f"{hinweis} {warnung}" if hinweis else warnung
+        lose = lose_dateien(neu)
+        if lose:
+            satz = (f"Direkt im Ordner liegen noch Excel-Dateien, die das Dashboard nicht "
+                    f"liest: {', '.join(lose)}. Bitte in den Ordner ihres Schuljahrs "
+                    "(z. B. 2026-2027) verschieben.")
+            hinweis = f"{hinweis} {satz}" if hinweis else satz
     return JSONResponse({"ok": True, "mappe": mappe, "hinweis": hinweis})
 
 
-def _mappe_im_iserv(request: Request, einstellungen: Einstellungen) -> str | None:
-    """Die Mappe im eingestellten IServ-Ordner - nur, wenn schon jemand angemeldet ist.
-
-    Das Fenster soll auch vor der Anmeldung zeigen können, was eingestellt
-    ist; eine fehlende Anmeldung oder ein nicht erreichbares IServ ist hier
-    deshalb "keine Mappe bekannt" und kein Fehler.
-    """
-    anmeldung = request.app.state.anmeldung
-    if not anmeldung.status()["angemeldet"] or einstellungen.webdav_ordner is None:
-        return None
+def _kennung_bekannt(einstellungen: Einstellungen) -> bool | None:
+    """Trägt der Hauptordner die Kennungsdatei? ``None``, wenn das gerade nicht zu sehen ist."""
     try:
-        verbindung = anmeldung.verbindung()
-        name = mappe_im_webdav_ordner(verbindung, einstellungen.webdav_ordner)
-    except (NichtAngemeldet, Abgelaufen, AnmeldungAbgelehnt, ExcelFehlt):
+        return kennung(einstellungen) is not None
+    except (EinstellungsFehler, NichtAngemeldet, Abgelaufen, AnmeldungAbgelehnt, ExcelFehlt):
         return None
-    return f"{ablageort(einstellungen)}/{name}" if name else None
 
 
 @router.get("/api/einstellungen")
@@ -187,27 +267,36 @@ def api_einstellungen_lesen(request: Request) -> JSONResponse:
 
     ``einrichtung`` ist ``"domain"``, solange keine Domain eingestellt ist (der
     erste Start), ``"ordner"``, solange weder ein Ordner eingestellt ist noch
-    eine der ausgelieferten Fundstellen eine Mappe liefert, sonst ``None``.
+    eine der ausgelieferten Fundstellen eine Mappe liefert, ``"kennung"``,
+    wenn der eingestellte Ordner keine Kennungsdatei trägt, sonst ``None``.
+    Im IServ wird nur mit Anmeldung nachgesehen; davor ist nichts bekannt.
     """
-    einstellungen = aktuelle_einstellungen(request)
-    if einstellungen.webdav_ordner is not None:
-        mappe = _mappe_im_iserv(request, einstellungen)
-        geprueft: list[str] = []
+    einstellungen = lokale_einstellungen(request)
+    anmeldung = request.app.state.anmeldung
+    sehen = einstellungen.webdav_ordner is None or anmeldung.status()["angemeldet"]
+    gekennzeichnet: bool | None = None
+    mappe: str | None = None
+    if einstellungen.mit_hauptordner:
+        if sehen:
+            gekennzeichnet = _kennung_bekannt(einstellungen)
+            if gekennzeichnet:
+                mappe = _bestandszeile(mit_kennung(einstellungen))
         ordner_fehlt = False
     else:
         pfad = einstellungen.excel_pfad()
         mappe = str(pfad) if pfad else None
-        geprueft = [str(p) for p, _ in einstellungen.gepruefte_pfade()]
-        ordner_fehlt = einstellungen.excel_ordner is None and pfad is None
+        ordner_fehlt = pfad is None
     einrichtung = ("domain" if not einstellungen.iserv_domain
-                   else "ordner" if ordner_fehlt else None)
+                   else "ordner" if ordner_fehlt
+                   else "kennung" if gekennzeichnet is False else None)
     return JSONResponse({
         "server": einstellungen.iserv_domain or None,
         "ordner": str(einstellungen.excel_ordner) if einstellungen.excel_ordner else None,
         "webdav_ordner": einstellungen.webdav_ordner,
         "ort": ablageort(einstellungen),
+        "gekennzeichnet": gekennzeichnet,
         "mappe": mappe,
-        "geprueft": geprueft,
+        "geprueft": [str(p) for p, _ in einstellungen.gepruefte_pfade()],
         "einrichtung": einrichtung,
     })
 
@@ -235,10 +324,18 @@ def index(request: Request) -> Response:
         return _fehlerseite(request, "Anmeldung", str(exc), 401)
 
     if stand is None:
+        jahresordner = None
+        lose: list[str] = []
+        if einstellungen.mit_hauptordner:
+            jahresordner = (f"{ablageort(einstellungen)}/"
+                            f"{jahresordner_name(laufendes_schuljahr())}")
+            lose = lose_dateien(einstellungen)
         return vorlagen.TemplateResponse(
             request, "einrichtung.html", {
                 "pfade": einstellungen.gepruefte_pfade(),
                 "ordner": ablageort(einstellungen),
+                "jahresordner": jahresordner,
+                "lose": lose,
                 "iserv": einstellungen.webdav_ordner is not None,
             },
             status_code=503,

@@ -13,6 +13,10 @@ die eine Mappe anfasst, zwei Wege kennen muss, geht alles über eine
 * ``geoeffnet`` / ``geoeffnet_von``: ist die Mappe gerade in Excel offen?
 * ``cache_anker``: der Pfad, nach dem sich der Sidecar-Cache richtet.
 
+Welche Datei gemeint ist, steht unten: mit eingestelltem Ordner (dem
+Hauptordner, erkannt an ``sba-dashboard.json``) im Jahresordner wie
+``2026-2027``, ohne ihn nach der Kandidatenliste (``app/settings.py``).
+
 :class:`PfadDatei` ruft genau die Funktionen aus ``app/excel.py`` auf, die
 vorher direkt benutzt wurden - am Verhalten ändert sich nichts.
 :class:`WebdavDatei` liest und schreibt dieselbe Mappe über das WebDAV von
@@ -22,20 +26,22 @@ IServ (``app/webdav.py``); den Ablauf beim Speichern begründet
 from __future__ import annotations
 
 import hashlib
+import json
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from openpyxl import Workbook, load_workbook
 
+from .dateien import schreibe_atomar
 from .excel import (
     Dateizustand,
     ExcelFehlt,
@@ -50,7 +56,7 @@ from .excel import (
     sperrtext,
 )
 from .paths import lokaler_cache_ordner
-from .settings import waehle_mappe
+from .settings import KENNUNGSDATEI, EinstellungsFehler, jahresordner_name, waehle_mappe
 from .webdav import APPLE_BESITZER, SPERR_BESITZER, Eintrag, Sperre, Verbindung
 
 if TYPE_CHECKING:
@@ -622,22 +628,6 @@ def _verbindung() -> Verbindung:
     return aktuell.verbindung()
 
 
-def _webdav_datei(einstellungen: Einstellungen, name: str) -> WebdavDatei:
-    ordner = einstellungen.webdav_ordner or ""
-    return WebdavDatei(_verbindung(), f"{ordner}/{name}")
-
-
-def mappe_im_webdav_ordner(verbindung: Verbindung, ordner: str) -> str | None:
-    """Der Name der Mappe in einem WebDAV-Ordner, nach derselben Regel wie auf der Platte.
-
-    ``None``, wenn der Ordner keine passende Datei enthält oder es ihn nicht gibt.
-    """
-    liste = verbindung.liste(ordner)
-    if not liste:
-        return None
-    return waehle_mappe([(e.name, e.mtime or 0.0) for e in liste.values() if not e.ist_ordner])
-
-
 def _datei_fuer(pfad: Path) -> Datei:
     """Aus einem Pfad der Einstellungen wird eine Datei (Pfadbetrieb).
 
@@ -647,30 +637,322 @@ def _datei_fuer(pfad: Path) -> Datei:
     return PfadDatei(pfad)
 
 
-def bestandsmappe(einstellungen: Einstellungen) -> Datei | None:
-    """Die Bestandsmappe - oder None, solange keine gefunden wird."""
+# ── Der Hauptordner ──────────────────────────────────────────────────────────
+# Ein eingestellter Ordner ist der Hauptordner des Dashboards: erkannt an der
+# Kennungsdatei, darunter ein Ordner je Schuljahr (``app/settings.py``,
+# Modul-Docstring). Auf der Platte und im WebDAV dieselben Schritte, deshalb
+# eine kleine Hülle mit zwei Fassungen.
+
+
+class OhneKennung(EinstellungsFehler):
+    """Der eingestellte Ordner trägt (noch) keine Kennungsdatei."""
+
+
+class Hauptordner(Protocol):
+    @property
+    def ort(self) -> str:
+        """Zum Anzeigen: Pfad oder Adresse des Ordners."""
+        ...
+
+    @property
+    def schluessel(self) -> str:
+        """Eindeutig je Ordner, auch zwischen zwei IServ (für den Kennungsspeicher)."""
+        ...
+
+    def gibt_es(self) -> bool: ...
+
+    def kennung_roh(self) -> bytes | None:
+        """Der Inhalt der Kennungsdatei, ``None`` ohne sie."""
+        ...
+
+    def schreibe_kennung(self, inhalt: bytes) -> None: ...
+
+    def eintraege(self, unterordner: str = "") -> list[tuple[str, float, bool]] | None:
+        """Name, Änderungszeit, Ordner? - direkt in ``unterordner``; ``None``, wenn es ihn nicht gibt."""
+        ...
+
+    def datei(self, unterordner: str, name: str) -> Datei: ...
+
+
+@dataclass(frozen=True)
+class PfadHauptordner:
+    pfad: Path
+
+    @property
+    def ort(self) -> str:
+        return str(self.pfad)
+
+    @property
+    def schluessel(self) -> str:
+        return f"pfad:{self.pfad}"
+
+    def gibt_es(self) -> bool:
+        return self.pfad.is_dir()
+
+    def kennung_roh(self) -> bytes | None:
+        try:
+            return (self.pfad / KENNUNGSDATEI).read_bytes()
+        except FileNotFoundError:
+            if not self.pfad.is_dir():
+                # Nicht "noch nicht gekennzeichnet": der Ordner selbst fehlt,
+                # meist ein nicht verbundenes Netzlaufwerk.
+                raise ExcelFehlt(f"Der Ordner ist nicht erreichbar: {self.pfad}") from None
+            return None
+        except OSError as exc:
+            # Netzlaufwerk weg: dasselbe wie eine verschwundene Mappe.
+            raise ExcelFehlt(f"Der Ordner ist nicht erreichbar: {self.pfad} ({exc})") from exc
+
+    def schreibe_kennung(self, inhalt: bytes) -> None:
+        schreibe_atomar(self.pfad / KENNUNGSDATEI, inhalt.decode("utf-8"))
+
+    def eintraege(self, unterordner: str = "") -> list[tuple[str, float, bool]] | None:
+        ordner = self.pfad / unterordner if unterordner else self.pfad
+        try:
+            kinder = list(ordner.iterdir())
+        except OSError:
+            return None
+        ergebnis = []
+        for kind in kinder:
+            try:
+                ergebnis.append((kind.name, kind.stat().st_mtime, kind.is_dir()))
+            except OSError:
+                continue
+        return ergebnis
+
+    def datei(self, unterordner: str, name: str) -> Datei:
+        return _datei_fuer(self.pfad / unterordner / name)
+
+
+@dataclass(frozen=True)
+class WebdavHauptordner:
+    verbindung: Verbindung
+    ordner: str
+
+    @property
+    def ort(self) -> str:
+        return self.verbindung.basis + self.ordner
+
+    @property
+    def schluessel(self) -> str:
+        return f"webdav:{self.verbindung.basis}{self.ordner}"
+
+    def gibt_es(self) -> bool:
+        eintrag = self.verbindung.eintrag(self.ordner + "/")
+        return eintrag is not None and eintrag.ist_ordner
+
+    def kennung_roh(self) -> bytes | None:
+        return self.verbindung.hole(f"{self.ordner}/{KENNUNGSDATEI}")
+
+    def schreibe_kennung(self, inhalt: bytes) -> None:
+        status = self.verbindung.lege_ab(f"{self.ordner}/{KENNUNGSDATEI}", inhalt)
+        if status not in (200, 201, 204):
+            raise Gesperrt(f"Die Kennungsdatei ließ sich nicht anlegen (HTTP {status}).")
+
+    def eintraege(self, unterordner: str = "") -> list[tuple[str, float, bool]] | None:
+        pfad = f"{self.ordner}/{unterordner}" if unterordner else self.ordner
+        liste = self.verbindung.liste(pfad)
+        if liste is None:
+            return None
+        return [(e.name, e.mtime or 0.0, e.ist_ordner) for e in liste.values()]
+
+    def datei(self, unterordner: str, name: str) -> Datei:
+        return WebdavDatei(self.verbindung, f"{self.ordner}/{unterordner}/{name}")
+
+
+def hauptordner(einstellungen: Einstellungen) -> Hauptordner | None:
+    """Der eingestellte Ordner, oder ``None`` ohne (dann gelten die Kandidaten)."""
     if einstellungen.webdav_ordner is not None:
-        verbindung = _verbindung()
-        name = mappe_im_webdav_ordner(verbindung, einstellungen.webdav_ordner)
-        return WebdavDatei(verbindung, f"{einstellungen.webdav_ordner}/{name}") if name else None
+        return WebdavHauptordner(_verbindung(), einstellungen.webdav_ordner)
+    if einstellungen.excel_ordner is not None:
+        return PfadHauptordner(einstellungen.excel_ordner)
+    return None
+
+
+# Die Kennungsdatei wird bei fast jeder Anfrage gebraucht (sie trägt die
+# Backupzahl), ändert sich aber selten und nur von Hand. Deshalb gemerkt, je
+# Ordner für eine Minute: eine Änderung wirkt spätestens dann. Was das
+# Programm selbst schreibt, trägt es sofort ein (:func:`kennzeichne`).
+_KENNUNG_GUELTIG_S = 60.0
+_kennungen_guard = threading.Lock()
+_kennungen: dict[str, tuple[float, dict | None]] = {}
+
+
+def vergiss_kennungen() -> None:
+    """Den Kennungsspeicher leeren (Tests, Wechsel des Ordners)."""
+    with _kennungen_guard:
+        _kennungen.clear()
+
+
+def _lies_kennung(ordner: Hauptordner) -> dict | None:
+    with _kennungen_guard:
+        gemerkt = _kennungen.get(ordner.schluessel)
+    if gemerkt is not None and time.monotonic() - gemerkt[0] < _KENNUNG_GUELTIG_S:
+        return gemerkt[1]
+    roh = ordner.kennung_roh()
+    inhalt: dict | None = None
+    if roh is not None:
+        try:
+            inhalt = json.loads(roh.decode("utf-8-sig")) if roh.strip() else {}
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise EinstellungsFehler(
+                f"{KENNUNGSDATEI} in {ordner.ort} ist kein gültiges JSON: {exc}. Bitte "
+                "die Datei berichtigen (oder löschen und den Ordner im Programmfenster "
+                "neu wählen)."
+            ) from exc
+        if not isinstance(inhalt, dict):
+            raise EinstellungsFehler(
+                f"{KENNUNGSDATEI} in {ordner.ort} muss ein JSON-Objekt sein.")
+    with _kennungen_guard:
+        _kennungen[ordner.schluessel] = (time.monotonic(), inhalt)
+    return inhalt
+
+
+def kennung(einstellungen: Einstellungen) -> dict | None:
+    """Der Inhalt der Kennungsdatei des Hauptordners; ``None`` ohne sie oder ohne Ordner."""
+    ordner = hauptordner(einstellungen)
+    return None if ordner is None else _lies_kennung(ordner)
+
+
+def mit_kennung(einstellungen: Einstellungen) -> Einstellungen:
+    """Die Einstellungen mit den gemeinsamen Werten aus der Kennungsdatei.
+
+    Kommt das Programm gerade nicht an den Ordner (keine Anmeldung, IServ
+    oder Netzlaufwerk weg), bleibt es bei den Werten des Rechners: an die
+    Mappen kommt es dann ebenso wenig, also wird mit ihnen nichts gespeichert.
+    Eine kaputte Kennungsdatei ist dagegen ein Fehler, der angezeigt wird.
+    """
+    if not einstellungen.mit_hauptordner:
+        return einstellungen
+    try:
+        inhalt = kennung(einstellungen)
+    except EinstellungsFehler:
+        raise
+    except Exception:  # noqa: BLE001 - nicht erreichbar heißt: Werte des Rechners
+        return einstellungen
+    if inhalt is None:
+        return einstellungen
+    ordner = hauptordner(einstellungen)
+    quelle = f"{KENNUNGSDATEI} in {ordner.ort}" if ordner else KENNUNGSDATEI
+    return einstellungen.mit_kennung(inhalt, quelle)
+
+
+def kennzeichne(ordner: Hauptordner, einstellungen: Einstellungen) -> None:
+    """Legt die Kennungsdatei mit den Werten dieses Rechners an.
+
+    Nur, wenn es noch keine gibt: eine vorhandene trägt die Werte, die schon
+    für alle gelten, und die soll dieser Rechner nicht überschreiben.
+    """
+    if kennung_frisch(ordner) is not None:
+        return
+    inhalt = einstellungen.kennung_inhalt()
+    ordner.schreibe_kennung(
+        (json.dumps(inhalt, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    with _kennungen_guard:
+        _kennungen[ordner.schluessel] = (time.monotonic(), inhalt)
+
+
+def kennung_frisch(ordner: Hauptordner) -> dict | None:
+    with _kennungen_guard:
+        _kennungen.pop(ordner.schluessel, None)
+    return _lies_kennung(ordner)
+
+
+def _mit_kennung_gepruefter_ordner(einstellungen: Einstellungen) -> Hauptordner | None:
+    """Der Hauptordner - aber nur, wenn er gekennzeichnet ist; sonst :class:`OhneKennung`."""
+    ordner = hauptordner(einstellungen)
+    if ordner is None:
+        return None
+    if _lies_kennung(ordner) is None:
+        raise OhneKennung(
+            f"Der Ordner {ordner.ort} ist noch nicht als Ordner des Dashboards "
+            f"gekennzeichnet (es fehlt die Datei {KENNUNGSDATEI}). Bitte im Programmfenster "
+            "unter „Einstellungen“ den Ordner noch einmal wählen und die Frage mit „Ja“ "
+            "beantworten."
+        )
+    return ordner
+
+
+# Welches Schuljahr Bestand und Mehrjahresbände meinen: das laufende in IServ
+# (``app/main.py`` setzt die Quelle je Anfrage, aus Anmeldung und
+# ``app.state.schuljahr``). Liefert sie nichts (nicht angemeldet, IServ nicht
+# erreichbar, keine App), gilt das Schuljahr nach dem Kalender.
+schuljahr_quelle: ContextVar[Callable[[], str | None] | None] = ContextVar(
+    "sba_schuljahr_quelle", default=None)
+
+
+def kalender_schuljahr(heute: date) -> str:
+    """Das Schuljahr nach dem Kalender: ab dem 1. August das neue (NSchG § 28)."""
+    jahr = heute.year if heute.month >= 8 else heute.year - 1
+    return f"{jahr}/{jahr + 1}"
+
+
+def laufendes_schuljahr() -> str:
+    """Das Schuljahr, in dessen Ordner Bestand und Mehrjahresbände liegen."""
+    quelle = schuljahr_quelle.get()
+    if quelle is not None:
+        try:
+            kennung_ = quelle()
+        except Exception:  # noqa: BLE001 - IServ nicht erreichbar: der Kalender
+            kennung_ = None
+        if kennung_:
+            return kennung_
+    return kalender_schuljahr(date.today())
+
+
+def bestandsmappe(einstellungen: Einstellungen) -> Datei | None:
+    """Die Bestandsmappe - oder None, solange keine gefunden wird.
+
+    Mit Hauptordner im Ordner des laufenden Schuljahrs, nach der Regel aus
+    :func:`app.settings.waehle_mappe` (ohne Planung und Mehrjahresbände).
+    """
+    ordner = _mit_kennung_gepruefter_ordner(einstellungen)
+    if ordner is not None:
+        jahr = jahresordner_name(laufendes_schuljahr())
+        eintraege = ordner.eintraege(jahr) or []
+        name = waehle_mappe([(n, m) for n, m, ist_ordner in eintraege if not ist_ordner],
+                            einstellungen.ist_andere_mappe)
+        return ordner.datei(jahr, name) if name else None
     pfad = einstellungen.excel_pfad()
     return _datei_fuer(pfad) if pfad else None
 
 
-def mehrjahresbaende_datei(einstellungen: Einstellungen) -> Datei | None:
-    """Die Mehrjahresbände-Übersicht, auch wenn es sie noch nicht gibt."""
-    if einstellungen.webdav_ordner is not None:
-        return _webdav_datei(einstellungen, einstellungen.mehrjahresbaende_datei)
+def mehrjahresbaende_datei(einstellungen: Einstellungen,
+                           schuljahr: str | None = None) -> Datei | None:
+    """Die Mehrjahresbände-Übersicht, auch wenn es sie noch nicht gibt.
+
+    Mit Hauptordner im Ordner von ``schuljahr`` (sonst des laufenden): je
+    Schuljahr eine Übersicht, die es mit dem Vorjahr vergleicht.
+    """
+    ordner = _mit_kennung_gepruefter_ordner(einstellungen)
+    if ordner is not None:
+        kennung_ = schuljahr or laufendes_schuljahr()
+        return ordner.datei(jahresordner_name(kennung_),
+                            einstellungen.mehrjahresbaende_name(kennung_))
     pfad = einstellungen.mehrjahresbaende_pfad()
     return _datei_fuer(pfad) if pfad else None
 
 
 def buchplanung_datei(einstellungen: Einstellungen, schuljahr: str) -> Datei | None:
     """Die Planungsdatei dieses Schuljahrs, auch wenn es sie noch nicht gibt."""
-    if einstellungen.webdav_ordner is not None:
-        return _webdav_datei(einstellungen, einstellungen.buchplanung_name(schuljahr))
+    ordner = _mit_kennung_gepruefter_ordner(einstellungen)
+    if ordner is not None:
+        return ordner.datei(jahresordner_name(schuljahr), einstellungen.buchplanung_name(schuljahr))
     pfad = einstellungen.buchplanung_pfad(schuljahr)
     return _datei_fuer(pfad) if pfad else None
+
+
+def lose_dateien(einstellungen: Einstellungen) -> list[str]:
+    """Excel-Dateien direkt im Hauptordner statt in einem Jahresordner.
+
+    Das Programm liest sie nicht (Entscheidung 2026-12-09: alte Dateien werden
+    nicht angefasst); die Startseite nennt sie, damit sie jemand einsortiert.
+    """
+    ordner = hauptordner(einstellungen)
+    if ordner is None:
+        return []
+    eintraege = ordner.eintraege() or []
+    return sorted(n for n, _, ist_ordner in eintraege
+                  if not ist_ordner and n.lower().endswith(".xlsx") and not n.startswith("~$"))
 
 
 def ablageort(einstellungen: Einstellungen) -> str | None:

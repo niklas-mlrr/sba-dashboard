@@ -11,15 +11,33 @@ einer Ausnahme abzubrechen.
 Seit es ein Programmfenster gibt (``app/fenster.py``), stellt die Lehrkraft dort
 den **Ordner** ein, in dem die Mappe liegt, und nicht mehr den vollen Dateipfad:
 der Dateiname trägt die Jahreszahl (``... 2026.xlsx``) und wechselt mit dem
-Schuljahr, der Ordner bleibt. Ist ``excel_ordner`` gesetzt, gewinnt die dort
-gefundene Mappe gegen ``excel_pfad_kandidaten``; die Fundregel steht bei
-:func:`mappe_im_ordner`.
+Schuljahr, der Ordner bleibt. Ist ``excel_ordner`` gesetzt, gilt er allein
+(seit 2026-12-09 als Hauptordner, siehe unten) und ``excel_pfad_kandidaten``
+nicht mehr; die Fundregel für die Mappe steht bei :func:`mappe_im_ordner`.
 
 Seit 2026-12-08 kann der Ordner auch im WebDAV von IServ liegen
 (``webdav_ordner``, z. B. ``Groups/Buchausleihe Admins``). Er schlägt dann
-beides, und auf der Platte wird nicht gesucht; die Mappe sucht
-``app/ablage.py`` mit derselben Regel (:func:`waehle_mappe`). ``excel_ordner``
+beides, und auf der Platte wird nicht gesucht. In beiden Fällen sucht
+``app/ablage.py`` die Mappe mit derselben Regel (:func:`waehle_mappe`). ``excel_ordner``
 und ``webdav_ordner`` schließen sich aus (:func:`speichere_benutzerwerte`).
+
+## Der Hauptordner: Kennungsdatei und Jahresordner (2026-12-09)
+
+Ein eingestellter Ordner (``excel_ordner`` oder ``webdav_ordner``) ist der
+**Hauptordner** des Dashboards. Als solcher erkennt ihn das Programm an der
+Datei :data:`KENNUNGSDATEI` darin; je Schuljahr liegt darunter ein Ordner,
+der nur die Jahreszahlen trägt (``2026-2027``, :func:`jahresordner_name`), und
+darin Bestandsmappe, Planungsdatei, Mehrjahresbände und ``backups/``. Wo
+genau die Dateien liegen, löst ``app/ablage.py`` auf; hier stehen nur Namen
+und Regeln, ohne Dateizugriff.
+
+Die Kennungsdatei trägt außerdem die Werte, die auf jedem Rechner gleich
+gelten sollen (:data:`GEMEINSAME_SCHLUESSEL`): sie gewinnen gegen die
+Konfiguration des Rechners (:meth:`Einstellungen.mit_kennung`). Domain,
+Ordner und Port bleiben am Rechner.
+
+Ohne Ordner (nur ``excel_pfad_kandidaten``, etwa im Arbeitskopie-Modus) gilt
+das alte Bild: eine Mappe, und Planung und Mehrjahresbände liegen daneben.
 
 Die ``iserv_domain`` darf fehlen: das ist der erste Start, und das
 Programmfenster fragt zuerst danach. Der ausgelieferte Standard nennt keine.
@@ -85,6 +103,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -107,6 +126,27 @@ _BEKANNTE_SCHLUESSEL = frozenset({
     "mehrjahresbaende_fach_aliase",
     "buchplanung_datei",
 })
+
+# Die Werte, die in der Kennungsdatei des Hauptordners stehen und dort für
+# alle Rechner gelten (Entscheidung 2026-12-09). Domain, Ordner und Port
+# gehören zum Rechner und stehen deshalb nicht hier.
+GEMEINSAME_SCHLUESSEL = (
+    "backups_behalten",
+    "sicherheitsbestand",
+    "blatt_raster",
+    "buchplanung_datei",
+    "mehrjahresbaende_datei",
+    "match_overrides",
+    "mehrjahresbaende_fach_aliase",
+)
+
+# Woran das Programm seinen Hauptordner erkennt. Sichtbar (kein Punkt vorn):
+# Windows-Explorer und die Dateiansicht von IServ zeigen versteckte Dateien
+# nicht, und wer den Ordner aufräumt, soll sehen, was er löscht.
+KENNUNGSDATEI = "sba-dashboard.json"
+
+# Ein Jahresordner heißt wie das Schuljahr, nur mit Bindestrich: "2026-2027".
+_JAHRESORDNER_MUSTER = re.compile(r"(\d{4})-(\d{4})")
 
 _DOMAIN_MUSTER = re.compile(r"[A-Za-z0-9.-]+")
 
@@ -154,6 +194,85 @@ def _schreibe_json_atomar(pfad: Path, daten: dict) -> None:
     _atomar_schreiben(pfad, json.dumps(daten, ensure_ascii=False, indent=2) + "\n")
 
 
+def _gemeinsame_werte(roh: dict, quelle: str) -> dict[str, object]:
+    """Prüft die :data:`GEMEINSAME_SCHLUESSEL`, die in ``roh`` stehen.
+
+    Gibt sie als Felder von :class:`Einstellungen` zurück, nur die vorhandenen:
+    Was fehlt, behält seinen Wert (den Standard bzw. den des Rechners). Eine
+    Stelle für die Konfiguration des Rechners und die Kennungsdatei des
+    Hauptordners, damit ein Wert in beiden an derselben Regel scheitert.
+    ``quelle`` steht vorn in der Meldung (``config.json`` oder der Ort der
+    Kennungsdatei).
+    """
+    werte: dict[str, object] = {}
+
+    if "blatt_raster" in roh:
+        blatt = roh["blatt_raster"]
+        if not isinstance(blatt, str) or not blatt.strip():
+            raise EinstellungsFehler(f"{quelle}: 'blatt_raster' muss ein nicht leerer Text sein.")
+        werte["blatt_raster"] = blatt
+
+    if "sicherheitsbestand" in roh:
+        stock = roh["sicherheitsbestand"]
+        if not isinstance(stock, int) or isinstance(stock, bool) or stock < 0:
+            raise EinstellungsFehler(f"{quelle}: 'sicherheitsbestand' muss eine ganze Zahl >= 0 sein.")
+        werte["sicherheitsbestand"] = stock
+
+    if "match_overrides" in roh:
+        overrides = roh["match_overrides"]
+        if not isinstance(overrides, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in overrides.items()
+        ):
+            raise EinstellungsFehler(
+                f"{quelle}: 'match_overrides' muss ein Objekt aus Text-Schlüsseln und ISBNs sein."
+            )
+        werte["match_overrides"] = dict(overrides)
+
+    if "backups_behalten" in roh:
+        backups = roh["backups_behalten"]
+        if not isinstance(backups, int) or isinstance(backups, bool) or not (0 <= backups <= 1000):
+            raise EinstellungsFehler(
+                f"{quelle}: 'backups_behalten' muss eine ganze Zahl zwischen 0 und 1000 sein."
+            )
+        werte["backups_behalten"] = backups
+
+    if "mehrjahresbaende_datei" in roh:
+        datei = roh["mehrjahresbaende_datei"]
+        if not isinstance(datei, str) or not datei.strip() or "/" in datei or "\\" in datei:
+            raise EinstellungsFehler(
+                f"{quelle}: 'mehrjahresbaende_datei' muss ein Dateiname ohne Pfad sein - "
+                "der Ordner ergibt sich aus dem eingestellten Ordner."
+            )
+        werte["mehrjahresbaende_datei"] = datei.strip()
+
+    if "mehrjahresbaende_fach_aliase" in roh:
+        aliase = roh["mehrjahresbaende_fach_aliase"]
+        if not isinstance(aliase, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in aliase.items()
+        ):
+            raise EinstellungsFehler(
+                f"{quelle}: 'mehrjahresbaende_fach_aliase' muss ein Objekt aus "
+                "IServ-Fachnamen und Spaltennamen sein."
+            )
+        werte["mehrjahresbaende_fach_aliase"] = dict(aliase)
+
+    if "buchplanung_datei" in roh:
+        planung = roh["buchplanung_datei"]
+        if not isinstance(planung, str) or not planung.strip() or "/" in planung or "\\" in planung:
+            raise EinstellungsFehler(
+                f"{quelle}: 'buchplanung_datei' muss ein Dateiname ohne Pfad sein - "
+                "der Ordner ergibt sich aus dem eingestellten Ordner."
+            )
+        if "{schuljahr}" not in planung:
+            raise EinstellungsFehler(
+                f"{quelle}: 'buchplanung_datei' muss '{{schuljahr}}' enthalten - je "
+                "Schuljahr entsteht eine eigene Datei."
+            )
+        werte["buchplanung_datei"] = planung.strip()
+
+    return werte
+
+
 def pruefe_domain(domain: str) -> str | None:
     """Gibt eine deutsche Fehlermeldung zurück, oder None, wenn die Domain taugt.
 
@@ -179,19 +298,39 @@ def pruefe_domain(domain: str) -> str | None:
     return None
 
 
-def waehle_mappe(kandidaten: list[tuple[str, float]]) -> str | None:
+def jahresordner_name(schuljahr: str) -> str:
+    """``"2026/2027"`` → ``"2026-2027"``: der Ordner eines Schuljahrs im Hauptordner.
+
+    Ein Schrägstrich wäre unter Windows wie im WebDAV ein Pfadtrenner; der
+    Bindestrich ist derselbe wie im Namen der Planungsdatei.
+    """
+    return schuljahr.strip().replace("/", "-")
+
+
+def ist_jahresordner(name: str) -> bool:
+    """``"2026-2027"`` ja, ``"2026-2028"``, ``"Archiv"`` oder ``"2026"`` nein."""
+    treffer = _JAHRESORDNER_MUSTER.fullmatch(name.strip())
+    if treffer is None:
+        return False
+    return int(treffer.group(2)) == int(treffer.group(1)) + 1
+
+
+def waehle_mappe(kandidaten: list[tuple[str, float]],
+                 ausser: Callable[[str], bool] | None = None) -> str | None:
     """Welcher Dateiname gewinnt - die Regel aus :func:`mappe_im_ordner`.
 
     ``kandidaten`` sind Name und Änderungszeit aller Dateien **direkt** im
-    Ordner. Ausgesiebt werden hier, was keine ``.xlsx`` ist, und Excels eigene
-    ``~$``-Sperrdateien; danach gewinnt die größte Jahreszahl im Namen, bei
-    Gleichstand die jüngste Änderung. Ohne Dateizugriff, damit dieselbe Regel
-    für einen Ordner auf der Platte und einen im WebDAV von IServ gilt
-    (``app/ablage.py``).
+    Ordner. Ausgesiebt werden hier, was keine ``.xlsx`` ist, Excels eigene
+    ``~$``-Sperrdateien und alles, wofür ``ausser`` wahr ist (die Planungsdatei
+    und die Mehrjahresbände, :meth:`Einstellungen.ist_andere_mappe`); danach
+    gewinnt die größte Jahreszahl im Namen, bei Gleichstand die jüngste
+    Änderung. Ohne Dateizugriff, damit dieselbe Regel für einen Ordner auf der
+    Platte und einen im WebDAV von IServ gilt (``app/ablage.py``).
     """
     passend = sorted(
         (name, mtime) for name, mtime in kandidaten
         if name.lower().endswith(".xlsx") and not name.startswith("~$")
+        and not (ausser is not None and ausser(name))
     )
     if not passend:
         return None
@@ -204,16 +343,17 @@ def waehle_mappe(kandidaten: list[tuple[str, float]]) -> str | None:
     return max(passend, key=schluessel)[0]
 
 
-def mappe_im_ordner(ordner: Path) -> Path | None:
+def mappe_im_ordner(ordner: Path, ausser: Callable[[str], bool] | None = None) -> Path | None:
     """Die Arbeitsmappe in ``ordner``, nach einer festen Regel gewählt.
 
     Die Regel muss vorhersagbar sein - eine Lehrkraft, die nicht erklären kann,
     *warum* das Programm diese Datei genommen hat, kann auch nicht erkennen,
     dass es die falsche war. Deshalb in dieser Reihenfolge:
 
-    1. Nur ``.xlsx`` **direkt** im Ordner. Die Sicherungen liegen eine Ebene
-       tiefer in ``backups/`` (siehe ``app.excel.speichere_mappe``) und fallen
-       damit von selbst weg.
+    1. Nur ``.xlsx`` **direkt** im Ordner (mit Hauptordner: im Jahresordner).
+       Die Sicherungen liegen eine Ebene tiefer in ``backups/`` (siehe
+       ``app.excel.speichere_mappe``) und fallen damit von selbst weg; Planung
+       und Mehrjahresbände siebt ``ausser`` aus.
     2. Ohne ``~$…``: das sind Excels eigene Sperrdateien einer geöffneten Mappe,
        keine Arbeitsmappen.
     3. Bei mehreren: die größte vierstellige Jahreszahl im Dateinamen gewinnt -
@@ -243,7 +383,7 @@ def mappe_im_ordner(ordner: Path) -> Path | None:
         except OSError:
             return 0.0
 
-    name = waehle_mappe([(pfad.name, mtime(pfad)) for pfad in dateien])
+    name = waehle_mappe([(pfad.name, mtime(pfad)) for pfad in dateien], ausser)
     return ordner / name if name else None
 
 
@@ -270,8 +410,8 @@ class Einstellungen:
     iserv_domain: str
     excel_pfad_kandidaten: tuple[Path, ...]
     blatt_raster: str
-    # Der im Programmfenster eingestellte Ordner. Gesetzt schlägt er die
-    # Kandidatenliste (siehe Modul-Docstring "Ordner schlägt Kandidatenliste").
+    # Der im Programmfenster eingestellte Ordner, der Hauptordner (siehe
+    # Modul-Docstring). Gesetzt schlägt er die Kandidatenliste.
     excel_ordner: Path | None = None
     # Der Ordner im WebDAV von IServ, z. B. "Groups/Buchausleihe Admins".
     # Gesetzt schlägt er ``excel_ordner`` und die Kandidaten: die Mappen
@@ -283,15 +423,14 @@ class Einstellungen:
     port: int = 8765
     backups_behalten: int = 30
     # Die Mehrjahresbände-Übersicht liegt **neben** der Bestandsmappe, im
-    # selben Ordner: wer das Dashboard nicht hat, sucht sie genau dort. Anders
-    # als bei der Bestandsmappe steht hier der Dateiname, nicht der Ordner - der
-    # Name trägt keine Jahreszahl, die Datei überlebt den Schuljahreswechsel.
+    # selben Ordner (mit Hauptordner: im Jahresordner): wer das Dashboard nicht
+    # hat, sucht sie genau dort. ``{schuljahr}`` darf im Namen stehen.
     mehrjahresbaende_datei: str = "Mehrjahresbände Schulbuchausleihe.xlsx"
     # IServ-Fachname → Spaltenname der Übersicht, für Fächer, die in der Datei
     # anders heißen ("Religion (ev./kath.)"). Leer heißt: die Namen stimmen.
     mehrjahresbaende_fach_aliase: dict[str, str] = field(default_factory=dict)
-    # Die Buchplanung liegt ebenfalls neben der Bestandsmappe, aber **je
-    # Schuljahr** in einer eigenen Datei: sie hält Preisprüfung, Freigaben und
+    # Die Buchplanung liegt **je Schuljahr** in einer eigenen Datei (mit
+    # Hauptordner im Jahresordner, sonst neben der Bestandsmappe): sie hält Preisprüfung, Freigaben und
     # Planung eines Schuljahres fest, und der Stand des Vorjahres soll beim
     # Wechsel nicht überschrieben, sondern zum Nachschlagen liegen bleiben.
     # ``{schuljahr}`` wird durch die IServ-Kennung ersetzt, Schrägstrich als
@@ -437,21 +576,9 @@ class Einstellungen:
             if webdav_fehler:
                 raise EinstellungsFehler(f"config.json: 'webdav_ordner': {webdav_fehler}")
 
-        blatt = roh.get("blatt_raster")
-        if not isinstance(blatt, str) or not blatt.strip():
+        if "blatt_raster" not in roh:
             raise EinstellungsFehler("config.json: 'blatt_raster' muss ein nicht leerer Text sein.")
-
-        stock = roh.get("sicherheitsbestand", 5)
-        if not isinstance(stock, int) or isinstance(stock, bool) or stock < 0:
-            raise EinstellungsFehler("config.json: 'sicherheitsbestand' muss eine ganze Zahl >= 0 sein.")
-
-        overrides = roh.get("match_overrides", {})
-        if not isinstance(overrides, dict) or not all(
-            isinstance(k, str) and isinstance(v, str) for k, v in overrides.items()
-        ):
-            raise EinstellungsFehler(
-                "config.json: 'match_overrides' muss ein Objekt aus Text-Schlüsseln und ISBNs sein."
-            )
+        gemeinsam = _gemeinsame_werte(roh, "config.json")
 
         port = roh.get("port", 8765)
         if not isinstance(port, int) or isinstance(port, bool) or not (1024 <= port <= 65535):
@@ -460,128 +587,131 @@ class Einstellungen:
                 "(Ports darunter brauchen unter Linux/macOS Rechte, die niemand haben soll)."
             )
 
-        backups = roh.get("backups_behalten", 30)
-        if not isinstance(backups, int) or isinstance(backups, bool) or not (0 <= backups <= 1000):
-            raise EinstellungsFehler(
-                "config.json: 'backups_behalten' muss eine ganze Zahl zwischen 0 und 1000 sein."
-            )
-
-        datei = roh.get("mehrjahresbaende_datei", "Mehrjahresbände Schulbuchausleihe.xlsx")
-        if not isinstance(datei, str) or not datei.strip() or "/" in datei or "\\" in datei:
-            raise EinstellungsFehler(
-                "config.json: 'mehrjahresbaende_datei' muss ein Dateiname ohne Pfad sein - "
-                "die Datei liegt im Ordner der Bestandsmappe."
-            )
-
-        aliase = roh.get("mehrjahresbaende_fach_aliase", {})
-        if not isinstance(aliase, dict) or not all(
-            isinstance(k, str) and isinstance(v, str) for k, v in aliase.items()
-        ):
-            raise EinstellungsFehler(
-                "config.json: 'mehrjahresbaende_fach_aliase' muss ein Objekt aus "
-                "IServ-Fachnamen und Spaltennamen sein."
-            )
-
-        planung = roh.get("buchplanung_datei", "Bücherlisten und Planung {schuljahr}.xlsx")
-        if not isinstance(planung, str) or not planung.strip() or "/" in planung or "\\" in planung:
-            raise EinstellungsFehler(
-                "config.json: 'buchplanung_datei' muss ein Dateiname ohne Pfad sein - "
-                "die Datei liegt im Ordner der Bestandsmappe."
-            )
-        if "{schuljahr}" not in planung:
-            raise EinstellungsFehler(
-                "config.json: 'buchplanung_datei' muss '{schuljahr}' enthalten - je "
-                "Schuljahr entsteht eine eigene Datei."
-            )
-
         unbekannt = tuple(sorted(schluessel for schluessel in roh if schluessel not in _BEKANNTE_SCHLUESSEL))
 
-        return cls(
+        grundwerte = cls(
             iserv_domain=str(domain_roh) if domain_roh is not None else "",
             excel_pfad_kandidaten=tuple(Path(str(k)) for k in kandidaten),
-            blatt_raster=str(blatt),
+            blatt_raster=str(roh["blatt_raster"]),
             excel_ordner=Path(ordner_roh.strip()) if isinstance(ordner_roh, str) else None,
             webdav_ordner=(webdav_roh.strip().strip("/") if isinstance(webdav_roh, str)
                            else None),
-            sicherheitsbestand=stock,
-            match_overrides=dict(overrides),
             port=port,
-            backups_behalten=backups,
-            mehrjahresbaende_datei=datei.strip(),
-            mehrjahresbaende_fach_aliase=dict(aliase),
-            buchplanung_datei=planung.strip(),
             benutzer_config_pfad=Path(benutzer_config_pfad) if benutzer_config_pfad is not None else None,
             unbekannte_schluessel=unbekannt,
         )
+        # Die gemeinsamen Werte geprüft aus derselben Funktion wie für die
+        # Kennungsdatei; mypy sieht im **dict nur "object".
+        return replace(grundwerte, **gemeinsam)  # type: ignore[arg-type]
+
+    # ── Der Hauptordner und seine Kennungsdatei ────────────────────────────────
+
+    @property
+    def mit_hauptordner(self) -> bool:
+        """Ist ein Ordner eingestellt (auf dem Rechner oder im IServ)?
+
+        Dann liegen die Dateien in Jahresordnern unter ihm, und ``app/ablage.py``
+        sucht sie dort. Sonst gilt die Kandidatenliste (eine Mappe, alles daneben).
+        """
+        return self.excel_ordner is not None or self.webdav_ordner is not None
+
+    def mit_kennung(self, roh: dict, quelle: str = KENNUNGSDATEI) -> Einstellungen:
+        """Diese Einstellungen mit den gemeinsamen Werten aus der Kennungsdatei.
+
+        Nur die :data:`GEMEINSAME_SCHLUESSEL` zählen; was dort fehlt, behält den
+        Wert des Rechners, alles andere in der Datei wird übergangen (eine
+        künftige Version darf mehr hineinschreiben). Ein Wert, der nicht taugt,
+        ist ein :class:`EinstellungsFehler` mit ``quelle`` vorn: lieber eine klare
+        Meldung als stillschweigend eine andere Backupzahl als auf dem
+        Nachbarrechner.
+        """
+        werte = _gemeinsame_werte(
+            {k: v for k, v in roh.items() if k in GEMEINSAME_SCHLUESSEL}, quelle)
+        return replace(self, **werte)  # type: ignore[arg-type]
+
+    def kennung_inhalt(self) -> dict[str, object]:
+        """Was beim Kennzeichnen eines Ordners in die Kennungsdatei kommt.
+
+        Die Werte, die gerade auf diesem Rechner gelten - so ändert sich beim
+        Kennzeichnen nichts, und von da an gelten sie auf jedem Rechner.
+        """
+        return {
+            "beschreibung": ("Hauptordner des SBA Dashboards. Die Werte hier gelten auf "
+                             "jedem Rechner. Je Schuljahr ein Ordner wie 2026-2027."),
+            "backups_behalten": self.backups_behalten,
+            "sicherheitsbestand": self.sicherheitsbestand,
+            "blatt_raster": self.blatt_raster,
+            "buchplanung_datei": self.buchplanung_datei,
+            "mehrjahresbaende_datei": self.mehrjahresbaende_datei,
+            "match_overrides": dict(self.match_overrides),
+            "mehrjahresbaende_fach_aliase": dict(self.mehrjahresbaende_fach_aliase),
+        }
+
+    def ist_andere_mappe(self, name: str) -> bool:
+        """Ist ``name`` die Planungsdatei oder die Mehrjahresbände - also nicht der Bestand?
+
+        Alle drei sind ``.xlsx`` im selben Ordner, und die Planungsdatei trägt mit
+        "2026-2027" die größere Jahreszahl: ohne diese Prüfung gewänne sie die
+        Regel aus :func:`waehle_mappe`.
+        """
+        for vorlage in (self.buchplanung_datei, self.mehrjahresbaende_datei):
+            teile = [re.escape(teil) for teil in vorlage.split("{schuljahr}")]
+            if re.fullmatch(r"\d{4}-\d{4}".join(teile), name, flags=re.IGNORECASE):
+                return True
+        return False
 
     # ── Pfadauflösung ─────────────────────────────────────────────────────────
 
     def gepruefte_pfade(self) -> list[tuple[Path, bool]]:
-        """Alles, wo nach der Mappe gesucht wurde, mit dem Ergebnis.
+        """Wo ohne eingestellten Ordner nach der Mappe gesucht wurde, mit dem Ergebnis.
 
         Für die Anzeige, wenn nichts gefunden wurde: "keine Datei gefunden" ohne
         die Angabe, *wo* gesucht wurde, ist auf einem Netzlaufwerk nicht zu
-        klären. Steht ein ``excel_ordner`` fest, ist sein Ergebnis der erste
-        Eintrag - entweder die gefundene Mappe oder der Ordner selbst mit
-        ``False``, damit die Lehrkraft den eingestellten Ordner vor sich sieht
-        und nicht nur die ausgelieferten Vorschläge.
+        klären. Mit Hauptordner leer: dann sucht ``app/ablage.py`` im
+        Jahresordner, und die Kandidaten gelten nicht.
         """
-        eintraege: list[tuple[Path, bool]] = []
-        if self.webdav_ordner is not None:
-            # Die Mappe liegt im WebDAV; auf der Platte wird nicht gesucht.
-            return eintraege
-        if self.excel_ordner is not None:
-            gefunden = mappe_im_ordner(self.excel_ordner)
-            eintraege.append((gefunden, True) if gefunden else (self.excel_ordner, False))
-        eintraege += [(pfad, pfad.is_file()) for pfad in self.excel_pfad_kandidaten]
-        return eintraege
+        if self.mit_hauptordner:
+            return []
+        return [(pfad, pfad.is_file()) for pfad in self.excel_pfad_kandidaten]
 
     def excel_pfad(self) -> Path | None:
-        """Die Mappe aus dem eingestellten Ordner, sonst der erste existierende Kandidat."""
+        """Ohne eingestellten Ordner: der erste existierende Kandidat."""
         for pfad, vorhanden in self.gepruefte_pfade():
             if vorhanden:
                 return pfad
         return None
 
-    def mehrjahresbaende_pfad(self) -> Path | None:
-        """Die Mehrjahresbände-Übersicht im Ordner der Bestandsmappe.
+    def mehrjahresbaende_name(self, schuljahr: str) -> str:
+        """Der Dateiname der Mehrjahresbände; ``{schuljahr}`` darf darin stehen."""
+        return self.mehrjahresbaende_datei.replace("{schuljahr}", jahresordner_name(schuljahr))
 
-        Der Ordner ist der eingestellte (``excel_ordner``), sonst der der
-        gefundenen Bestandsmappe. Ist beides unbekannt, ist auch dieser Pfad
-        unbekannt - dann muss zuerst der Ordner eingestellt werden.
+    def mehrjahresbaende_pfad(self) -> Path | None:
+        """Ohne Hauptordner: die Mehrjahresbände-Übersicht neben der Bestandsmappe.
 
         Gibt den Pfad zurück, **auch wenn die Datei noch nicht existiert**: vor
         dem ersten Erzeugen gibt es sie nicht, und dann ist genau dieser Pfad
-        die Antwort auf die Frage, wo sie entstehen wird.
+        die Antwort auf die Frage, wo sie entstehen wird. Mit Hauptordner
+        ``None``: dann liegt sie im Jahresordner (``app/ablage.py``).
         """
-        if self.webdav_ordner is not None:
+        if self.mit_hauptordner:
             return None
-        if self.excel_ordner is not None:
-            return self.excel_ordner / self.mehrjahresbaende_datei
         mappe = self.excel_pfad()
         return mappe.parent / self.mehrjahresbaende_datei if mappe else None
 
     def buchplanung_pfad(self, schuljahr: str) -> Path | None:
-        """Die Buchplanungs-Datei **dieses** Schuljahrs, neben der Bestandsmappe.
+        """Ohne Hauptordner: die Planungsdatei **dieses** Schuljahrs neben der Bestandsmappe.
 
         Wie :meth:`mehrjahresbaende_pfad`, nur mit dem Schuljahr im Namen -
-        jedes Schuljahr bekommt seine eigene Datei. Der Pfad kommt auch dann
-        zurück, wenn es die Datei noch nicht gibt: vor dem ersten Abgleich ist
-        genau er die Antwort auf die Frage, wo sie entstehen wird.
+        jedes Schuljahr bekommt seine eigene Datei.
         """
-        if self.webdav_ordner is not None:
+        if self.mit_hauptordner:
             return None
-        ordner = self.excel_ordner
-        if ordner is None:
-            mappe = self.excel_pfad()
-            if mappe is None:
-                return None
-            ordner = mappe.parent
-        return ordner / self.buchplanung_name(schuljahr)
+        mappe = self.excel_pfad()
+        return mappe.parent / self.buchplanung_name(schuljahr) if mappe else None
 
     def buchplanung_name(self, schuljahr: str) -> str:
         """Der Dateiname der Planungsdatei eines Schuljahrs, ohne Ordner."""
-        return self.buchplanung_datei.replace("{schuljahr}", schuljahr.replace("/", "-").strip())
+        return self.buchplanung_datei.replace("{schuljahr}", jahresordner_name(schuljahr))
 
     def bestand_config(self, *, excel_path: Path | None = None) -> BestandConfig:
         """Übersetzt in die Konfiguration der Bibliothek (englische Feldnamen).

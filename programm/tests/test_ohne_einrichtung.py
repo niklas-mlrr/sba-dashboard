@@ -53,17 +53,17 @@ def test_jede_api_route_nennt_die_geprueften_pfade(uneingerichtet: TestClient, a
     assert len(koerper["geprueft"]) == 2
 
 
-def test_einstellungen_lehnen_einen_ordner_ohne_mappe_ab(uneingerichtet: TestClient,
-                                                        tmp_path: Path):
-    """Vor jedem Öffnen: gibt es den Ordner, und liegt eine .xlsx darin?"""
+def test_einstellungen_fragen_bei_einem_ordner_ohne_kennung(uneingerichtet: TestClient,
+                                                            tmp_path: Path):
+    """Vor dem Speichern: gibt es den Ordner, und ist er der des Dashboards?"""
     leerer_ordner = tmp_path / "leer"
     leerer_ordner.mkdir()
     (leerer_ordner / "notiz.txt").write_text("kein Workbook", encoding="utf-8")
 
     antwort = uneingerichtet.post("/api/einstellungen", json={
         "server": "beispiel-schule.de", "ordner": str(leerer_ordner)})
-    assert antwort.status_code == 400
-    assert "keine Excel-Datei" in antwort.json()["fehler"]
+    assert antwort.status_code == 409
+    assert "Soll er dafür benutzt werden?" in antwort.json()["frage"]
 
     antwort = uneingerichtet.post("/api/einstellungen", json={
         "server": "beispiel-schule.de", "ordner": str(tmp_path / "gibt-es-nicht")})
@@ -95,7 +95,8 @@ def test_unbeschreibbare_benutzerkonfiguration_meldet_500(tmp_path: Path, einste
     anwendung = create_app(einstellungen=einstellungen, config_pfad=config_pfad)
     with TestClient(anwendung, base_url=TEST_BASIS_URL) as testclient:
         antwort = testclient.post("/api/einstellungen", json={
-            "server": einstellungen.iserv_domain, "ordner": str(leeres_workbook.parent)})
+            "server": einstellungen.iserv_domain, "ordner": str(leeres_workbook.parent),
+            "kennzeichnen": True})
     assert antwort.status_code == 500
     assert "nicht gespeichert werden" in antwort.json()["fehler"]
 

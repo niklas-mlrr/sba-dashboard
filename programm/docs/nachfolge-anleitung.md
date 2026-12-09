@@ -79,8 +79,10 @@ sich der Browser nicht von selbst öffnet, tippen Sie diese Adresse dort ein.
 3. Ist noch kein Ordner eingestellt, geht danach von selbst der
    **Ordnerbrowser** auf. Oben stehen **Eigene Dateien** (`Files`) und
    **Gruppen** (`Groups`). Eine Gruppe aufklappen (etwa „Buchausleihe Admins"),
-   den Ordner mit der Bestandsliste markieren — darunter steht dann
-   „Gefundene Mappe: …" — und **Auswählen**. „Gruppen" selbst lässt sich nicht
+   den Ordner des Dashboards markieren — darunter steht dann „Ordner des
+   Dashboards (Schuljahre: …)" — und **Auswählen**. Ist er es noch nicht,
+   fragt das Programm „Soll er dafür benutzt werden?"; nach **Ja** liegt die
+   Datei `sba-dashboard.json` darin. „Gruppen" selbst lässt sich nicht
    wählen; dort legt nur IServ Ordner an. Mit **Neuer Ordner…** entsteht ein
    Unterordner im markierten Ordner.
 4. Zurück im Browser die Seite neu laden (F5).
@@ -94,15 +96,28 @@ die Anmeldung. Das Passwort wird nirgends gespeichert.
 Ändern lässt sich der Ordner jederzeit über **Ordner wählen…** oder das
 **Zahnrad ⚙** („Im IServ wählen…"). Dort gibt es auch noch **Auf diesem
 Rechner…** für einen Ordner auf einem Netzlaufwerk wie früher; es gilt immer
-der zuletzt gewählte Ordner. Liegt in einem gewählten IServ-Ordner noch keine
-Bestandsliste, sagt die Seite das; die Datei kann dann über IServ (Dateien)
-hineingelegt werden.
+der zuletzt gewählte Ordner.
+
+**Wie der Ordner aufgebaut ist.** Im Ordner des Dashboards liegt die Datei
+`sba-dashboard.json` und je Schuljahr ein Ordner, der nur die Jahreszahlen
+trägt, etwa `2026-2027`. Darin liegen Bestandsliste, Planungsdatei,
+Mehrjahresbände und der Unterordner `backups` mit den Sicherungen. Fehlt im
+Ordner des laufenden Schuljahrs die Bestandsliste, sagt die Seite das. Die
+Datei lässt sich dann über IServ (Dateien) hineinlegen. Excel-Dateien direkt im
+Ordner des Dashboards liest das Programm nicht. Es nennt sie nur, damit sie
+jemand in den richtigen Jahresordner verschiebt.
+
+In `sba-dashboard.json` stehen die Einstellungen, die auf jedem Rechner gleich
+sein sollen: wie viele Sicherungen bleiben (`backups_behalten`), der
+Sicherheitsbestand, die Datei- und Blattnamen und die Zuordnungen. Wer daran
+etwas ändert, ändert es für alle. Nach spätestens einer Minute gilt der neue
+Wert.
 
 **Warum den Ordner und nicht die Datei?** Weil der Dateiname die Jahreszahl
-trägt und mit dem Schuljahr wechselt. Das Programm nimmt die `.xlsx` mit der
-höchsten Jahreszahl im Namen; liegt die alte Mappe noch daneben, ist das also
-schon richtig. Sperrdateien, die Excel beim Öffnen anlegt (`~$…`), übergeht es,
-und die Sicherungen im Unterordner `backups` ebenfalls.
+trägt und mit dem Schuljahr wechselt. Im Jahresordner nimmt das Programm die
+`.xlsx` mit der höchsten Jahreszahl im Namen, ohne die Planungsdatei und die
+Mehrjahresbände. Sperrdateien, die Excel beim Öffnen anlegt (`~$…`), übergeht
+es, die Sicherungen im Unterordner `backups` ebenfalls.
 
 Hinter dem Zahnrad steht auch der **IServ-Server** (etwa `iserv-trg-oha.de`) —
 ohne `https://` davor, zum Ändern mit **Server speichern**. Er wird für die

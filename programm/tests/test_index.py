@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 
 from app.main import create_app
-from app.settings import Einstellungen
+from app.settings import KENNUNGSDATEI, Einstellungen
 from conftest import TEST_BASIS_URL
 
 pytestmark = pytest.mark.beide_ablagen
@@ -122,44 +123,41 @@ def test_abruf_dialog_warnt_vor_dem_ueberschreiben(client):
 
 
 def _eigener_ordner(tmp_path: Path, name: str) -> Path:
-    """Ein leerer Unterordner je Test.
+    """Ein gekennzeichneter Hauptordner je Test; die Mappe gehört in ``2026-2027``.
 
-    Die Mappe aus der ``leeres_workbook``-Fixture liegt direkt in ``tmp_path``;
-    würde ein Test den *ganzen* tmp_path als Ordner einstellen, fände
-    ``mappe_im_ordner`` sie und nicht die untaugliche Datei, um die es gerade
-    geht - und der Test bewiese das Gegenteil dessen, was sein Name sagt.
+    Die Mappe aus der ``leeres_workbook``-Fixture liegt direkt in ``tmp_path``
+    und bleibt damit außen vor.
     """
     ordner = tmp_path / name
-    ordner.mkdir()
+    (ordner / "2026-2027").mkdir(parents=True)
+    (ordner / KENNUNGSDATEI).write_text("{}", encoding="utf-8")
     return ordner
 
 
-def test_einstellungen_pruefen_die_mappe_vor_dem_speichern(tmp_path, einstellungen):
-    ordner = _eigener_ordner(tmp_path, "unlesbar")
-    (ordner / "keine-echte-exceldatei.xlsx").write_text("keine Excel-Datei", encoding="utf-8")
+def _untauglich_gespeichert(tmp_path: Path, einstellungen, ordner: Path) -> str:
+    """Wählt ``ordner``; gespeichert wird trotz untauglicher Bestandsmappe, mit Hinweis."""
     testclient, config_pfad = _einrichtungs_app(tmp_path, einstellungen)
-    vorher = config_pfad.read_text(encoding="utf-8")
     with testclient:
         antwort = testclient.post("/api/einstellungen", json={
             "server": einstellungen.iserv_domain, "ordner": str(ordner)})
-    assert antwort.status_code == 400
-    assert "lesbare Excel" in antwort.json()["fehler"]
-    assert config_pfad.read_text(encoding="utf-8") == vorher
+    assert antwort.status_code == 200, antwort.text
+    assert json.loads(config_pfad.read_text(encoding="utf-8"))["excel_ordner"] == str(ordner)
+    return antwort.json()["hinweis"]
+
+
+def test_einstellungen_pruefen_die_mappe_beim_speichern(tmp_path, einstellungen):
+    ordner = _eigener_ordner(tmp_path, "unlesbar")
+    (ordner / "2026-2027" / "keine-echte-exceldatei.xlsx").write_text(
+        "keine Excel-Datei", encoding="utf-8")
+    assert "lesbare Excel" in _untauglich_gespeichert(tmp_path, einstellungen, ordner)
 
 
 def test_einstellungen_brauchen_alle_dashboard_blaetter(tmp_path, einstellungen, leeres_workbook):
     ordner = _eigener_ordner(tmp_path, "unvollstaendig")
     wb = load_workbook(leeres_workbook)
     del wb["bestellt"]
-    wb.save(ordner / "unvollstaendig.xlsx")
-    testclient, config_pfad = _einrichtungs_app(tmp_path, einstellungen)
-    vorher = config_pfad.read_text(encoding="utf-8")
-    with testclient:
-        antwort = testclient.post("/api/einstellungen", json={
-            "server": einstellungen.iserv_domain, "ordner": str(ordner)})
-    assert antwort.status_code == 400
-    assert "bestellt" in antwort.json()["fehler"]
-    assert config_pfad.read_text(encoding="utf-8") == vorher
+    wb.save(ordner / "2026-2027" / "unvollstaendig.xlsx")
+    assert "bestellt" in _untauglich_gespeichert(tmp_path, einstellungen, ordner)
 
 
 def test_einstellungen_lehnen_leeres_raster_ab(tmp_path, einstellungen):
@@ -168,17 +166,8 @@ def test_einstellungen_lehnen_leeres_raster_ab(tmp_path, einstellungen):
     wb.active.title = einstellungen.blatt_raster
     wb.create_sheet("bestellt")
     wb.create_sheet("zu Bestellen")
-    wb.save(ordner / "leeres-raster.xlsx")
-    testclient, config_pfad = _einrichtungs_app(tmp_path, einstellungen)
-    vorher = config_pfad.read_text(encoding="utf-8")
-
-    with testclient:
-        antwort = testclient.post("/api/einstellungen", json={
-            "server": einstellungen.iserv_domain, "ordner": str(ordner)})
-
-    assert antwort.status_code == 400
-    assert "Bestandsraster" in antwort.json()["fehler"]
-    assert config_pfad.read_text(encoding="utf-8") == vorher
+    wb.save(ordner / "2026-2027" / "leeres-raster.xlsx")
+    assert "Bestandsraster" in _untauglich_gespeichert(tmp_path, einstellungen, ordner)
 
 
 def test_einstellungen_lehnen_einen_server_mit_schema_ab(tmp_path, einstellungen,
@@ -200,20 +189,26 @@ def test_einstellungen_speichern_server_und_ordner(
     tmp_path, einstellungen, leeres_workbook,
 ):
     testclient, config_pfad = _einrichtungs_app(tmp_path, einstellungen)
+    ordner = _eigener_ordner(tmp_path, "Buchausleihe")
+    mappe = ordner / "2026-2027" / leeres_workbook.name
+    shutil.copy(leeres_workbook, mappe)
 
     with testclient:
         antwort = testclient.post("/api/einstellungen", json={
-            "server": "neu-schule.de", "ordner": str(leeres_workbook.parent)})
+            "server": "neu-schule.de", "ordner": str(ordner)})
         assert antwort.status_code == 200
-        assert antwort.json() == {"ok": True, "mappe": str(leeres_workbook), "hinweis": None}
+        # Über WebDAV (beide_ablagen) steht hier die Adresse statt des Pfads.
+        assert antwort.json()["hinweis"] is None
+        assert antwort.json()["mappe"].endswith(f"Buchausleihe/2026-2027/{mappe.name}")
         # Was das Fenster danach vorbelegt anzeigt, kommt aus derselben Quelle
         # wie das, womit der Server arbeitet - deshalb dieselbe Runde hier.
         gelesen = testclient.get("/api/einstellungen").json()
 
     assert gelesen["server"] == "neu-schule.de"
-    assert gelesen["ordner"] == str(leeres_workbook.parent)
-    assert gelesen["mappe"] == str(leeres_workbook)
+    assert gelesen["ordner"] == str(ordner)
+    assert gelesen["mappe"].endswith(f"Buchausleihe/2026-2027/{mappe.name}")
+    assert gelesen["gekennzeichnet"] is True
 
     gespeichert = json.loads(config_pfad.read_text(encoding="utf-8"))
     assert gespeichert["iserv_domain"] == "neu-schule.de"
-    assert gespeichert["excel_ordner"] == str(leeres_workbook.parent)
+    assert gespeichert["excel_ordner"] == str(ordner)

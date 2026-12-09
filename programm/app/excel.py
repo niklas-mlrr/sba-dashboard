@@ -391,12 +391,12 @@ ERFORDERLICHE_ZUSATZBLAETTER = ("bestellt", "zu Bestellen")
 
 
 def validiere_excel_mappe(pfad: Path | Callable[[], Workbook], blatt_raster: str) -> None:
-    """Prüft eine **neu ausgewählte** Datei auf die Struktur, die das Dashboard braucht.
+    """Prüft eine Bestandsmappe auf die Struktur, die das Dashboard braucht.
 
-    Läuft vor dem Schreiben der Konfiguration. So kann keine beliebige
-    ``.xlsx``-Datei den funktionierenden Pfad in der Benutzerkonfiguration
-    verdrängen - und die Lehrkraft erfährt den Grund sofort und nicht erst beim
-    nächsten Seitenaufbau.
+    Läuft, wenn im Programmfenster ein Ordner gewählt wird: die Lehrkraft
+    erfährt sofort, dass die Bestandsmappe im Ordner des laufenden Schuljahrs
+    nicht taugt, und nicht erst beim nächsten Seitenaufbau. Seit 2026-12-09
+    hält das das Speichern nicht mehr auf (``app/api/seite.py``).
 
     Jeder Fehlschlag wird zu :class:`MappeUngeeignet` mit Klartext. Auch das
     fehlende Raster-Blatt: an dieser Stelle ist es keine kaputte Mappe des

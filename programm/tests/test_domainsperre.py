@@ -21,7 +21,8 @@ def test_angemeldet_wird_eine_andere_domain_abgewiesen(client: TestClient,
                                                        workbook_path: Path):
     melde_an(client)
     antwort = client.post("/api/einstellungen", json={
-        "server": "andere-schule.de", "ordner": str(workbook_path.parent)})
+        "server": "andere-schule.de", "ordner": str(workbook_path.parent),
+        "kennzeichnen": True})
     assert antwort.status_code == 409, antwort.text
     assert "abgemeldeten Zustand" in antwort.json()["fehler"]
     # Abgewiesen heißt unverändert - auch nicht der Ordner nebenan.
@@ -36,13 +37,15 @@ def test_angemeldet_bleibt_das_speichern_mit_gleicher_domain_erlaubt(client: Tes
     """
     melde_an(client)
     antwort = client.post("/api/einstellungen", json={
-        "server": "beispiel-schule.de", "ordner": str(workbook_path.parent)})
+        "server": "beispiel-schule.de", "ordner": str(workbook_path.parent),
+        "kennzeichnen": True})
     assert antwort.status_code == 200, antwort.text
 
 
 def test_abgemeldet_ist_die_domain_aenderbar(client: TestClient, workbook_path: Path):
     antwort = client.post("/api/einstellungen", json={
-        "server": "andere-schule.de", "ordner": str(workbook_path.parent)})
+        "server": "andere-schule.de", "ordner": str(workbook_path.parent),
+        "kennzeichnen": True})
     assert antwort.status_code == 200, antwort.text
     assert client.app.state.einstellungen.iserv_domain == "andere-schule.de"
 
@@ -51,5 +54,6 @@ def test_nach_dem_abmelden_geht_es_wieder(client: TestClient, workbook_path: Pat
     melde_an(client)
     client.delete("/api/anmeldung")
     antwort = client.post("/api/einstellungen", json={
-        "server": "andere-schule.de", "ordner": str(workbook_path.parent)})
+        "server": "andere-schule.de", "ordner": str(workbook_path.parent),
+        "kennzeichnen": True})
     assert antwort.status_code == 200, antwort.text

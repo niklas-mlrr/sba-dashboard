@@ -58,7 +58,7 @@ Die Sonderfälle aus Mockup E (Tests in `tests/test_buchplanung_js.py`): 1. und
 ergänzt - keine Frage. Mockup E zeigt noch die alte Wahl je Paar (neu oder
 deins); die Häkchen je Punkt sehen im Menü genauso aus.
 
-## WebDAV statt Netzlaufwerk (2026-12-03, zweiter Durchgang 2026-12-08) — gebaut, Speicherarchitektur offen
+## WebDAV statt Netzlaufwerk (2026-12-03, zweiter Durchgang 2026-12-08) — gebaut, Speicherarchitektur gebaut 2026-12-09
 
 Idee: Das Dashboard liest und schreibt die Mappen direkt über das WebDAV von
 IServ, damit vor allem zu Hause kein Netzlaufwerk eingerichtet werden muss.
@@ -198,10 +198,24 @@ Zahlen (401). Der Ordner auf dem Rechner bleibt als „Auf diesem Rechner…"
 wählbar; es gilt der zuletzt gewählte. Ein IServ-Ordner darf beim Wählen leer
 sein. Einzelheiten in [`architektur.md`](architektur.md#die-mappen-im-iserv-webdav_ordner-und-die-umschaltung).
 
-**Offen - Entscheidung Niklas:** die Speicherarchitektur. Bis dahin liegt alles
-wie im Pfadbetrieb in einem Ordner (Mappe, Planungsdateien, Mehrjahresbände,
-`backups/`); ob Unterordner dazukommen und ob der Weg über ein Netzlaufwerk
-bleibt, ist nicht entschieden.
+**Erledigt am 2026-12-09: die Speicherarchitektur** (Entscheidung Niklas). Der
+gewählte Ordner ist der Hauptordner und trägt die Kennungsdatei
+`sba-dashboard.json`. Darin stehen die Werte, die auf jedem Rechner gleich
+gelten: Backupzahl, Sicherheitsbestand, Datei- und Blattnamen, Zuordnungen.
+Darunter liegt je Schuljahr ein Ordner `2026-2027` mit Bestand, Planung,
+Mehrjahresbänden und `backups/`. Einen Ordner ohne Kennungsdatei nimmt das
+Programm erst nach der Frage „Soll er dafür benutzt werden?". Alte Dateien
+direkt im Ordner fasst es nicht an, es nennt sie nur. Auf der Platte und im
+IServ gleich. Einzelheiten in
+[`architektur.md`](architektur.md#der-hauptordner-kennungsdatei-und-jahresordner-2026-12-09).
+Nebenbei behoben: im selben Ordner hätte die Planungsdatei (`2026-2027`) als
+Bestandsmappe gegolten.
+
+**Offen:**
+- Die Dateinamen. Niklas erläutert später, wie die Dateien heißen sollen.
+- Ob der Weg über ein Netzlaufwerk bleibt.
+- Handtest A2b3, A2b3a und A2b3b (`schul-laptop-test.md`). Dabei die Mappe im
+  Gruppenordner der Schule in `2026-2027/` verschieben.
 
 **Handtest am echten IServ, 2026-12-09, nur Windows, Zeiten von Hand gestoppt
 und nur ungefähr** (Prüfliste A2b2-A2b7 in

@@ -157,7 +157,8 @@ def test_der_eingestellte_ordner_ueberlebt_einen_neustart(standard_pfad, benutze
     assert hinweis is None  # kein Migrationsbedarf, das Overlay ist schon minimal
     assert wieder.iserv_domain == "neu-schule.de"
     assert wieder.excel_ordner == ordner
-    assert wieder.excel_pfad() == ordner / "Bestand- und Nachbestellungsliste 2026.xlsx"
+    # Die Mappe sucht app/ablage.py im Jahresordner; die Kandidaten gelten nicht mehr.
+    assert wieder.mit_hauptordner and wieder.gepruefte_pfade() == []
 
 
 def test_speichere_benutzerwerte_ohne_bekannten_zielpfad_ist_ein_fehler(tmp_path):

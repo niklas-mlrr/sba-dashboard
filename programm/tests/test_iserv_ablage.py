@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from openpyxl import Workbook, load_workbook
+from openpyxl import load_workbook
 
 from app.ablage import (
     PfadDatei,
@@ -28,11 +28,13 @@ from app.ablage import (
     bestandsmappe,
     buchplanung_datei,
     mehrjahresbaende_datei,
+    vergiss_kennungen,
     zugang,
 )
-from app.fenster import Antwort, Fenstersteuerung
+from app.fenster import Antwort, Fenstersteuerung, Rueckfrage
 from app.main import create_app
 from app.settings import (
+    KENNUNGSDATEI,
     Einstellungen,
     EinstellungsFehler,
     pruefe_webdav_ordner,
@@ -46,17 +48,21 @@ from conftest import TEST_BASIS_URL, TEST_BENUTZER, TEST_PASSWORT, melde_an
 from tests.webdav_server import webdav_server
 
 GRUPPE = "Groups/Ausleihe"
+# Das laufende Schuljahr des FakeClient; ohne Anmeldung gilt der Kalender.
+JAHR = "2026-2027"
 
 
 @pytest.fixture()
 def wurzel(tmp_path: Path, workbook_path: Path) -> Path:
-    """Das WebDAV: eigene Dateien leer, eine Gruppe mit der Bestandsmappe."""
+    """Das WebDAV: eigene Dateien leer, eine gekennzeichnete Gruppe mit der
+    Bestandsmappe im Ordner des laufenden Schuljahrs."""
     dav = tmp_path / "dav"
     (dav / "Files").mkdir(parents=True)
-    (dav / GRUPPE).mkdir(parents=True)
+    (dav / GRUPPE / JAHR).mkdir(parents=True)
     (dav / "Groups" / "Andere Gruppe").mkdir()
     (dav / GRUPPE / ".versteckt").mkdir()
-    shutil.copy(workbook_path, dav / GRUPPE / workbook_path.name)
+    (dav / GRUPPE / KENNUNGSDATEI).write_text("{}", encoding="utf-8")
+    shutil.copy(workbook_path, dav / GRUPPE / JAHR / workbook_path.name)
     return dav
 
 
@@ -90,7 +96,7 @@ def iserv(iserv_einstellungen: Einstellungen, anmeldung: Anmeldung) -> Iterator[
 
 
 def _mappe_im_dav(wurzel: Path) -> Path:
-    return next((wurzel / GRUPPE).glob("*.xlsx"))
+    return next((wurzel / GRUPPE / JAHR).glob("*.xlsx"))
 
 
 # ── Die Regel und die Einstellung ─────────────────────────────────────────────
@@ -166,11 +172,11 @@ def test_alle_dateien_liegen_im_iserv_ordner(iserv_einstellungen: Einstellungen,
     finally:
         zugang.reset(marke)
     assert isinstance(mappe, WebdavDatei)
-    assert mappe.pfad == f"{GRUPPE}/{workbook_path.name}"
+    assert mappe.pfad == f"{GRUPPE}/{JAHR}/{workbook_path.name}"
     assert isinstance(planung, WebdavDatei)
-    assert planung.pfad == f"{GRUPPE}/Bücherlisten und Planung 2026-2027.xlsx"
+    assert planung.pfad == f"{GRUPPE}/{JAHR}/Bücherlisten und Planung 2026-2027.xlsx"
     assert isinstance(mehrjahr, WebdavDatei)
-    assert mehrjahr.pfad == f"{GRUPPE}/Mehrjahresbände Schulbuchausleihe.xlsx"
+    assert mehrjahr.pfad == f"{GRUPPE}/{JAHR}/Mehrjahresbände Schulbuchausleihe.xlsx"
 
 
 def test_ohne_iserv_ordner_bleibt_es_beim_pfad(einstellungen: Einstellungen, workbook_path: Path):
@@ -199,7 +205,7 @@ def test_nach_der_anmeldung_wird_im_iserv_gelesen_und_gespeichert(iserv: TestCli
     assert antwort.status_code == 200, antwort.text
     wb = load_workbook(str(_mappe_im_dav(wurzel)))
     assert wb[SHEET_NAME]["H3"].value == 71
-    assert list((wurzel / GRUPPE / "backups").glob("*.xlsx"))
+    assert list((wurzel / GRUPPE / JAHR / "backups").glob("*.xlsx"))
     assert iserv.get("/").status_code == 200
 
     iserv.delete("/api/anmeldung")
@@ -224,10 +230,10 @@ def test_leerer_iserv_ordner_zeigt_die_einrichtung(iserv: TestClient, wurzel: Pa
     melde_an(iserv)
     seite = iserv.get("/")
     assert seite.status_code == 503
-    assert "IServ-Ordner" in seite.text and GRUPPE in seite.text
+    assert f"{GRUPPE}/{JAHR}" in seite.text
     antwort = iserv.get("/api/rows")
     assert antwort.status_code == 503
-    assert antwort.json()["geprueft"] == [f"https://beispiel-schule.de/webdav/{GRUPPE}"]
+    assert antwort.json()["geprueft"] == [f"https://beispiel-schule.de/webdav/{GRUPPE}/{JAHR}"]
 
 
 # ── Einstellungen über HTTP ──────────────────────────────────────────────────
@@ -239,7 +245,8 @@ def test_die_einstellungen_nennen_ordner_und_mappe(iserv: TestClient, workbook_p
     assert vorher["einrichtung"] is None
     melde_an(iserv)
     nachher = iserv.get("/api/einstellungen").json()
-    assert nachher["mappe"].endswith(f"{GRUPPE}/{workbook_path.name}")
+    assert nachher["gekennzeichnet"] is True
+    assert nachher["mappe"].endswith(f"{GRUPPE}/{JAHR}/{workbook_path.name}")
 
 
 def test_ordner_im_iserv_waehlen(iserv: TestClient, konfig: Path, wurzel: Path):
@@ -251,24 +258,82 @@ def test_ordner_im_iserv_waehlen(iserv: TestClient, konfig: Path, wurzel: Path):
     assert fehlt.status_code == 400
     assert "nicht gefunden" in fehlt.json()["fehler"]
 
-    leer = iserv.post("/api/einstellungen", json={"webdav_ordner": "Files"})
-    assert leer.status_code == 200, leer.text
-    assert leer.json()["mappe"] is None
-    assert "noch keine Bestandsmappe" in leer.json()["hinweis"]
-    assert json.loads(konfig.read_text(encoding="utf-8"))["webdav_ordner"] == "Files"
-
     voll = iserv.post("/api/einstellungen", json={"webdav_ordner": GRUPPE})
     assert voll.status_code == 200
-    assert voll.json()["mappe"].endswith(_mappe_im_dav(wurzel).name)
+    assert voll.json()["mappe"].endswith(f"{JAHR}/{_mappe_im_dav(wurzel).name}")
 
 
-def test_eine_ungeeignete_mappe_im_iserv_wird_abgewiesen(iserv: TestClient, wurzel: Path):
-    (wurzel / "Files" / "Fremd").mkdir()
-    Workbook().save(wurzel / "Files" / "Fremd" / "Liste 2026.xlsx")
+def test_ein_ordner_ohne_kennung_wird_erst_nach_rueckfrage_genommen(
+        iserv: TestClient, konfig: Path, wurzel: Path):
     melde_an(iserv)
-    antwort = iserv.post("/api/einstellungen", json={"webdav_ordner": "Files/Fremd"})
-    assert antwort.status_code == 400
-    assert iserv.get("/api/einstellungen").json()["webdav_ordner"] == GRUPPE
+    frage = iserv.post("/api/einstellungen", json={"webdav_ordner": "Files"})
+    assert frage.status_code == 409
+    assert "Soll er dafür benutzt werden?" in frage.json()["frage"]
+    assert not (wurzel / "Files" / KENNUNGSDATEI).exists()
+    assert not konfig.exists()
+
+    ja = iserv.post("/api/einstellungen", json={"webdav_ordner": "Files", "kennzeichnen": True})
+    assert ja.status_code == 200, ja.text
+    assert ja.json()["mappe"] is None
+    kennung = json.loads((wurzel / "Files" / KENNUNGSDATEI).read_text(encoding="utf-8"))
+    assert kennung["backups_behalten"] == 30
+    assert json.loads(konfig.read_text(encoding="utf-8"))["webdav_ordner"] == "Files"
+
+
+def test_ein_jahresordner_waehlt_den_hauptordner(iserv: TestClient, konfig: Path):
+    melde_an(iserv)
+    antwort = iserv.post("/api/einstellungen", json={"webdav_ordner": f"{GRUPPE}/{JAHR}"})
+    assert antwort.status_code == 200, antwort.text
+    assert "Jahresordner" in antwort.json()["hinweis"]
+    assert json.loads(konfig.read_text(encoding="utf-8"))["webdav_ordner"] == GRUPPE
+
+
+def test_lose_dateien_im_hauptordner_werden_genannt_und_nicht_gelesen(
+        iserv: TestClient, wurzel: Path):
+    shutil.move(str(_mappe_im_dav(wurzel)), wurzel / GRUPPE / "Bestand 2026.xlsx")
+    melde_an(iserv)
+    gewaehlt = iserv.post("/api/einstellungen", json={"webdav_ordner": GRUPPE}).json()
+    assert "Bestand 2026.xlsx" in gewaehlt["hinweis"]
+    seite = iserv.get("/")
+    assert seite.status_code == 503
+    assert "Bestand 2026.xlsx" in seite.text
+
+
+def test_ohne_kennung_kommt_niemand_an_die_mappen(iserv: TestClient, wurzel: Path):
+    (wurzel / GRUPPE / KENNUNGSDATEI).unlink()
+    melde_an(iserv)
+    antwort = iserv.get("/api/rows")
+    assert antwort.status_code == 500
+    assert KENNUNGSDATEI in antwort.json()["fehler"]
+    assert iserv.get("/api/einstellungen").json()["einrichtung"] == "kennung"
+
+
+def test_die_kennung_gilt_vor_dem_rechner(iserv: TestClient, wurzel: Path):
+    """Die Backupzahl aus der Kennungsdatei gilt, nicht die des Rechners (30)."""
+    (wurzel / GRUPPE / KENNUNGSDATEI).write_text(
+        json.dumps({"backups_behalten": 1}), encoding="utf-8")
+    melde_an(iserv)
+    for wert in (71, 72, 73):
+        daten = iserv.get("/api/rows").json()
+        zeile = next(z for z in daten["zeilen"] if z["bestand_ref"] == "G3")
+        antwort = iserv.post("/api/cell", json={
+            "key": zeile["key"], "spalte": "bestellt", "wert": wert, "mtime": daten["mtime"]})
+        assert antwort.status_code == 200, antwort.text
+    assert len(list((wurzel / GRUPPE / JAHR / "backups").glob("*.xlsx"))) == 1
+
+
+def test_eine_kaputte_kennung_wird_gemeldet(iserv: TestClient, wurzel: Path):
+    (wurzel / GRUPPE / KENNUNGSDATEI).write_text("{kaputt", encoding="utf-8")
+    melde_an(iserv)
+    antwort = iserv.get("/api/rows")
+    assert antwort.status_code == 500
+    assert "kein gültiges JSON" in antwort.json()["fehler"]
+    (wurzel / GRUPPE / KENNUNGSDATEI).write_text(
+        json.dumps({"backups_behalten": "viele"}), encoding="utf-8")
+    vergiss_kennungen()
+    antwort = iserv.get("/api/rows")
+    assert antwort.status_code == 500
+    assert "backups_behalten" in antwort.json()["fehler"]
 
 
 # ── Der Ordnerbrowser ─────────────────────────────────────────────────────────
@@ -279,7 +344,7 @@ def test_oben_stehen_nur_eigene_dateien_und_gruppen(iserv: TestClient):
         ("Files", True), ("Groups", False)]
 
 
-def test_der_browser_zeigt_unterordner_und_mappe(iserv: TestClient, workbook_path: Path):
+def test_der_browser_zeigt_unterordner_und_kennung(iserv: TestClient, workbook_path: Path):
     assert iserv.get("/api/webdav/ordner", params={"pfad": "Groups"}).status_code == 401
     melde_an(iserv)
     gruppen = iserv.get("/api/webdav/ordner", params={"pfad": "Groups"}).json()
@@ -289,8 +354,10 @@ def test_der_browser_zeigt_unterordner_und_mappe(iserv: TestClient, workbook_pat
 
     gruppe = iserv.get("/api/webdav/ordner", params={"pfad": GRUPPE}).json()
     assert gruppe["waehlbar"] is True
-    assert gruppe["mappe"] == workbook_path.name
-    assert gruppe["ordner"] == []  # ".versteckt" erscheint nicht
+    assert gruppe["dashboard"] is True and gruppe["jahre"] == [JAHR]
+    assert [o["name"] for o in gruppe["ordner"]] == [JAHR]  # ".versteckt" erscheint nicht
+    jahr = iserv.get("/api/webdav/ordner", params={"pfad": f"{GRUPPE}/{JAHR}"}).json()
+    assert jahr["jahresordner"] is True and jahr["dashboard"] is False
 
     assert iserv.get("/api/webdav/ordner", params={"pfad": "Homepage"}).status_code == 400
     assert iserv.get("/api/webdav/ordner", params={"pfad": "Files/fehlt"}).status_code == 404
@@ -396,9 +463,12 @@ def test_die_steuerung_bedient_den_browser(iserv: TestClient, workbook_path: Pat
     oben = steuerung.iserv_ordner()
     assert [o["pfad"] for o in oben["ordner"]] == ["Files", "Groups"]
     assert steuerung.lege_iserv_ordner_an("Files", "Mappen") == "Files/Mappen"
-    zeile = steuerung.waehle_iserv_ordner("Files/Mappen")
-    assert zeile.startswith("Gespeichert.") and "noch keine Bestandsmappe" in zeile
-    assert steuerung.mappenzeile(steuerung.einstellungen()) == "noch keine im Ordner"
+    with pytest.raises(Rueckfrage, match="Soll er dafür benutzt werden"):
+        steuerung.waehle_iserv_ordner("Files/Mappen")
+    zeile = steuerung.waehle_iserv_ordner("Files/Mappen", kennzeichnen=True)
+    assert zeile == "Gespeichert."
+    assert steuerung.mappenzeile(steuerung.einstellungen()) == \
+        "noch keine im Ordner des laufenden Schuljahrs"
 
     zeile = steuerung.waehle_iserv_ordner(GRUPPE)
     assert zeile.endswith(workbook_path.name)
@@ -486,7 +556,7 @@ def mitschnitt(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, str]]:
 
 def _ordnerlisten(anfragen: list[tuple[str, str, str]]) -> int:
     return sum(1 for m, tiefe, pfad in anfragen
-               if m == "PROPFIND" and tiefe == "1" and pfad.rstrip("/") == GRUPPE)
+               if m == "PROPFIND" and tiefe == "1" and pfad.rstrip("/") == f"{GRUPPE}/{JAHR}")
 
 
 def _alte_mappe(wurzel: Path) -> None:
@@ -497,13 +567,16 @@ def _alte_mappe(wurzel: Path) -> None:
     os.utime(mappe, (alt, alt))
 
 
-def test_startseite_und_liste_listen_den_ordner_einmal(iserv: TestClient,
+def test_startseite_und_liste_listen_den_ordner_einmal(iserv: TestClient, wurzel: Path,
                                                         mitschnitt: list):
     melde_an(iserv)
     mitschnitt.clear()
     assert iserv.get("/").status_code == 200
     assert _ordnerlisten(mitschnitt) == 1, mitschnitt
-    assert [m for m, _, _ in mitschnitt] == ["PROPFIND", "GET"]
+    # Die Kennungsdatei holt die erste Anfrage, danach ist sie eine Minute gemerkt.
+    assert [(m, p) for m, _, p in mitschnitt] == [
+        ("GET", f"{GRUPPE}/{KENNUNGSDATEI}"), ("PROPFIND", f"{GRUPPE}/{JAHR}/"),
+        ("GET", f"{GRUPPE}/{JAHR}/{_mappe_im_dav(wurzel).name}")], mitschnitt
 
     mitschnitt.clear()
     assert iserv.get("/api/rows").status_code == 200
@@ -518,7 +591,7 @@ def test_startseite_und_liste_listen_den_ordner_einmal(iserv: TestClient,
 def test_zelle_speichern_kommt_mit_elf_anfragen_aus(iserv: TestClient, wurzel: Path,
                                                     mitschnitt: list):
     melde_an(iserv)
-    (wurzel / GRUPPE / "backups").mkdir()
+    (wurzel / GRUPPE / JAHR / "backups").mkdir()
     _alte_mappe(wurzel)
     daten = iserv.get("/api/rows").json()
     zeile = next(z for z in daten["zeilen"] if z["bestand_ref"] == "G3")
@@ -556,7 +629,7 @@ def test_ohne_backups_ordner_wird_er_angelegt(iserv: TestClient, wurzel: Path,
         "key": zeile["key"], "spalte": "bestellt", "wert": 5, "mtime": daten["mtime"],
     }).status_code == 200
     assert [m for m, _, _ in mitschnitt].count("MKCOL") == 1
-    assert list((wurzel / GRUPPE / "backups").glob("*.xlsx"))
+    assert list((wurzel / GRUPPE / JAHR / "backups").glob("*.xlsx"))
 
 
 def test_zweite_zelle_sieht_die_erste(iserv: TestClient, wurzel: Path):

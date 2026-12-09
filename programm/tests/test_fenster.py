@@ -11,6 +11,7 @@ Der eine Test, der wirklich ein ``Tk()`` baut, steht am Ende und wird überall
 from __future__ import annotations
 
 import os
+import shutil
 import socket
 import sys
 from pathlib import Path
@@ -23,9 +24,11 @@ from app.fenster import (
     Antwort,
     FensterFehler,
     Fenstersteuerung,
+    Rueckfrage,
     Startlauf,
     tkinter_verfuegbar,
 )
+from app.settings import KENNUNGSDATEI
 from bestand.core.testing import FakeClient
 from conftest import TEST_BASIS_URL, TEST_BENUTZER, TEST_PASSWORT
 
@@ -147,23 +150,33 @@ def test_einstellungen_kommen_vorbelegt_zurueck(steuerung: Fenstersteuerung,
 
 
 def test_speichern_nennt_die_gefundene_mappe(steuerung: Fenstersteuerung,
-                                             workbook_path: Path):
+                                             workbook_path: Path, tmp_path: Path):
+    ordner = tmp_path / "Buchausleihe"
+    (ordner / "2026-2027").mkdir(parents=True)
+    (ordner / KENNUNGSDATEI).write_text("{}", encoding="utf-8")
+    mappe = ordner / "2026-2027" / workbook_path.name
+    shutil.copy(workbook_path, mappe)
     assert steuerung.speichere_domain("neu-schule.de") == "Gespeichert. Server: neu-schule.de"
-    zeile = steuerung.speichere_lokalen_ordner(str(workbook_path.parent))
-    assert str(workbook_path) in zeile
+    zeile = steuerung.speichere_lokalen_ordner(str(ordner))
+    assert zeile == f"Gespeichert. Bestandsmappe: {mappe}"
 
     werte = steuerung.einstellungen()
     assert werte["server"] == "neu-schule.de"
-    assert werte["ordner"] == str(workbook_path.parent)
+    assert werte["ordner"] == str(ordner)
 
 
-def test_ein_ordner_ohne_mappe_wird_gemeldet_und_nicht_gespeichert(steuerung: Fenstersteuerung,
-                                                                   tmp_path: Path):
+def test_ein_ordner_ohne_kennung_wird_erst_nach_rueckfrage_gespeichert(
+        steuerung: Fenstersteuerung, tmp_path: Path):
     leer = tmp_path / "leer"
     leer.mkdir()
-    with pytest.raises(FensterFehler, match="keine Excel-Datei"):
+    with pytest.raises(Rueckfrage, match="Soll er dafür benutzt werden"):
         steuerung.speichere_lokalen_ordner(str(leer))
     assert steuerung.einstellungen()["ordner"] is None
+    assert steuerung.speichere_lokalen_ordner(str(leer), kennzeichnen=True) == "Gespeichert."
+    assert (leer / KENNUNGSDATEI).is_file()
+    werte = steuerung.einstellungen()
+    assert werte["ordner"] == str(leer) and werte["gekennzeichnet"] is True
+    assert steuerung.mappenzeile(werte) == "noch keine im Ordner des laufenden Schuljahrs"
 
 
 def test_die_mappenzeile_nennt_die_geprueften_pfade_wenn_nichts_gefunden_wurde():

@@ -17,7 +17,7 @@ from collections.abc import Callable
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Any
 
-from .fenster import STATUS_TAKT_MS, FensterFehler, Fenstersteuerung
+from .fenster import STATUS_TAKT_MS, FensterFehler, Fenstersteuerung, Rueckfrage
 
 _RAND = 12
 
@@ -30,6 +30,20 @@ _HINWEIS_DOMAIN = "ohne https://, zum Beispiel meine-schule.de"
 _HINWEIS_DOMAIN_GESPERRT = (
     "Änderbar nur im abgemeldeten Zustand - bitte zuerst abmelden."
 )
+
+
+def mit_rueckfrage(eltern: tk.Misc, speichern: Callable[[bool], str]) -> str | None:
+    """Speichert; fragt der Server, ob der Ordner der des Dashboards werden soll,
+    fragt das Fenster die Lehrkraft und speichert bei „Ja“ noch einmal.
+
+    ``None`` heißt: sie hat „Nein“ gesagt, es wurde nichts gespeichert.
+    """
+    try:
+        return speichern(False)
+    except Rueckfrage as frage:
+        if not messagebox.askyesno("Ordner für das Dashboard?", str(frage), parent=eltern):
+            return None
+        return speichern(True)
 
 
 class Hauptfenster:
@@ -164,7 +178,7 @@ class Hauptfenster:
         self._knopf_ordner = ttk.Button(rahmen, text="Ordner wählen…",
                                         command=self._waehle_iserv_ordner)
         self._knopf_ordner.grid(row=2, column=2, sticky="e")
-        self._zeile_mappe = ttk.Label(rahmen, text="Mappe: —", wraplength=460, justify="left")
+        self._zeile_mappe = ttk.Label(rahmen, text="Bestandsmappe: —", wraplength=460, justify="left")
         self._zeile_mappe.grid(row=3, column=0, columnspan=3, sticky="w")
 
         ttk.Separator(rahmen).grid(row=4, column=0, columnspan=3, sticky="ew", pady=_RAND)
@@ -289,11 +303,18 @@ class Hauptfenster:
         self._setze_status(zeile, angemeldet=True)
         self._aktualisiere_status()
         self._lade_einstellungen()
-        if self.steuerung.einrichtungsschritt(self._werte) == "ordner":
+        schritt = self.steuerung.einrichtungsschritt(self._werte)
+        if schritt == "ordner":
             # Erste Anmeldung ohne Ordner: gleich fragen, wo gespeichert wird.
             self._waehle_iserv_ordner(
                 einleitung="Bitte den Ordner im IServ wählen, in dem die Mappen liegen "
                            "und gespeichert werden.")
+        elif schritt == "kennung" and self._werte.get("webdav_ordner"):
+            # Ein Ordner von vor 2026-12-09 ohne Kennungsdatei: einmal bestätigen.
+            self._waehle_iserv_ordner(
+                einleitung="Der eingestellte Ordner ist noch nicht als Ordner des Dashboards "
+                           "gekennzeichnet. Bitte ihn (oder einen anderen) wählen und die "
+                           "Frage mit „Ja“ beantworten.")
 
     def _seite_oeffnen(self) -> None:
         self.steuerung.seite_oeffnen()
@@ -335,13 +356,15 @@ class Hauptfenster:
         """Ein Ordner auf diesem Rechner (Netzlaufwerk) - der Weg von vor WebDAV."""
         gewaehlt = filedialog.askdirectory(
             parent=self.wurzel,
-            title="Ordner der Bestandsliste wählen",
+            title="Ordner des Dashboards wählen",
             initialdir=self._ordner.get() or None,
             mustexist=True,
         )
         if gewaehlt:
             self._ordner.set(gewaehlt)
-            self._einstellungsmeldung(lambda: self.steuerung.speichere_lokalen_ordner(gewaehlt))
+            self._einstellungsmeldung(lambda: mit_rueckfrage(
+                self.wurzel, lambda ja: self.steuerung.speichere_lokalen_ordner(
+                    gewaehlt, kennzeichnen=ja)) or "Nicht gespeichert.")
 
     def _waehle_iserv_ordner(self, einleitung: str = "") -> None:
         if not self._angemeldet:
@@ -396,7 +419,7 @@ class Hauptfenster:
         self._zeile_ordner.configure(text=f"Ordner: {ort}")
         self._zeile_einstellungsort.configure(text=ort)
         self._zeile_mappe.configure(
-            text=f"Mappe: {self.steuerung.mappenzeile(werte, angemeldet=self._angemeldet)}")
+            text=f"Bestandsmappe: {self.steuerung.mappenzeile(werte, angemeldet=self._angemeldet)}")
 
     def _setze_status(self, zeile: str, *, angemeldet: bool) -> None:
         self._angemeldet = angemeldet
@@ -545,13 +568,20 @@ class IservOrdnerDialog:
         info = self._info(pfad)
         if info is None:
             return
-        mappe = info.get("mappe")
+        jahre = info.get("jahre") or []
         if not info.get("waehlbar"):
             self._zeile_mappe.configure(text="Diesen Ordner bitte aufklappen und einen darin wählen.")
-        elif mappe:
-            self._zeile_mappe.configure(text=f"Gefundene Mappe: {mappe}")
+        elif info.get("dashboard"):
+            text = "Ordner des Dashboards"
+            if jahre:
+                text += f" (Schuljahre: {', '.join(jahre)})"
+            self._zeile_mappe.configure(text=text + ".")
+        elif info.get("jahresordner"):
+            self._zeile_mappe.configure(
+                text="Das ist der Ordner eines Schuljahrs. Bitte den Ordner darüber wählen.")
         else:
-            self._zeile_mappe.configure(text="Hier liegt noch keine Mappe.")
+            self._zeile_mappe.configure(
+                text="Noch kein Ordner des Dashboards - beim Wählen fragt das Programm nach.")
         self._knopf_waehlen.configure(state="normal" if info.get("waehlbar") else "disabled")
         self._knopf_neu.configure(state="normal" if info.get("anlegen") else "disabled")
 
@@ -576,9 +606,12 @@ class IservOrdnerDialog:
     def _waehlen(self) -> None:
         pfad = self._baum.focus()
         try:
-            zeile = self._steuerung.waehle_iserv_ordner(pfad)
+            zeile = mit_rueckfrage(self.fenster, lambda ja: self._steuerung.waehle_iserv_ordner(
+                pfad, kennzeichnen=ja))
         except FensterFehler as exc:
             self._fehler(str(exc))
+            return
+        if zeile is None:
             return
         self.fenster.destroy()
         self._gewaehlt(zeile)

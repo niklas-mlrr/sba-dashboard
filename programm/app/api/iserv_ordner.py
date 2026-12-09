@@ -17,9 +17,8 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from ..ablage import mappe_im_webdav_ordner
 from ..modelle import OrdnerAnlegenAnfrage
-from ..settings import pruefe_webdav_ordner
+from ..settings import KENNUNGSDATEI, ist_jahresordner, pruefe_webdav_ordner
 from ..webdav import KeineSchreibrechte, Verbindung
 
 router = APIRouter()
@@ -51,14 +50,16 @@ def _ungueltig(pfad: str) -> bool:
 def api_webdav_ordner(request: Request, pfad: str = "") -> JSONResponse:
     """Die Unterordner von ``pfad``; ohne ``pfad`` die oberste Ebene.
 
-    Liefert zu jedem Ordner, ob er wählbar ist, und zum Ordner selbst, welche
-    Mappe das Programm darin nähme - so sieht die Lehrkraft vor dem Wählen,
-    ob sie richtig ist.
+    Liefert zu jedem Ordner, ob er wählbar ist, und zum Ordner selbst, ob er
+    schon der Ordner des Dashboards ist (``dashboard``: die Kennungsdatei liegt
+    darin) und welche Jahresordner er hat - so sieht die Lehrkraft vor dem
+    Wählen, ob sie richtig ist. Aus derselben Liste, ohne weitere Anfrage.
     """
     pfad = _bereinigt(pfad)
     if not pfad:
         return JSONResponse({
-            "pfad": "", "waehlbar": False, "anlegen": False, "mappe": None,
+            "pfad": "", "waehlbar": False, "anlegen": False, "dashboard": False,
+            "jahre": [], "jahresordner": False,
             "ordner": [{"name": name, "titel": titel, "pfad": name,
                         "waehlbar": pruefe_webdav_ordner(name) is None}
                        for name, titel in _OBERSTE_EBENE],
@@ -79,7 +80,9 @@ def api_webdav_ordner(request: Request, pfad: str = "") -> JSONResponse:
         "pfad": pfad,
         "waehlbar": pruefe_webdav_ordner(pfad) is None,
         "anlegen": pruefe_webdav_ordner(pfad) is None,
-        "mappe": mappe_im_webdav_ordner(verbindung, pfad),
+        "dashboard": KENNUNGSDATEI in liste and not liste[KENNUNGSDATEI].ist_ordner,
+        "jahre": [name for name in unterordner if ist_jahresordner(name)],
+        "jahresordner": ist_jahresordner(pfad.rpartition("/")[2]),
         "ordner": [{"name": name, "titel": name, "pfad": f"{pfad}/{name}",
                     "waehlbar": pruefe_webdav_ordner(f"{pfad}/{name}") is None}
                    for name in unterordner],

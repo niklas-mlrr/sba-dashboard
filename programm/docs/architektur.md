@@ -897,9 +897,74 @@ gespeichert); liegt schon eine Mappe darin, wird sie geprüft wie auf der Platte
 Wählbar sind `Files` und alles darunter sowie Ordner unter `Groups/<Gruppe>`;
 `Groups` selbst nicht (`app.settings.pruefe_webdav_ordner`). Den Ordnerbrowser
 des Programmfensters bedienen `GET`/`POST /api/webdav/ordner`
-(`app/api/iserv_ordner.py`). Wo die Mappen dort liegen (alles in einem Ordner,
-Sicherungen in `backups/`), ist wie im Pfadbetrieb; ob das so bleibt, ist noch
-offen (`docs/roadmap.md`).
+(`app/api/iserv_ordner.py`). Wie die Dateien unter dem Ordner liegen, steht im
+nächsten Abschnitt; auf der Platte und im IServ gleich.
+
+### Der Hauptordner: Kennungsdatei und Jahresordner (2026-12-09)
+
+Entscheidung Niklas, 2026-12-09. Der eingestellte Ordner (`excel_ordner` oder
+`webdav_ordner`) ist der **Hauptordner** des Dashboards:
+
+```
+Buchausleihe Admins/
+├── sba-dashboard.json        ← Kennungsdatei: „das ist der Ordner des Dashboards"
+├── 2025-2026/
+└── 2026-2027/                ← ein Ordner je Schuljahr, nur die Jahreszahlen
+    ├── Bestand- und Nachbestellungsliste 2026.xlsx
+    ├── Bücherlisten und Planung 2026-2027.xlsx
+    ├── Mehrjahresbände Schulbuchausleihe.xlsx
+    └── backups/
+```
+
+- **Kennungsdatei `sba-dashboard.json`.** Ohne sie ist ein Ordner nicht der
+  des Dashboards. Wer im Programmfenster einen Ordner ohne sie wählt, bekommt
+  die Frage „Soll er dafür benutzt werden?" (`POST /api/einstellungen` antwortet
+  409 mit `frage`; „Ja" schickt `kennzeichnen`). Dann schreibt das Programm die
+  Datei mit den Werten, die gerade auf dem Rechner gelten. Eine vorhandene
+  überschreibt es nie. Wird ein Jahresordner unter einem gekennzeichneten
+  Ordner gewählt, gilt der Ordner darüber, mit Hinweis. Fehlt die Datei bei
+  einem schon eingestellten Ordner (eingestellt vor dem 2026-12-09 oder
+  gelöscht), kommt das Programm an keine Datei (`OhneKennung`, eine
+  `EinstellungsFehler`), und das Fenster öffnet nach der Anmeldung den
+  Ordnerbrowser.
+- **Gemeinsame Werte.** In der Kennungsdatei stehen `backups_behalten`,
+  `sicherheitsbestand`, `blatt_raster`, die Dateinamen (`buchplanung_datei`,
+  `mehrjahresbaende_datei`) sowie die Zuordnungen `match_overrides` und
+  `mehrjahresbaende_fach_aliase` (`GEMEINSAME_SCHLUESSEL` in
+  `app/settings.py`). Sie gelten vor der Konfiguration des Rechners, damit das
+  Programm überall gleich arbeitet. Domain, Ordner und Port bleiben am Rechner.
+  Geprüft wird mit denselben Regeln wie `config.json`. `aktuelle_einstellungen`
+  legt die Werte über die des Rechners (`app.ablage.mit_kennung`), und was in die
+  Benutzerkonfiguration zurückgeschrieben wird, kommt aus
+  `lokale_einstellungen`. Die Datei wird je Ordner eine Minute gemerkt: eine
+  Änderung von Hand wirkt spätestens nach einer Minute, und die Anfragen an das
+  IServ steigen nur um eine GET je Minute.
+- **Jahresordner.** Er heißt wie die IServ-Kennung, mit Bindestrich statt
+  Schrägstrich (`2026/2027` → `2026-2027`). Bestand und Mehrjahresbände liegen im
+  Ordner des **laufenden** Schuljahrs: mit Anmeldung das aus IServ
+  (`Auswahl.laufendes`, über die ContextVar `app.ablage.schuljahr_quelle`, die
+  `ZugangMiddleware` setzt), ohne Anmeldung das nach dem Kalender (ab 1. August
+  das neue). Die Planungsdatei liegt im Ordner ihres Schuljahrs. Den
+  Jahresordner legt das Programm erst an, wenn es dort zum ersten Mal speichert,
+  und die Sicherungen landen in seinem `backups/`.
+- **Welche Datei der Bestand ist.** Im Jahresordner liegen drei `.xlsx`. Die
+  Regel „größte Jahreszahl gewinnt" nähme sonst die Planungsdatei (`2026-2027`),
+  deshalb siebt `Einstellungen.ist_andere_mappe` Planung und Mehrjahresbände aus.
+  Der Fehler lag schon vorher im flachen Ordner, nur stand dort bisher keine
+  Planungsdatei neben der Mappe.
+- **Alte Dateien bleiben liegen.** Excel-Dateien direkt im Hauptordner liest das
+  Programm nicht, es fasst sie aber auch nicht an. Startseite und Ordnerwahl
+  nennen sie (`lose_dateien`), damit jemand sie in den Jahresordner verschiebt.
+- **Keine Bestandsmappe nötig.** Das Dashboard führt auch die Bücherlisten, also
+  lässt sich ein Ordner ohne Bestandsmappe wählen. Taugt die vorhandene
+  Bestandsmappe nicht, wird trotzdem gespeichert, und die Meldung steht im
+  Hinweis (bis 2026-12-09 wurde abgelehnt).
+- **Ohne Ordner** (nur `excel_pfad_kandidaten`, Arbeitskopie-Modus `--config`)
+  bleibt alles wie vorher: eine Mappe, Planung und Mehrjahresbände daneben.
+
+Die Dateinamen selbst stehen noch nicht fest (Niklas erläutert sie später).
+Bis dahin bleiben es die bisherigen; `mehrjahresbaende_datei` darf
+`{schuljahr}` enthalten.
 
 **403 heißt nicht immer „Passwort falsch".** IServ beantwortet ein falsches
 Passwort mit 403, ein Schreiben in einem Ordner ohne Schreibrechte (etwa einem
