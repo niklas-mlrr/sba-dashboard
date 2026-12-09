@@ -117,10 +117,13 @@ def test_planung_und_mehrjahresbaende_sind_keine_bestandsmappe(tmp_path: Path):
     """
     einst = _einstellungen(tmp_path, None)
     mappe = _datei(tmp_path, "Bestand- und Nachbestellungsliste 2026.xlsx")
-    _datei(tmp_path, "Bücherlisten und Planung 2026-2027.xlsx")
+    _datei(tmp_path, "Planungsbücherliste 2026-2027.xlsx")
     _datei(tmp_path, "Mehrjahresbände Schulbuchausleihe.xlsx", mtime=9_000_000_000)
     assert mappe_im_ordner(tmp_path, einst.ist_andere_mappe) == mappe
-    assert einst.ist_andere_mappe("bücherlisten und planung 2025-2026.xlsx")
+    assert einst.ist_andere_mappe("planungsbücherliste 2025-2026.xlsx")
+    # Der Name bis 2026-12-09: eine solche Datei wird nicht gelesen, gilt aber
+    # auch nicht als Bestand.
+    assert einst.ist_andere_mappe("Bücherlisten und Planung 2026-2027.xlsx")
     assert not einst.ist_andere_mappe("Bestand- und Nachbestellungsliste 2026.xlsx")
 
 
@@ -174,7 +177,7 @@ def test_der_ordner_schlaegt_die_kandidatenliste(tmp_path: Path, laufend: None):
     kandidat = _datei(tmp_path, "kandidat.xlsx")
     ordner = _hauptordner(tmp_path)
     aus_ordner = _datei(ordner / "2026-2027", "Bestand- und Nachbestellungsliste 2026.xlsx")
-    _datei(ordner / "2026-2027", "Bücherlisten und Planung 2026-2027.xlsx")
+    _datei(ordner / "2026-2027", "Planungsbücherliste 2026-2027.xlsx")
 
     assert bestandsmappe(_einstellungen(tmp_path, ordner)) == PfadDatei(aus_ordner)
     # Ohne eingestellten Ordner bleibt es beim alten Weg.
@@ -198,7 +201,7 @@ def test_planung_und_mehrjahresbaende_liegen_im_jahresordner(tmp_path: Path, lau
     ordner = _hauptordner(tmp_path)
     einst = _einstellungen(tmp_path, ordner)
     assert buchplanung_datei(einst, "2027/2028") == PfadDatei(
-        ordner / "2027-2028" / "Bücherlisten und Planung 2027-2028.xlsx")
+        ordner / "2027-2028" / "Planungsbücherliste 2027-2028.xlsx")
     assert mehrjahresbaende_datei(einst) == PfadDatei(
         ordner / "2026-2027" / "Mehrjahresbände Schulbuchausleihe.xlsx")
     assert mehrjahresbaende_datei(einst, "2025/2026") == PfadDatei(

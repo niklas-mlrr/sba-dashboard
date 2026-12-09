@@ -215,7 +215,8 @@ Ebenfalls 2026-12-09: Die Bücherlisten öffnen sich ohne Planungsdatei und
 ohne Jahresordner. Beides entsteht erst, wenn die Datei angelegt wird.
 
 **Offen:**
-- Die Dateinamen. Niklas erläutert später, wie die Dateien heißen sollen.
+- Die Namen von Bestand und Mehrjahresbänden. Niklas erläutert sie später.
+  Die Planungsdatei heißt seit 2026-12-09 `Planungsbücherliste 2026-2027.xlsx`.
 - Ob der Weg über ein Netzlaufwerk bleibt.
 - Handtest A2b3, A2b3a und A2b3b (`schul-laptop-test.md`). Dabei die Mappe im
   Gruppenordner der Schule in `2026-2027/` verschieben.

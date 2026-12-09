@@ -174,7 +174,7 @@ def test_alle_dateien_liegen_im_iserv_ordner(iserv_einstellungen: Einstellungen,
     assert isinstance(mappe, WebdavDatei)
     assert mappe.pfad == f"{GRUPPE}/{JAHR}/{workbook_path.name}"
     assert isinstance(planung, WebdavDatei)
-    assert planung.pfad == f"{GRUPPE}/{JAHR}/Bücherlisten und Planung 2026-2027.xlsx"
+    assert planung.pfad == f"{GRUPPE}/{JAHR}/Planungsbücherliste 2026-2027.xlsx"
     assert isinstance(mehrjahr, WebdavDatei)
     assert mehrjahr.pfad == f"{GRUPPE}/{JAHR}/Mehrjahresbände Schulbuchausleihe.xlsx"
 

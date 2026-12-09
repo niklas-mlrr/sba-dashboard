@@ -267,7 +267,7 @@ und Jahrgang. Sie zeigen immer den Stand aus IServ. Was darüber hinaus über ei
 Schuljahr hinweg entschieden wird — Freigaben der
 Fachkonferenzen, Einführungen, Ausmusterungen, Rücklagen — speichert das
 Programm in einer eigenen Exceldatei je Schuljahr, im selben Ordner wie die
-Bestandsliste (`Bücherlisten und Planung 2026-2027.xlsx`). Wer nur nachsehen
+Bestandsliste (`Planungsbücherliste 2026-2027.xlsx`). Wer nur nachsehen
 will, kann sie in Excel öffnen; das Programm muss dafür nicht laufen.
 
 **Einmal zu Beginn: „Aus IServ aktualisieren"** (Knopf oben). Er holt die

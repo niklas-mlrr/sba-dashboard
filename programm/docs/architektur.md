@@ -911,7 +911,7 @@ Buchausleihe Admins/
 ├── 2025-2026/
 └── 2026-2027/                ← ein Ordner je Schuljahr, nur die Jahreszahlen
     ├── Bestand- und Nachbestellungsliste 2026.xlsx
-    ├── Bücherlisten und Planung 2026-2027.xlsx
+    ├── Planungsbücherliste 2026-2027.xlsx
     ├── Mehrjahresbände Schulbuchausleihe.xlsx
     └── backups/
 ```
@@ -971,9 +971,14 @@ Buchausleihe Admins/
 - **Ohne Ordner** (nur `excel_pfad_kandidaten`, Arbeitskopie-Modus `--config`)
   bleibt alles wie vorher: eine Mappe, Planung und Mehrjahresbände daneben.
 
-Die Dateinamen selbst stehen noch nicht fest (Niklas erläutert sie später).
-Bis dahin bleiben es die bisherigen; `mehrjahresbaende_datei` darf
-`{schuljahr}` enthalten.
+**Die Planungsdatei heißt `Planungsbücherliste 2026-2027.xlsx`** (Entscheidung
+Niklas, 2026-12-09; bis dahin `Bücherlisten und Planung 2026-2027.xlsx`). Das
+Schuljahr steht darin wie im Ordnernamen. Eine Datei mit dem alten Namen liest
+das Programm nicht mehr, wählt sie aber auch nicht als Bestandsmappe
+(`FRUEHERE_PLANUNGSNAMEN` in `app/settings.py`). Trägt eine Kennungsdatei noch
+den alten Namen in `buchplanung_datei`, gilt dieser, bis jemand ihn dort ändert.
+Die Namen von Bestand und Mehrjahresbänden stehen noch nicht fest (Niklas
+erläutert sie später); `mehrjahresbaende_datei` darf `{schuljahr}` enthalten.
 
 **403 heißt nicht immer „Passwort falsch".** IServ beantwortet ein falsches
 Passwort mit 403, ein Schreiben in einem Ordner ohne Schreibrechte (etwa einem

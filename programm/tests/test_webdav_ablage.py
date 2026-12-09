@@ -35,7 +35,7 @@ from conftest import TEST_BENUTZER, TEST_PASSWORT
 from tests.webdav_server import webdav_server
 
 ORDNER = "Gruppe Ausleihe"
-NAME = "Bücherlisten und Planung 2026-2027.xlsx"
+NAME = "Planungsbücherliste 2026-2027.xlsx"
 
 
 def _mappe(text: str = "alt") -> Workbook:

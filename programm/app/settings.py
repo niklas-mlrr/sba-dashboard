@@ -315,6 +315,12 @@ def ist_jahresordner(name: str) -> bool:
     return int(treffer.group(2)) == int(treffer.group(1)) + 1
 
 
+# Wie die Planungsdatei bis 2026-12-09 hieß. Das Programm liest eine so
+# benannte Datei nicht mehr, sie darf aber auch nicht als Bestandsmappe gelten:
+# "2026-2027" schlägt "2026" in :func:`waehle_mappe`.
+FRUEHERE_PLANUNGSNAMEN = ("Bücherlisten und Planung {schuljahr}.xlsx",)
+
+
 def waehle_mappe(kandidaten: list[tuple[str, float]],
                  ausser: Callable[[str], bool] | None = None) -> str | None:
     """Welcher Dateiname gewinnt - die Regel aus :func:`mappe_im_ordner`.
@@ -436,7 +442,7 @@ class Einstellungen:
     # ``{schuljahr}`` wird durch die IServ-Kennung ersetzt, Schrägstrich als
     # Bindestrich ("2026/2027" → "2026-2027"): ein Schrägstrich im Dateinamen
     # wäre unter Windows wie unter Linux ein Pfadtrenner.
-    buchplanung_datei: str = "Bücherlisten und Planung {schuljahr}.xlsx"
+    buchplanung_datei: str = "Planungsbücherliste {schuljahr}.xlsx"
     # Nicht Teil der Konfigurationsdatei selbst (daher ohne Gegenstück in
     # config.json): der Ort, an den speichere_benutzerwerte schreibt. Im
     # --config-Modus (Einstellungen.laden) zeigt das Feld auf dieselbe Datei,
@@ -654,7 +660,8 @@ class Einstellungen:
         "2026-2027" die größere Jahreszahl: ohne diese Prüfung gewänne sie die
         Regel aus :func:`waehle_mappe`.
         """
-        for vorlage in (self.buchplanung_datei, self.mehrjahresbaende_datei):
+        for vorlage in (self.buchplanung_datei, self.mehrjahresbaende_datei,
+                        *FRUEHERE_PLANUNGSNAMEN):
             teile = [re.escape(teil) for teil in vorlage.split("{schuljahr}")]
             if re.fullmatch(r"\d{4}-\d{4}".join(teile), name, flags=re.IGNORECASE):
                 return True

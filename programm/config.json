@@ -10,5 +10,5 @@
   "backups_behalten": 30,
   "mehrjahresbaende_datei": "Mehrjahresbände Schulbuchausleihe.xlsx",
   "mehrjahresbaende_fach_aliase": {},
-  "buchplanung_datei": "Bücherlisten und Planung {schuljahr}.xlsx"
+  "buchplanung_datei": "Planungsbücherliste {schuljahr}.xlsx"
 }

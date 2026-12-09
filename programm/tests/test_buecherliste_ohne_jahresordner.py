@@ -72,7 +72,7 @@ def test_lesen_ohne_jahresordner_meldet_keinen_stand(seiten: TestClient,
 def test_anlegen_legt_jahresordner_und_datei_an(seiten: TestClient, hauptordner: Path) -> None:
     antwort = seiten.post("/api/buchplanung/abgleich", json={})
     assert antwort.status_code == 200, antwort.text
-    assert (hauptordner / JAHR / "Bücherlisten und Planung 2026-2027.xlsx").is_file()
+    assert (hauptordner / JAHR / "Planungsbücherliste 2026-2027.xlsx").is_file()
     # Danach liest die Seite die neue Datei.
     assert seiten.get("/api/buchplanung", params={"schuljahr": "2026/2027"}
                       ).json()["planung"] is not None
@@ -82,7 +82,7 @@ def test_aus_iserv_anlegen_legt_jahresordner_und_datei_an(seiten: TestClient,
                                                           hauptordner: Path) -> None:
     antwort = _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
     assert antwort["planung"]["schuljahr"] == "2026/2027"
-    assert (hauptordner / JAHR / "Bücherlisten und Planung 2026-2027.xlsx").is_file()
+    assert (hauptordner / JAHR / "Planungsbücherliste 2026-2027.xlsx").is_file()
     assert 'data-menue="anlegen-menue"' not in seiten.get("/buecherliste/fach").text
 
 
@@ -93,4 +93,4 @@ def test_als_kopie_anlegen_legt_den_neuen_jahresordner_an(seiten: TestClient,
     assert (hauptordner / "2025-2026").is_dir() and not (hauptordner / JAHR).exists()
     assert 'value="kopie" checked' in seiten.get("/buecherliste/fach").text
     _anlegen(seiten, "2026/2027", "kopie")
-    assert (hauptordner / JAHR / "Bücherlisten und Planung 2026-2027.xlsx").is_file()
+    assert (hauptordner / JAHR / "Planungsbücherliste 2026-2027.xlsx").is_file()

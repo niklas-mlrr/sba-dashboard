@@ -266,7 +266,7 @@ beiseitelegen — „Erzeugen" überschreibt sie vollständig.
 ### G5. Buchplanung (Freigaben, Einführung/Ausmusterung)
 
 Schreibt in eine **dritte** Datei im Ordner der Bestandsmappe, je Schuljahr eine
-eigene (`Bücherlisten und Planung 2026-2027.xlsx`). Sie entsteht neu; es gibt
+eigene (`Planungsbücherliste 2026-2027.xlsx`). Sie entsteht neu; es gibt
 nichts zu sichern.
 
 | # | Schritt | Erwartet |
