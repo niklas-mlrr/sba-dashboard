@@ -15,13 +15,13 @@ from __future__ import annotations
 import tkinter as tk
 import tkinter.font as tkfont
 from collections.abc import Callable
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Any
 
 from .fenster import STATUS_TAKT_MS, FensterFehler, Fenstersteuerung, Rueckfrage
 
 _RAND = 12
-_TITEL = "Schulbuchausleihe — Bestand"
+_TITEL = "SBA-Dashboard"
 _GRAU = "#777"
 _ROT = "#a11"
 _GRUEN = "#161"
@@ -382,7 +382,8 @@ class Hauptfenster:
             self._lade_einstellungen()
 
         IservOrdnerDialog(self.wurzel, self.steuerung, gewaehlt, einleitung=einleitung,
-                          aktuell=str(self._werte.get("webdav_ordner") or ""))
+                          aktuell=str(self._werte.get("webdav_ordner") or ""),
+                          lokal_aktuell=str(self._werte.get("ordner") or ""))
 
     def _speichere_domain(self) -> None:
         try:
@@ -456,16 +457,21 @@ class IservOrdnerDialog:
     Oben stehen nur „Eigene Dateien“ (``Files``) und „Gruppen“ (``Groups``);
     welche Ordner wählbar sind und wo ein neuer angelegt werden darf, sagt der
     Server (``app/api/iserv_ordner.py``).
+
+    Das Zahnrad rechts oben führt zum Ausweg für einen Ordner auf diesem Rechner
+    (Netzlaufwerk). Er steht bewusst nur hier, klein und an der Seite: der
+    Regelfall ist der IServ-Ordner.
     """
 
     _PLATZHALTER = "…"
 
     def __init__(self, eltern: tk.Tk, steuerung: Fenstersteuerung,
                  gewaehlt: Callable[[str], None], *, einleitung: str = "",
-                 aktuell: str = "") -> None:
+                 aktuell: str = "", lokal_aktuell: str = "") -> None:
         self._steuerung = steuerung
         self._gewaehlt = gewaehlt
         self._infos: dict[str, dict[str, Any]] = {}
+        self._lokal_aktuell = lokal_aktuell
 
         self.fenster = tk.Toplevel(eltern)
         self.fenster.title("Ordner im IServ wählen")
@@ -476,9 +482,19 @@ class IservOrdnerDialog:
         rahmen.columnconfigure(0, weight=1)
         rahmen.rowconfigure(1, weight=1)
 
-        ttk.Label(rahmen, wraplength=430, justify="left",
+        kopf = ttk.Frame(rahmen)
+        kopf.grid(row=0, column=0, columnspan=2, sticky="ew")
+        kopf.columnconfigure(0, weight=1)
+        ttk.Label(kopf, wraplength=400, justify="left",
                   text=einleitung or "Den Ordner wählen, in dem die Mappen liegen.").grid(
-            row=0, column=0, columnspan=2, sticky="w")
+            row=0, column=0, sticky="w")
+        # Ein Knopf, der ein Menü aufklappt, statt eines ttk.Menubutton: der
+        # trägt einen Aufklapppfeil und sieht damit aus wie eine Auswahlliste.
+        self._zahnrad_menue = tk.Menu(self.fenster, tearoff=False)
+        self._zahnrad_menue.add_command(label="Ordner auf diesem Rechner wählen…",
+                                        command=self._waehle_lokalen_ordner)
+        self._zahnrad = ttk.Button(kopf, text="⚙", width=3, command=self._zeige_zahnradmenue)
+        self._zahnrad.grid(row=0, column=1, sticky="ne", padx=(8, 0))
         self._baum = ttk.Treeview(rahmen, show="tree", selectmode="browse")
         self._baum.grid(row=1, column=0, sticky="nsew", pady=(8, 0))
         leiste = ttk.Scrollbar(rahmen, orient="vertical", command=self._baum.yview)
@@ -598,11 +614,31 @@ class IservOrdnerDialog:
             self._baum.focus(neu)
             self._baum.see(neu)
 
+    def _zeige_zahnradmenue(self) -> None:
+        self._zahnrad_menue.tk_popup(
+            self._zahnrad.winfo_rootx(),
+            self._zahnrad.winfo_rooty() + self._zahnrad.winfo_height())
+
+    def _waehle_lokalen_ordner(self) -> None:
+        """Ein Ordner auf diesem Rechner (Netzlaufwerk) statt im IServ."""
+        ordner = filedialog.askdirectory(
+            parent=self.fenster,
+            title="Ordner auf diesem Rechner wählen",
+            initialdir=self._lokal_aktuell or None,
+            mustexist=True,
+        )
+        if ordner:
+            self._speichere_und_schliesse(
+                lambda ja: self._steuerung.speichere_lokalen_ordner(ordner, kennzeichnen=ja))
+
     def _waehlen(self) -> None:
         pfad = self._baum.focus()
+        self._speichere_und_schliesse(
+            lambda ja: self._steuerung.waehle_iserv_ordner(pfad, kennzeichnen=ja))
+
+    def _speichere_und_schliesse(self, speichern: Callable[[bool], str]) -> None:
         try:
-            zeile = mit_rueckfrage(self.fenster, lambda ja: self._steuerung.waehle_iserv_ordner(
-                pfad, kennzeichnen=ja))
+            zeile = mit_rueckfrage(self.fenster, speichern)
         except FensterFehler as exc:
             self._fehler(str(exc))
             return

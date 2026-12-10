@@ -61,7 +61,7 @@ Das Programmfenster ist die Schaltzentrale. Darin:
 | **Ändern…** neben „IServ: …" | Anmeldeseite | Die IServ-Adresse der Schule ändern |
 | Benutzername, Passwort, **Anmelden** | Anmeldeseite | Die IServ-Anmeldung für den Abruf (Abschnitt 5) |
 | „Angemeldet als …", **Abmelden** | nach der Anmeldung | Wer angemeldet ist und wann die Anmeldung verfällt |
-| **Ordner wählen…** | nach der Anmeldung | Den Ordner im IServ wählen, in dem die Mappen liegen; darunter steht der gewählte |
+| **Ordner wählen…** | nach der Anmeldung | Den Ordner im IServ wählen, in dem die Mappen liegen; darunter steht der gewählte. Das Zahnrad ⚙ rechts oben im Ordnerbrowser wählt stattdessen einen Ordner auf diesem Rechner |
 | **Seite öffnen** | nach der Anmeldung | Öffnet die Liste im Browser, falls Sie den Tab versehentlich geschlossen haben |
 | **Beenden** | immer, unten rechts | Beendet das Programm sauber |
 
@@ -95,9 +95,9 @@ Programmfenster anmelden"; nach 30 Minuten ohne Arbeit am Dashboard verfällt
 die Anmeldung. Das Passwort wird nirgends gespeichert.
 
 Ändern lässt sich der Ordner nach der Anmeldung jederzeit über **Ordner
-wählen…**; es gilt immer der zuletzt gewählte Ordner. Einen Ordner auf einem
-Netzlaufwerk wählt das Fenster nicht mehr aus. Ein früher so eingestellter
-Ordner wird aber weiter angezeigt und benutzt.
+wählen…**; es gilt immer der zuletzt gewählte Ordner. Für einen Ordner auf
+einem Netzlaufwerk wie früher steht im Ordnerbrowser rechts oben ein
+**Zahnrad ⚙** mit **Ordner auf diesem Rechner wählen…**.
 
 **Wie der Ordner aufgebaut ist.** Im Ordner des Dashboards liegt die Datei
 `sba-dashboard.json` und je Schuljahr ein Ordner, der nur die Jahreszahlen

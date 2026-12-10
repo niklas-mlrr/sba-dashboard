@@ -95,7 +95,7 @@ def create_app(
     anmeldung: Anmeldung | None = None,
 ) -> FastAPI:
     """Erstellt eine unabhängige Dashboard-Anwendung mit Dependency Injection."""
-    application = FastAPI(title="Schulbuchausleihe — Bestand")
+    application = FastAPI(title="SBA-Dashboard")
     application.mount("/static", StaticFiles(directory=_HIER / "static"), name="static")
 
     # An die Stelle von Starlettes untypisiertem State; Begründung und die

@@ -127,6 +127,7 @@ Menschen — die frühere Fehlmeldung des Testskripts kam genau daher.
 | A2b6 | Falls es eine Gruppe gibt, in der das Konto nur lesen darf: dort im Browser „Neuer Ordner…" | Meldung „keine Schreibrechte", **nicht** „Passwort falsch"; danach ist man weiter angemeldet | Wortlaut der Meldung |
 | A2b7 | „Aus IServ abrufen" mit der Mappe im IServ-Ordner | Abruf läuft durch; nach dem Neuladen steht oben auf der Seite „Abruf von … Uhr: … Zellen geändert, … Titel nachzubestellen (… Exemplare)." | **Dauer in Sekunden**, den Satz |
 | A2c | Abmelden, auf der Anmeldeseite „Ändern…", eine andere Domain eingeben, „Zurück" | Anmeldeseite zeigt wieder die alte Domain; erst „Speichern" ändert sie | — |
+| A2d | „Ordner wählen…" → Zahnrad ⚙ rechts oben → „Ordner auf diesem Rechner wählen…" | Windows-Ordnerauswahl geht auf; danach steht der Ordner unter „Ordner der Mappen" | ob der Netzlaufwerk-Ordner darin auffindbar ist |
 | A3 | `tools\diagnose.py` laufen lassen | Rückgabewert 0 | Bericht anhängen |
 | A4 | Im Bericht: Zeilen „Paket ausleihe" / „Paket bestand" | beide `ok`, Text „installiert" | Textzeile |
 | A5 | Im Bericht: Zeile „PYTHONPATH" | `ok`, „nicht gesetzt" | — |

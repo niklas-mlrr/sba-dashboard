@@ -257,12 +257,19 @@ class Fenstersteuerung:
         self._speichere({"server": server.strip()})
         return f"Gespeichert. Server: {server.strip()}"
 
-    def waehle_iserv_ordner(self, pfad: str, *, kennzeichnen: bool = False) -> str:
-        """Ein Ordner im IServ. Gibt die Zeile mit der Mappe zurück.
+    def speichere_lokalen_ordner(self, ordner: str, *, kennzeichnen: bool = False) -> str:
+        """Ein Ordner auf diesem Rechner (Netzlaufwerk). Gibt die Zeile mit der Mappe zurück.
 
         Trägt er noch keine Kennungsdatei, kommt :class:`Rueckfrage`; mit
         ``kennzeichnen`` wird er zum Ordner des Dashboards.
         """
+        if not ordner.strip():
+            raise FensterFehler("Bitte einen Ordner wählen.")
+        return self._gespeichert(self._speichere(
+            {"ordner": ordner.strip(), "kennzeichnen": kennzeichnen}))
+
+    def waehle_iserv_ordner(self, pfad: str, *, kennzeichnen: bool = False) -> str:
+        """Ein Ordner im IServ - sonst wie :meth:`speichere_lokalen_ordner`."""
         return self._gespeichert(self._speichere(
             {"webdav_ordner": pfad, "kennzeichnen": kennzeichnen}))
 

@@ -160,30 +160,32 @@ def test_die_domain_wird_gespeichert(steuerung: Fenstersteuerung):
         steuerung.speichere_domain("   ")
 
 
-def test_ein_lokaler_ordner_von_frueher_wird_weiter_angezeigt(
-        steuerung: Fenstersteuerung, client: TestClient, workbook_path: Path, tmp_path: Path):
-    """Wählen lässt er sich im Fenster nicht mehr, anzeigen muss es ihn trotzdem."""
+def test_speichern_nennt_die_gefundene_mappe(steuerung: Fenstersteuerung,
+                                             workbook_path: Path, tmp_path: Path):
     ordner = tmp_path / "Buchausleihe"
     (ordner / "2026-2027").mkdir(parents=True)
     (ordner / KENNUNGSDATEI).write_text("{}", encoding="utf-8")
     mappe = ordner / "2026-2027" / workbook_path.name
     shutil.copy(workbook_path, mappe)
-    assert client.post("/api/einstellungen", json={"ordner": str(ordner)}).status_code == 200
+    zeile = steuerung.speichere_lokalen_ordner(str(ordner))
+    assert zeile == f"Gespeichert. Bestandsmappe: {mappe}"
 
     werte = steuerung.einstellungen()
+    assert werte["ordner"] == str(ordner)
     assert steuerung.ortzeile(werte) == str(ordner)
     assert steuerung.mappenzeile(werte) == str(mappe)
 
 
-def test_ein_lokaler_ordner_ohne_kennung_kommt_als_rueckfrage(steuerung: Fenstersteuerung,
-                                                              tmp_path: Path):
-    """Die 409 mit ``frage`` wird zur :class:`Rueckfrage` - für jeden Ordner gleich."""
+def test_ein_ordner_ohne_kennung_wird_erst_nach_rueckfrage_gespeichert(
+        steuerung: Fenstersteuerung, tmp_path: Path):
     leer = tmp_path / "leer"
     leer.mkdir()
     with pytest.raises(Rueckfrage, match="Soll er dafür benutzt werden"):
-        steuerung._speichere({"ordner": str(leer), "kennzeichnen": False})
+        steuerung.speichere_lokalen_ordner(str(leer))
     assert steuerung.einstellungen()["ordner"] is None
-    steuerung._speichere({"ordner": str(leer), "kennzeichnen": True})
+    with pytest.raises(FensterFehler, match="Ordner wählen"):
+        steuerung.speichere_lokalen_ordner("  ")
+    assert steuerung.speichere_lokalen_ordner(str(leer), kennzeichnen=True) == "Gespeichert."
     assert (leer / KENNUNGSDATEI).is_file()
     werte = steuerung.einstellungen()
     assert werte["ordner"] == str(leer) and werte["gekennzeichnet"] is True

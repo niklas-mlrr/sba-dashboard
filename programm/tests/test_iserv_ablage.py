@@ -529,6 +529,35 @@ def test_der_ordnerbrowser_laesst_gruppen_nicht_waehlen(iserv: TestClient):
         wurzel.destroy()
 
 
+@baut_fenster
+def test_das_zahnrad_im_ordnerbrowser_waehlt_einen_ordner_auf_diesem_rechner(
+        iserv: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    pytest.importorskip("tkinter")
+    import tkinter as tk
+    from tkinter import filedialog
+
+    from app._fenster_tk import IservOrdnerDialog
+
+    iserv.app.state.client_factory = FakeClient
+    steuerung = _steuerung(iserv)
+    steuerung.anmelden(TEST_BENUTZER, TEST_PASSWORT)
+    ordner = tmp_path / "Netzlaufwerk"
+    ordner.mkdir()
+    (ordner / KENNUNGSDATEI).write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(filedialog, "askdirectory", lambda **_kw: str(ordner))
+    gewaehlt: list[str] = []
+    wurzel = tk.Tk()
+    try:
+        dialog = IservOrdnerDialog(wurzel, steuerung, gewaehlt.append)
+        menue = dialog._zahnrad_menue
+        assert menue.entrycget(0, "label") == "Ordner auf diesem Rechner wählen…"
+        menue.invoke(0)
+        assert gewaehlt and gewaehlt[0].startswith("Gespeichert.")
+        assert steuerung.einstellungen()["ordner"] == str(ordner)
+    finally:
+        wurzel.destroy()
+
+
 # ── Anfragen je Vorgang (Sparplan 2026-12-09) ────────────────────────────────
 # Am IServ kostet jede WebDAV-Anfrage rund 0,25 s (Handtest Windows: eine Zelle
 # 4 s bei 17 Anfragen). Diese Tests zählen mit, was über die Leitung geht, und

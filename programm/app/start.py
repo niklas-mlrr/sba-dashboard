@@ -152,7 +152,7 @@ def warte_auf_server(server: Any, lauf: threading.Thread,
 
 def _drucke_kopf(version: str) -> None:
     print("=" * 58)
-    print("  Schulbuchausleihe - Bestand und Nachbestellung")
+    print("  SBA-Dashboard")
     print(f"  Version {version}")
     print("=" * 58)
     print()
@@ -194,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     from . import __version__
 
     parser = argparse.ArgumentParser(
-        description="Startet das Schulbuchausleihe-Dashboard lokal."
+        description="Startet das SBA-Dashboard lokal."
     )
     parser.add_argument(
         "--config",

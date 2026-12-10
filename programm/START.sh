@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Schulbuchausleihe Dashboard auf macOS oder Linux starten.
+# SBA-Dashboard auf macOS oder Linux starten.
 #
 # Diese Datei arbeitet absichtlich mit einer lokalen Kopie der Excel-Mappe.
 # Ohne SBA_ORIGINAL_EXCEL kommt die mitgelieferte, leere Vorlage zum Einsatz.
@@ -38,7 +38,7 @@ MAPPE="$ARBEITSORDNER/Bestand- und Nachbestellungsliste 2026.xlsx"
 # Quelle, aus der er gerade gelesen hat.
 KONFIGURATION="$ARBEITSORDNER/config.local.json"
 
-echo "Schulbuchausleihe - Bestand und Nachbestellung"
+echo "SBA-Dashboard"
 echo
 
 if ! command -v uv >/dev/null 2>&1; then

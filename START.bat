@@ -1,6 +1,6 @@
 @echo off
 rem ==========================================================================
-rem  Schulbuchausleihe - Bestand und Nachbestellung
+rem  SBA-Dashboard
 rem
 rem  Doppelklick genuegt. Im Programmordner liegt fuer die Lehrkraft mit
 rem  Absicht nur diese Datei; alles andere steckt im Unterordner "programm".
@@ -40,7 +40,7 @@ set "WHEELS=%CD%\programm\wheels"
 set "PIP_DISABLE_PIP_VERSION_CHECK=1"
 
 echo ==========================================================
-echo   Schulbuchausleihe - Bestand und Nachbestellung
+echo   SBA-Dashboard
 echo ==========================================================
 echo.
 echo   Bitte NICHT als Administrator starten.
