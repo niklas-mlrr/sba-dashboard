@@ -14,6 +14,7 @@ import gc
 import shutil
 import socket
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -154,7 +155,7 @@ def test_einstellungen_kommen_vorbelegt_zurueck(steuerung: Fenstersteuerung,
     assert werte["server"] == "beispiel-schule.de"
     assert werte["ordner"] is None          # noch nichts eingestellt
     assert werte["mappe"] == str(workbook_path)
-    assert steuerung.mappenzeile(werte) == str(workbook_path)
+    assert steuerung.ordnerhinweis(werte) == ""
 
 
 def test_die_domain_wird_gespeichert(steuerung: Fenstersteuerung):
@@ -164,20 +165,21 @@ def test_die_domain_wird_gespeichert(steuerung: Fenstersteuerung):
         steuerung.speichere_domain("   ")
 
 
-def test_speichern_nennt_die_gefundene_mappe(steuerung: Fenstersteuerung,
-                                             workbook_path: Path, tmp_path: Path):
+def test_speichern_nennt_die_bestandsmappe_nicht(steuerung: Fenstersteuerung,
+                                                 workbook_path: Path, tmp_path: Path):
+    """Das Dashboard dreht sich nicht um den Bestand; das Fenster zeigt nur den Ordner."""
     ordner = tmp_path / "Buchausleihe"
     (ordner / "2026-2027").mkdir(parents=True)
     (ordner / KENNUNGSDATEI).write_text("{}", encoding="utf-8")
     mappe = ordner / "2026-2027" / workbook_path.name
     shutil.copy(workbook_path, mappe)
     zeile = steuerung.speichere_lokalen_ordner(str(ordner))
-    assert zeile == f"Gespeichert. Bestandsmappe: {mappe}"
+    assert zeile == "Gespeichert."
 
     werte = steuerung.einstellungen()
     assert werte["ordner"] == str(ordner)
     assert steuerung.ortzeile(werte) == str(ordner)
-    assert steuerung.mappenzeile(werte) == str(mappe)
+    assert steuerung.ordnerhinweis(werte) == ""
 
 
 def test_ein_ordner_ohne_kennung_wird_erst_nach_rueckfrage_gespeichert(
@@ -193,13 +195,14 @@ def test_ein_ordner_ohne_kennung_wird_erst_nach_rueckfrage_gespeichert(
     assert (leer / KENNUNGSDATEI).is_file()
     werte = steuerung.einstellungen()
     assert werte["ordner"] == str(leer) and werte["gekennzeichnet"] is True
-    assert steuerung.mappenzeile(werte) == "noch keine im Ordner des laufenden Schuljahrs"
+    # Eine fehlende Bestandsmappe ist kein Hinweis wert: der Ordner stimmt.
+    assert steuerung.ordnerhinweis(werte) == ""
 
 
-def test_die_mappenzeile_nennt_die_geprueften_pfade_wenn_nichts_gefunden_wurde():
-    zeile = Fenstersteuerung.mappenzeile({"mappe": None, "geprueft": ["N:\\a.xlsx", "X:\\b.xlsx"]})
-    assert "keine gefunden" in zeile
-    assert "N:\\a.xlsx" in zeile and "X:\\b.xlsx" in zeile
+def test_der_ordnerhinweis_nennt_nur_einen_ungekennzeichneten_ordner():
+    assert "nicht als Ordner des Dashboards" in Fenstersteuerung.ordnerhinweis(
+        {"ordner": "N:\\Buchausleihe", "gekennzeichnet": False})
+    assert Fenstersteuerung.ordnerhinweis({"mappe": None, "geprueft": ["N:\\a.xlsx"]}) == ""
 
 
 # ── Seite öffnen und beenden ──────────────────────────────────────────────────
@@ -354,10 +357,8 @@ def test_tkinter_verfuegbar_nennt_einen_grund_wenn_es_nicht_geht(monkeypatch):
 def _schliesse(fenster: Any) -> None:
     if fenster._timer is not None:
         fenster.wurzel.after_cancel(fenster._timer)
-    # Ein offener Update-Dialog und das Fenster halten einander; gelöst und
-    # gesammelt wird hier, auf dem Hauptthread - sonst sammelt irgendein
+    # Gesammelt wird hier, auf dem Hauptthread - sonst sammelt irgendein
     # späterer Thread die Tk-Variablen ein, und Tk beschwert sich.
-    fenster._update_dialog = None
     fenster.wurzel.destroy()
     gc.collect()
 
@@ -515,12 +516,33 @@ def _pumpe(fenster: Any, bis: Any, sekunden: float = 10.0) -> None:
     assert bis()
 
 
+class _Dialoge:
+    """Statt der Systemdialoge: merkt sich, was gezeigt wurde, und antwortet."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, *, antwort: bool = False) -> None:
+        from tkinter import messagebox
+
+        self.gezeigt: list[tuple[str, str, str]] = []
+        for art in ("askyesno", "showinfo", "showwarning", "showerror", "askokcancel"):
+            monkeypatch.setattr(messagebox, art, self._dialog(art, antwort))
+
+    def _dialog(self, art: str, antwort: bool) -> Any:
+        def dialog(titel: str, text: str, **_optionen: Any) -> bool:
+            self.gezeigt.append((art, titel, text))
+            return antwort
+        return dialog
+
+    def arten(self) -> list[str]:
+        return [art for art, _titel, _text in self.gezeigt]
+
+
 @baut_fenster
 def test_beim_start_meldet_sich_nur_ein_verfuegbares_update(
         steuerung: Fenstersteuerung, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     pytest.importorskip("tkinter")
     from app._fenster_tk import Hauptfenster
 
+    dialoge = _Dialoge(monkeypatch, antwort=False)
     aktualisierung._schreibe_ergebnis(aktualisierung.datenordner(), True,
                                       "Das Update wurde installiert.")
     monkeypatch.setattr(aktualisierung, "pruefe",
@@ -530,17 +552,18 @@ def test_beim_start_meldet_sich_nur_ein_verfuegbares_update(
         assert fenster._zeile_meldung.cget("text") == "Das Update wurde installiert."
         assert fenster._knopf_update is not None
         _pumpe(fenster, lambda: fenster._pruefung is None)
-        assert fenster._update_dialog is None        # aktuell: kein Fenster
+        assert dialoge.gezeigt == []                 # aktuell: kein Dialog
 
         monkeypatch.setattr(aktualisierung, "pruefe",
                             lambda _wurzel: aktualisierung.Pruefung(_ALT, _NEU))
         fenster._pruefe_updates(still=True)
-        _pumpe(fenster, lambda: fenster._update_dialog is not None)
-        dialog = fenster._update_dialog
-        assert "neue Version" in dialog._zeile_text.cget("text")
-        assert dialog._knopf_ja is not None
-        dialog._schliessen()
-        assert fenster._update_dialog is None
+        _pumpe(fenster, lambda: fenster._pruefung is None)
+        [(art, titel, text)] = dialoge.gezeigt
+        assert (art, titel) == ("askyesno", "Updates")
+        assert "neue Version" in text
+        # "Nein": nichts wird geladen, der Knopf ist wieder bedienbar.
+        assert fenster._laden is None and fenster.neustart is None
+        assert str(fenster._knopf_update.cget("state")) == "normal"
     finally:
         _schliesse(fenster)
 
@@ -551,24 +574,25 @@ def test_updates_pruefen_meldet_auch_den_neuesten_stand_und_fehler(
     pytest.importorskip("tkinter")
     from app._fenster_tk import Hauptfenster
 
+    dialoge = _Dialoge(monkeypatch)
     monkeypatch.setattr(aktualisierung, "pruefe",
                         lambda _wurzel: aktualisierung.Pruefung(_ALT, _ALT))
     fenster = Hauptfenster(steuerung, programmordner=tmp_path)
     try:
         _pumpe(fenster, lambda: fenster._pruefung is None)
         fenster._pruefe_updates()
-        _pumpe(fenster, lambda: fenster._update_dialog is not None)
-        assert "neuesten Stand" in fenster._update_dialog._zeile_text.cget("text")
-        assert fenster._update_dialog._knopf_ja is None
-        fenster._update_dialog._schliessen()
+        _pumpe(fenster, lambda: len(dialoge.gezeigt) == 1)
+        art, _titel, text = dialoge.gezeigt[0]
+        assert art == "showinfo" and "neuesten Stand" in text
 
         def _kein_netz(_wurzel):
             raise aktualisierung.AktualisierungsFehler("GitHub ist nicht erreichbar.")
 
         monkeypatch.setattr(aktualisierung, "pruefe", _kein_netz)
         fenster._pruefe_updates()
-        _pumpe(fenster, lambda: fenster._update_dialog is not None)
-        assert "nicht erreichbar" in fenster._update_dialog._zeile_text.cget("text")
+        _pumpe(fenster, lambda: len(dialoge.gezeigt) == 2)
+        art, _titel, text = dialoge.gezeigt[1]
+        assert art == "showwarning" and "nicht erreichbar" in text
     finally:
         _schliesse(fenster)
 
@@ -581,23 +605,35 @@ def test_jetzt_aktualisieren_schliesst_das_fenster_mit_dem_auftrag(
 
     from app._fenster_tk import Hauptfenster
 
+    dialoge = _Dialoge(monkeypatch, antwort=True)
     auftrag = aktualisierung.Auftrag("git", str(tmp_path), _NEU, str(tmp_path))
     monkeypatch.setattr(aktualisierung, "pruefe",
                         lambda _wurzel: aktualisierung.Pruefung(_ALT, _NEU))
+    darf_weiter = threading.Event()
 
     def _vorbereiten(wurzel, sha, melde):
         assert (wurzel, sha) == (tmp_path, _NEU)
         melde("Die neue Version wird geladen (5 MB) …")
+        darf_weiter.wait(10)
         return auftrag
 
     monkeypatch.setattr(aktualisierung, "vorbereiten", _vorbereiten)
     fenster = Hauptfenster(steuerung, programmordner=tmp_path)
     try:
-        _pumpe(fenster, lambda: fenster._update_dialog is not None)
-        fenster._update_dialog._aktualisieren()
+        _pumpe(fenster, lambda: "5 MB" in fenster._zeile_meldung.cget("text"))
+        assert dialoge.arten() == ["askyesno"]
+        assert str(fenster._knopf_update.cget("state")) == "disabled"
+
+        # Beenden mitten im Laden: ein Hinweis, das Fenster bleibt offen.
+        fenster._beenden()
+        assert dialoge.arten() == ["askyesno", "showinfo"]
+        assert fenster.wurzel.winfo_exists()
+
+        darf_weiter.set()
         _pumpe(fenster, lambda: fenster.neustart is not None)
         assert fenster.neustart is auftrag
     finally:
+        darf_weiter.set()
         try:
             fenster.wurzel.destroy()
         except tkinter.TclError:
@@ -606,11 +642,12 @@ def test_jetzt_aktualisieren_schliesst_das_fenster_mit_dem_auftrag(
 
 
 @baut_fenster
-def test_ein_gescheitertes_update_bleibt_im_dialog_stehen(
+def test_ein_gescheitertes_update_meldet_sich_als_fehlerdialog(
         steuerung: Fenstersteuerung, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     pytest.importorskip("tkinter")
     from app._fenster_tk import Hauptfenster
 
+    dialoge = _Dialoge(monkeypatch, antwort=True)
     monkeypatch.setattr(aktualisierung, "pruefe",
                         lambda _wurzel: aktualisierung.Pruefung(_ALT, _NEU))
 
@@ -620,13 +657,11 @@ def test_ein_gescheitertes_update_bleibt_im_dialog_stehen(
     monkeypatch.setattr(aktualisierung, "vorbereiten", _vorbereiten)
     fenster = Hauptfenster(steuerung, programmordner=tmp_path)
     try:
-        _pumpe(fenster, lambda: fenster._update_dialog is not None)
-        dialog = fenster._update_dialog
-        dialog._aktualisieren()
-        _pumpe(fenster, lambda: not dialog._laeuft)
-        assert "gescheitert" in dialog._zeile_text.cget("text")
-        assert "nicht erreichbar" in dialog._zeile_text.cget("text")
-        assert dialog._knopf_nein.cget("text") == "Schließen"
-        assert fenster.neustart is None
+        _pumpe(fenster, lambda: "showerror" in dialoge.arten())
+        art, _titel, text = dialoge.gezeigt[-1]
+        assert "gescheitert" in text and "nicht erreichbar" in text
+        assert fenster._laden is None and fenster.neustart is None
+        assert fenster._zeile_meldung.cget("text") == ""
+        assert str(fenster._knopf_update.cget("state")) == "normal"
     finally:
         _schliesse(fenster)

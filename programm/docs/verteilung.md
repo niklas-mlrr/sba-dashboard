@@ -202,8 +202,14 @@ Drei Folgen, die über das Verschieben hinausgehen:
 
 „Updates prüfen“ steht unten im Programmfenster neben „Beenden“. Beim Start
 fragt das Programm außerdem still nach und meldet sich nur, wenn es eine neue
-Version gibt. Code: `app/aktualisierung.py`, Fenster: `UpdateDialog` in
-`app/_fenster_tk.py`.
+Version gibt. Code: `app/aktualisierung.py`, Fenster: `Hauptfenster._pruefe_updates`
+in `app/_fenster_tk.py`.
+
+* **Dialoge des Systems,** wie bei „Beenden“ (seit 2026-12-10): die Frage nach
+  dem Update als Ja/Nein, „auf dem neuesten Stand“ als Info, ein Fehler beim
+  Prüfen als Warnung, ein gescheitertes Update als Fehler. Während die neue
+  Fassung lädt, steht der Fortschritt grau in der Meldezeile des Hauptfensters;
+  „Beenden“ ist dann gesperrt und sagt warum.
 
 * **Nur im Produktivmodus.** `START.bat` setzt `SBA_PROGRAMMORDNER=%~dp0`;
   ohne die Variable (Mac, VPS, `uv run`) gibt es den Knopf nicht. Ein Update

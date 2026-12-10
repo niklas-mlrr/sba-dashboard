@@ -246,15 +246,14 @@ class Fenstersteuerung:
 
     @staticmethod
     def _gespeichert(koerper: dict[str, Any]) -> str:
-        """Die Zeile nach dem Wählen: die gefundene Bestandsmappe und der Hinweis."""
-        teile = ["Gespeichert."]
-        mappe = koerper.get("mappe")
-        if mappe:
-            teile.append(f"Bestandsmappe: {mappe}")
+        """Die Zeile nach dem Wählen: "Gespeichert." und, falls nötig, der Hinweis.
+
+        Die gefundene Bestandsmappe nennt das Fenster nicht: sie ist eine Datei
+        unter mehreren im Ordner und nicht das, worum es im Dashboard geht.
+        Taugt sie nicht, steht das im Hinweis.
+        """
         hinweis = koerper.get("hinweis")
-        if hinweis:
-            teile.append(str(hinweis))
-        return " ".join(teile)
+        return f"Gespeichert. {hinweis}" if hinweis else "Gespeichert."
 
     def speichere_domain(self, server: str) -> str:
         """Speichert die IServ-Domain der Schule."""
@@ -307,21 +306,11 @@ class Fenstersteuerung:
         return "— nicht eingestellt"
 
     @staticmethod
-    def mappenzeile(einstellungen: dict[str, Any], *, angemeldet: bool = True) -> str:
-        """Welche Bestandsmappe gerade gilt - oder wo vergeblich gesucht wurde."""
-        mappe = einstellungen.get("mappe")
-        if isinstance(mappe, str) and mappe:
-            return mappe
-        if einstellungen.get("webdav_ordner") and not angemeldet:
-            return "wird nach der Anmeldung im IServ gesucht"
+    def ordnerhinweis(einstellungen: dict[str, Any]) -> str:
+        """Was unter dem Ordner steht: leer, solange mit ihm alles stimmt."""
         if einstellungen.get("gekennzeichnet") is False:
-            return "der Ordner ist noch nicht als Ordner des Dashboards gekennzeichnet"
-        if einstellungen.get("webdav_ordner") or einstellungen.get("ordner"):
-            return "noch keine im Ordner des laufenden Schuljahrs"
-        geprueft = einstellungen.get("geprueft") or []
-        if geprueft:
-            return f"keine gefunden (geprüft: {', '.join(str(p) for p in geprueft)})"
-        return "keine gefunden"
+            return "Der Ordner ist noch nicht als Ordner des Dashboards gekennzeichnet."
+        return ""
 
     # ── Seite und Beenden ────────────────────────────────────────────────────
 

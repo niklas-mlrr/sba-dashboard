@@ -454,8 +454,6 @@ def test_die_steuerung_bedient_den_browser(iserv: TestClient, workbook_path: Pat
     steuerung = _steuerung(iserv)
     werte = steuerung.einstellungen()
     assert steuerung.ortzeile(werte) == f"IServ › {GRUPPE}"
-    assert steuerung.mappenzeile(werte, angemeldet=False) == \
-        "wird nach der Anmeldung im IServ gesucht"
 
     iserv.app.state.client_factory = FakeClient
     steuerung.anmelden(TEST_BENUTZER, TEST_PASSWORT)
@@ -466,11 +464,9 @@ def test_die_steuerung_bedient_den_browser(iserv: TestClient, workbook_path: Pat
         steuerung.waehle_iserv_ordner("Files/Mappen")
     zeile = steuerung.waehle_iserv_ordner("Files/Mappen", kennzeichnen=True)
     assert zeile == "Gespeichert."
-    assert steuerung.mappenzeile(steuerung.einstellungen()) == \
-        "noch keine im Ordner des laufenden Schuljahrs"
+    assert steuerung.ordnerhinweis(steuerung.einstellungen()) == ""
 
-    zeile = steuerung.waehle_iserv_ordner(GRUPPE)
-    assert zeile.endswith(workbook_path.name)
+    assert steuerung.waehle_iserv_ordner(GRUPPE) == "Gespeichert."
 
 
 # ── Mit Bildschirm (lokal unter xvfb-run, sonst übersprungen) ───────────────
@@ -521,7 +517,7 @@ def test_der_ordnerbrowser_laesst_gruppen_nicht_waehlen(iserv: TestClient):
         dialog._ausgewaehlt(None)
         # Seit 2026-12-09 nennt die Zeile den Ordner des Dashboards und seine
         # Jahresordner statt einer Mappe.
-        zeile = dialog._zeile_mappe.cget("text")
+        zeile = dialog._zeile_auswahl.cget("text")
         assert "Ordner des Dashboards" in zeile and "2026-2027" in zeile
         dialog._waehlen()
         assert gewaehlt and gewaehlt[0].startswith("Gespeichert.")
