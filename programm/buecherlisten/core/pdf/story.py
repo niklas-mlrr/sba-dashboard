@@ -6,6 +6,8 @@ importiert wird weiter über ``buecherlisten.core.layout``.
 from __future__ import annotations
 
 import io
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -27,16 +29,16 @@ from .bausteine import (
     BottomAnchor,
     ConfirmationBlock,
     SubjectHeading,
-    _ausdehnen,
-    _bis_seitenende,
     _groesste_luecke,
     _Luecke,
     _luecke_zusatz,
     _Marke,
+    _NeueSeite,
     _PadToEvenPages,
     _RecordEndPage,
     _RecordFree,
     _RecordPage,
+    _strecken,
 )
 from .listen import (
     FACH_LISTE,
@@ -82,113 +84,161 @@ def subject_story(
     return_by: str | None = None, return_to: str | None = None, art: Listenart = FACH_LISTE,
     luecken: bool = True,
 ) -> list:
-    """Die Story eines Fachs. Eine Tabelle, die sonst über eine Seitengrenze liefe,
-    beginnt mit ihrer Überschrift auf der nächsten Seite - aber nur, wenn das Fach
-    dadurch nicht mehr Blätter braucht (Vorgabe vom 2026-12-01).
+    """Die Story eines Fachs (Vorgabe vom 2026-12-10). Die Reihenfolge steht:
+    Text, leihbare, selbst anzuschaffende, ausgemusterte Buchreihen, mit
+    Bestätigung der Unterschriftblock unten auf der letzten Seite (passt er dort
+    nicht, allein auf einer weiteren). Jede Seitenzählung zählt ihn mit.
+    Verschieben heißt: Die Tabelle beginnt samt Überschrift oben auf der
+    nächsten Seite.
 
-    Mit Bestätigung steht unter den leihbaren und den selbst anzuschaffenden
-    Buchreihen Leerraum für handschriftliche Eintragungen (Vorgabe vom 2026-12-05),
-    so viel, wie es ohne weitere Seite geht. Die Schritte laufen einmal nacheinander:
+    A1. Alles läuft hintereinander; die Seitenzahl ist die Obergrenze.
+    A2. Der Reihe nach: Bricht eine Tabelle öfter um als nötig (oben auf der
+        nächsten Seite bräche sie seltener um), wird sie verschoben, wenn die
+        Seitenzahl nicht über die Obergrenze steigt und keine nachfolgende
+        Tabelle dadurch öfter umbricht als vorher.
 
-    1. Die Ausmusterung hängt unten über dem Unterschriftblock. Die selbst
-       anzuschaffenden Buchreihen stehen mittig zwischen den leihbaren und der
-       Ausmusterung (ohne diese: dem Unterschriftblock). Was sich nicht gleich
-       teilen lässt, bleibt über dem Unterschriftblock, ohne Ausmusterung kommt es
-       der Lücke unter den selbst anzuschaffenden Buchreihen zu.
-    2. Beginnen die selbst anzuschaffenden Buchreihen nicht oben und liefen sie über
-       eine Seitengrenze, wandern sie samt Überschrift auf die nächste Seite, wenn
-       das Fach dadurch nicht mehr Seiten braucht.
-    3. Dasselbe für die Ausmusterung.
-    4. Eine Lücke am Ende einer Seite, auf deren nächster das Folgende ohnehin oben
-       beginnt, füllt die Seite. Steht die Tabelle der selbst anzuschaffenden
-       Buchreihen oben auf ihrer Seite, füllt die Lücke darunter den Platz bis zur
-       Ausmusterung bzw. zur Unterschrift. Keine Lücke schiebt etwas auf eine andere
-       Seite.
+    Nur mit Bestätigung, wo Leerraum für handschriftliche Eintragungen steht
+    (Vorgabe vom 2026-12-05):
 
-    Die Abstände werden nach den Schritten 2 und 3 nicht neu verteilt; am Ende kann
-    also etwas weniger genau mittig stehen. ``luecken=False`` spart die Suche, wo
-    nur die Seitenzahl zählt: Die Lücken ändern sie nie."""
-    def bauen(zusammen: frozenset[str], abstaende: tuple[float, float] | None = None, *,
-              doppelseitig: bool, leer: set[int] | None, frei: list | None = None,
-              orte: dict | None = None) -> list:
+    A3. Steht die Unterschrift allein auf ihrer Seite, beginnt die letzte
+        Tabelle (die Ausmusterung, sonst die selbst anzuschaffenden; auch eine
+        leere zum Eintragen) oben auf dieser Seite, wenn die Seitenzahl gleich
+        bleibt, keine Tabelle öfter umbricht und nach dem Verteilen (B) keine
+        der beiden Lücken kleiner und mindestens eine größer ist.
+    B1. Die Ausmusterung rutscht auf ihrer Seite so weit nach unten, dass die
+        Lücke über ihr am größten ist.
+    B3. Stehen leihbare und selbst anzuschaffende auf einer Seite, stehen die
+        selbst anzuschaffenden mittig: gleich viel Lücke unter beiden Tabellen
+        (die zweite bis zur Ausmusterung, sonst zur Unterschrift, sonst zum
+        Seitenende). Stehen sie oben auf einer Seite, füllt die Lücke darüber die
+        vorige Seite und die darunter den Platz bis zur Ausmusterung bzw. zur
+        Unterschrift.
+    B4. Was sich nicht gleich teilen lässt, steht direkt über der Unterschrift.
+    B5. Eine Lücke endet spätestens mit ihrer Seite: Oben auf einer Seite ist nie
+        Leerraum (außer über einer Unterschrift allein auf ihrer Seite).
+    B6. Lücken verschieben nichts: Jede Tabelle beginnt und endet auf denselben
+        Seiten wie ohne sie.
+
+    ``luecken=False`` spart A3 und B, wo nur die Seitenzahl zählt: Sie ändern
+    sie nie."""
+    def bauen(neue_seite: frozenset[str], abstaende: tuple[float, float] | None = None, *,
+              doppelseitig: bool = False, leer: set[int] | None = None,
+              frei: list | None = None, orte: dict | None = None) -> list:
         return _fach_story(
             subject, tables, schoolyear_name, confirmation=confirmation, fkl_map=fkl_map,
             kollegium_map=kollegium_map, duplex=doppelseitig, blank_pages=leer,
             confirmation_page_count=confirmation_page_count, return_by=return_by,
-            return_to=return_to, art=art, zusammen=zusammen, luecken=abstaende,
+            return_to=return_to, art=art, neue_seite=neue_seite, luecken=abstaende,
             frei=frei, orte=orte)
 
-    def seiten(zusammen: frozenset[str], abstaende: tuple[float, float] | None = None,
-               frei: list | None = None, orte: dict | None = None) -> int:
-        return _seitenzahl(bauen(zusammen, abstaende, doppelseitig=False, leer=None,
-                                 frei=frei, orte=orte))
+    def messen(neue_seite: frozenset[str],
+               abstaende: tuple[float, float] | None = None) -> _Messung:
+        orte: dict[str, int] = {}
+        frei = [0.0]
+        story = bauen(neue_seite, abstaende, frei=frei, orte=orte)
+        luecken_ = [teil for teil in story if isinstance(teil, _Luecke)]
+        seiten = _seitenzahl(story)
+        return _Messung(seiten, orte, frei[0], [teil.height for teil in luecken_],
+                        [teil.gekappt for teil in luecken_])
 
-    mit_luecken = confirmation and luecken
-    zusammen: frozenset[str] = frozenset()
-    kandidaten = [name for name in ("leih", "kauf", "ausgemustert") if tables.get(name)]
-    if mit_luecken:
-        # Kauf und Ausmusterung kommen erst nach den Abständen an die Reihe.
-        kandidaten = [name for name in kandidaten if name == "leih"]
-    if kandidaten:
-        beste = seiten(zusammen)
-        # Mit nur einer Seite gibt es nichts zu verschieben.
-        for name in kandidaten if beste > 1 else ():
-            versuch = zusammen | {name}
-            if seiten(versuch) <= beste:
-                zusammen = versuch
-    if not mit_luecken:
-        return bauen(zusammen, doppelseitig=duplex, leer=blank_pages)
+    # A1 und A2.
+    neue_seite, messung = _platzieren([name for name in TABELLEN if tables.get(name)], messen)
+    if not (confirmation and luecken):
+        return bauen(neue_seite, doppelseitig=duplex, leer=blank_pages)
 
-    frei = [0.0]
-    ort0: dict = {}
-    grenze = seiten(zusammen, frei=frei, orte=ort0)
+    def verteilen(auswahl: frozenset[str], basis: _Messung) -> tuple[float, float] | None:
+        """B1 und B3 bis B6 für diese Anordnung (``basis``: ohne Lücken gemessen)."""
+        def passt(a: float, b: float, *, mittig: bool = False) -> bool:
+            """Mit diesen Lücken bleibt alles auf seinen Seiten (B6). ``mittig``:
+            Die Lücke unter den selbst anzuschaffenden bleibt ganz, sonst säßen
+            sie nicht mittig (B3)."""
+            probe = messen(auswahl, (a, b))
+            return probe.seiten <= basis.seiten and probe.orte == basis.orte \
+                and not (mittig and probe.gekappt[1])
 
-    def passt(a: float, b: float, zus: frozenset[str], ort: dict, *,
-              mittig: bool = False) -> bool:
-        """Mit diesen Lücken bleibt die Seitenzahl und beginnt jede Tabelle auf
-        derselben Seite wie in ``ort``. ``mittig``: Die Lücke unter den selbst
-        anzuschaffenden Buchreihen bleibt ganz, sonst säße die Tabelle nicht mittig
-        zwischen den leihbaren und dem, was danach auf der Seite folgt."""
-        neu: dict = {}
-        story = bauen(zus, (a, b), doppelseitig=False, leer=None, orte=neu)
-        if _seitenzahl(story) > grenze or neu != ort:
-            return False
-        unter_kauf = [teil for teil in story if isinstance(teil, _Luecke)][1]
-        return not (mittig and unter_kauf.gekappt)
-
-    # Schritt 1. Ein Hundertstelpunkt Luft: Genau die Hälfte ließe durch Rundung 1e-13 pt
-    # zu wenig für den Bestätigungsblock, der dann auf eine neue Seite rutscht.
-    luecke = _groesste_luecke(lambda x: passt(x, x, zusammen, ort0, mittig=True),
-                              (frei[0] - _luecke_zusatz(tables)) / 2 - 0.01,
-                              eine_seite=grenze == 1)
-    abstaende: tuple[float, float] | None = None
-    if luecke > 0:
+        # Ein Hundertstelpunkt Luft: Genau die Hälfte ließe durch Rundung 1e-13 pt
+        # zu wenig für den Bestätigungsblock, der dann auf eine neue Seite rutscht.
+        luecke = _groesste_luecke(lambda x: passt(x, x, mittig=True),
+                                  (basis.frei - _luecke_zusatz(tables)) / 2 - 0.01,
+                                  eine_seite=basis.seiten == 1)
+        if luecke <= 0:
+            return None
         a = b = luecke
-        # Der Rest der Suche (bei mehreren Seiten) wird gleich geteilt.
-        seiten(zusammen, (a, b), frei=frei)
-        rest = frei[0] - 0.01
-        if rest > 0.02 and luecke < FRAME_TOP - BOTTOM_MARGIN - LUECKE_GENAUIGKEIT \
-                and passt(a + rest / 2, b + rest / 2, zusammen, ort0, mittig=True):
+        # Der Rest der Suche (bei mehreren Seiten) wird gleich geteilt (B3, B4).
+        rest = messen(auswahl, (a, b)).frei - 0.01
+        if rest > 0.02 and luecke < SEITE - LUECKE_GENAUIGKEIT \
+                and passt(a + rest / 2, b + rest / 2, mittig=True):
             a, b = a + rest / 2, b + rest / 2
-        abstaende = (a, b)
+        # B5: Beginnt das Folgende ohnehin oben auf der nächsten Seite, füllt die
+        # Lücke ihre Seite. B1, B3: Stehen die selbst anzuschaffenden oben auf
+        # ihrer Seite, gibt es nichts zu zentrieren; die Lücke darunter wird so
+        # groß wie möglich.
+        a = _strecken(lambda x: passt(x, b), a)
+        b = _strecken(lambda x: passt(a, x), b, suchen=a >= SEITE)
+        return a, b
 
-    # Schritt 2 und 3: erst die selbst anzuschaffenden Buchreihen, dann die Ausmusterung.
-    for name in ("kauf", "ausgemustert"):
-        if tables.get(name) and seiten(zusammen | {name}, abstaende) <= grenze:
-            zusammen = zusammen | {name}
+    def lueckenhoehen(auswahl: frozenset[str],
+                      abstaende: tuple[float, float] | None) -> list[float]:
+        return messen(auswahl, abstaende).luecken if abstaende else [0.0, 0.0]
 
-    # Schritt 4.
-    if abstaende:
-        ort: dict = {}
-        seiten(zusammen, abstaende, orte=ort)
-        a, b = abstaende
-        a = _bis_seitenende(lambda x: passt(x, b, zusammen, ort), a)
-        # Steht die Tabelle oben auf ihrer Seite, gibt es nichts zu zentrieren: Die
-        # Lücke darunter füllt den Platz bis zur Ausmusterung bzw. zur Unterschrift.
-        weiter = _ausdehnen if a >= FRAME_TOP - BOTTOM_MARGIN else _bis_seitenende
-        b = weiter(lambda x: passt(a, x, zusammen, ort), b)
-        abstaende = (a, b)
-    return bauen(zusammen, abstaende, doppelseitig=duplex, leer=blank_pages)
+    abstaende = verteilen(neue_seite, messung)
+
+    # A3.
+    letzte = "ausgemustert" if tables.get("ausgemustert") else "kauf"
+    if letzte not in neue_seite and messung.orte["unterschrift"] > messung.orte[f"{letzte}_ende"]:
+        versuch = neue_seite | {letzte}
+        probe = messen(versuch)
+        if probe.seiten == messung.seiten \
+                and probe.orte[letzte] == probe.orte["unterschrift"] \
+                and all(probe.umbrueche(name) <= messung.umbrueche(name) for name in TABELLEN
+                        if name in messung.orte):
+            neu = verteilen(versuch, probe)
+            vorher, nachher = lueckenhoehen(neue_seite, abstaende), lueckenhoehen(versuch, neu)
+            if all(n >= v - 0.01 for n, v in zip(nachher, vorher, strict=True)) \
+                    and any(n > v + 0.01 for n, v in zip(nachher, vorher, strict=True)):
+                neue_seite, abstaende = versuch, neu
+    return bauen(neue_seite, abstaende, doppelseitig=duplex, leer=blank_pages)
+
+
+# Die Tabellen in ihrer Reihenfolge.
+TABELLEN = ("leih", "kauf", "ausgemustert")
+
+# Die Höhe einer ganzen Seite: So groß verlangt, endet eine Lücke mit ihrer Seite.
+SEITE = FRAME_TOP - BOTTOM_MARGIN
+
+
+@dataclass
+class _Messung:
+    """Ein Probelauf: Seitenzahl, Seite je Marke (``"kauf"``: Anfang,
+    ``"kauf_ende"``: Ende der Tabelle, ``"unterschrift"``), am Ende freier Platz
+    und die gesetzten Lücken (Höhe, ob gekappt)."""
+
+    seiten: int
+    orte: dict[str, int]
+    frei: float
+    luecken: list[float]
+    gekappt: list[bool]
+
+    def umbrueche(self, name: str) -> int:
+        return self.orte[f"{name}_ende"] - self.orte[name]
+
+
+def _platzieren(namen: list[str], messen: Callable[[frozenset[str]], _Messung]
+                ) -> tuple[frozenset[str], _Messung]:
+    """A1 und A2 (siehe subject_story) für die Tabellen ``namen`` mit Buchreihen:
+    die verschobenen Tabellen und die Messung dazu."""
+    messung = messen(frozenset())
+    grenze = messung.seiten
+    neue_seite: frozenset[str] = frozenset()
+    for i, name in enumerate(namen):
+        if not messung.umbrueche(name):
+            continue
+        versuch = neue_seite | {name}
+        probe = messen(versuch)
+        if probe.seiten <= grenze and probe.umbrueche(name) < messung.umbrueche(name) \
+                and all(probe.umbrueche(n) <= messung.umbrueche(n) for n in namen[i + 1:]):
+            neue_seite, messung = versuch, probe
+    return neue_seite, messung
 
 
 def _seitenzahl(story: list) -> int:
@@ -285,16 +335,18 @@ def _fach_story(
     kollegium_map: dict[str, str] | None, duplex: bool,
     blank_pages: set[int] | None, confirmation_page_count: int | None,
     return_by: str | None, return_to: str | None, art: Listenart,
-    zusammen: frozenset[str], luecken: tuple[float, float] | None = None,
+    neue_seite: frozenset[str] = frozenset(),
+    luecken: tuple[float, float] | None = None,
     frei: list | None = None, orte: dict | None = None,
 ) -> list:
-    """``zusammen``: die Tabellen ("leih", "kauf", "ausgemustert"), die mit ihrer
-    Überschrift zusammenbleiben, solange sie auf eine Seite passen. ``luecken``:
-    der Leerraum unter den leihbaren und unter den selbst anzuschaffenden
-    Buchreihen. ``frei``: nimmt den am Ende noch freien Platz auf, ``orte`` die
-    Seite, auf der die Tabellen beginnen (beides für subject_story)."""
+    """``neue_seite``: die Tabellen ("leih", "kauf", "ausgemustert"), die samt
+    Überschrift oben auf der nächsten Seite beginnen. ``luecken``: der Leerraum
+    unter den leihbaren und unter den selbst anzuschaffenden Buchreihen.
+    ``frei``: nimmt den am Ende noch freien Platz auf, ``orte`` die Seite, auf
+    der jede Tabelle beginnt (``"kauf"``) und endet (``"kauf_ende"``) und die
+    der Unterschrift (``"unterschrift"``; beides für subject_story)."""
     def abschnitt(name: str, *teile: Any) -> list:
-        return [KeepTogether(list(teile))] if name in zusammen else list(teile)
+        return ([_NeueSeite()] if name in neue_seite else []) + list(teile)
 
     confirm_value, teacher_kuerzel = (
         _pruefende_lehrkraft(subject, fkl_map, kollegium_map) if confirmation else (None, None))
@@ -326,23 +378,26 @@ def _fach_story(
         return_to=return_to, sternchen=any(erklaerungen.values()),
         mit_ruecklagen=mit_ruecklagen)
 
-    def leer(ueberschrift: str, text: str, *marken: Any) -> list:
-        return _leerer_abschnitt(ueberschrift, text, *marken,
-                                 zum_eintragen=confirmation and art.planung)
+    def marke(name: str) -> list:
+        return [_Marke(orte, name)] if orte is not None else []
+
+    def leer(name: str, ueberschrift: str, text: str) -> list:
+        davor = [_NeueSeite()] if name in neue_seite else []
+        return davor + _leerer_abschnitt(ueberschrift, text, *marke(name),
+                                         zum_eintragen=confirmation and art.planung)
 
     # "Buchreihen" statt "Bücher" in den Überschriften (Vorgabe vom 2026-11-10).
     if tables["leih"]:
         story += abschnitt("leih", Paragraph("Leihbare Buchreihen", SECTION_STYLE),
+                           *marke("leih"),
                            render_table(tables["leih"], with_fee=True,
                                         spalten=leih_spalten(tables["leih"]),
                                         erklaerungen=erklaerungen["leih"]))
     else:
-        story += leer("Leihbare Buchreihen", art.leer_leih)
+        story += leer("leih", "Leihbare Buchreihen", art.leer_leih)
+    story += marke("leih_ende")
     if luecken:
         story.append(_Luecke(luecken[0]))
-
-    def marke(name: str) -> list:
-        return [_Marke(orte, name)] if orte is not None else []
 
     if tables["kauf"]:
         story += abschnitt("kauf", Paragraph("Selbst anzuschaffende Buchreihen", SECTION_STYLE),
@@ -350,7 +405,8 @@ def _fach_story(
                            render_table(tables["kauf"], with_fee=False, spalten=art.spalten,
                                         erklaerungen=erklaerungen["kauf"]))
     else:
-        story += leer("Selbst anzuschaffende Buchreihen", art.leer_kauf, *marke("kauf"))
+        story += leer("kauf", "Selbst anzuschaffende Buchreihen", art.leer_kauf)
+    story += marke("kauf_ende")
     if luecken:
         story.append(_Luecke(luecken[1] + _luecke_zusatz(tables)))
 
@@ -364,6 +420,7 @@ def _fach_story(
             *marke("ausgemustert"),
             render_table(ausgemustert, with_fee=True,
                          spalten=leih_spalten(ausgemustert), weiter=weiter))
+        story += marke("ausgemustert_ende")
 
     bestaetigung = ConfirmationBlock(
         subject, schoolyear_name, book_count, grade_count,
@@ -372,7 +429,8 @@ def _fach_story(
     if frei is not None:
         story.append(_RecordFree(frei, bestaetigung.height if bestaetigung else 0.0))
     if bestaetigung:
-        story.append(BottomAnchor(bestaetigung))
+        # Die Marke dahinter steht auf der Seite, auf der die Unterschrift landet.
+        story += [BottomAnchor(bestaetigung), *marke("unterschrift")]
 
     if duplex:
         story.append(_PadToEvenPages(start_page_holder, blank_pages))

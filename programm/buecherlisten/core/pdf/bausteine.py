@@ -500,6 +500,24 @@ class _Luecke(Flowable):
         pass
 
 
+class _NeueSeite(Flowable):
+    """Beginnt eine neue Seite, wenn der Textfluss nicht ohnehin oben auf einer
+    steht: Die folgende Tabelle beginnt samt Überschrift oben auf der nächsten
+    Seite, auch wenn sie noch auf diese passte (Bestätigung, Vorgabe vom
+    2026-12-10). Wie `BottomAnchor`: Ist die Seite nicht leer, meldet es mehr
+    Höhe, als da ist, und reportlab setzt es auf die nächste, wo es nichts wiegt."""
+
+    _ZEROSIZE = 1
+
+    def wrap(self, availWidth: float, availHeight: float) -> tuple[float, float]:
+        oben = availHeight >= FRAME_TOP - BOTTOM_MARGIN - 0.01
+        self.height = 0 if oben else availHeight + 1
+        return 0, self.height
+
+    def draw(self) -> None:
+        pass
+
+
 class _Marke(Flowable):
     """Nullgroßes Flowable (siehe `_RecordPage`): merkt sich in `orte[name]`, auf
     welcher Seite der Textfluss an dieser Stelle steht. Hinter einer Überschrift
@@ -589,23 +607,19 @@ def _groesste_luecke(passt: Callable[[float], bool], schaetzung: float, *,
     return unten
 
 
-def _bis_seitenende(passt: Callable[[float], bool], aktuell: float) -> float:
+def _strecken(passt: Callable[[float], bool], aktuell: float, *, suchen: bool = False) -> float:
     """Die Lücke bis ans Seitenende (sie endet mit der Seite), wenn dabei alles an
     seiner Stelle bleibt: Das Folgende beginnt dann ohnehin oben auf der nächsten
-    Seite. Sonst bleibt sie, wie sie ist."""
+    Seite. Sonst bleibt sie, wie sie ist; mit ``suchen`` wird sie so groß, wie es
+    dann noch geht."""
     oben = FRAME_TOP - BOTTOM_MARGIN
-    return oben if aktuell < oben and passt(oben) else aktuell
-
-
-def _ausdehnen(passt: Callable[[float], bool], aktuell: float) -> float:
-    """Die größte Lücke ab ``aktuell``, mit der alles an seiner Stelle bleibt (bis
-    ans Seitenende, wenn das Folgende ohnehin oben auf der nächsten Seite beginnt)."""
-    oben = FRAME_TOP - BOTTOM_MARGIN
-    unten = aktuell + LUECKE_GENAUIGKEIT
-    if aktuell >= oben or not passt(unten):
+    if aktuell >= oben:
         return aktuell
     if passt(oben):
         return oben
+    unten = aktuell + LUECKE_GENAUIGKEIT
+    if not suchen or not passt(unten):
+        return aktuell
     while oben - unten > LUECKE_GENAUIGKEIT:
         mitte = (unten + oben) / 2
         if passt(mitte):

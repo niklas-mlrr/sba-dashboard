@@ -47,7 +47,7 @@ def test_geteilte_tabelle_beginnt_auf_der_naechsten_seite_ohne_mehr_blaetter():
     ohne = L._seitenzahl(L._fach_story(
         "Deutsch", tabellen, "2026/2027", confirmation=True, fkl_map={}, kollegium_map={},
         duplex=False, blank_pages=None, confirmation_page_count=None, return_by=None,
-        return_to=None, art=L.FACH_LISTE, zusammen=frozenset()))
+        return_to=None, art=L.FACH_LISTE))
     seiten = _seiten(_story(tabellen))
     assert len(seiten) == ohne
     assert "Selbst anzuschaffende Buchreihen" not in seiten[0]
@@ -97,7 +97,7 @@ def _fach_story(tabellen: dict, luecken: tuple[float, float] | None) -> list:
     return L._fach_story(
         "Deutsch", tabellen, "2026/2027", confirmation=True, fkl_map={}, kollegium_map={},
         duplex=False, blank_pages=None, confirmation_page_count=None, return_by=None,
-        return_to=None, art=L.FACH_LISTE, zusammen=frozenset(), luecken=luecken)
+        return_to=None, art=L.FACH_LISTE, luecken=luecken)
 
 
 def test_luecke_unter_beiden_tabellen_so_gross_wie_ohne_neue_seite():
@@ -161,10 +161,68 @@ def test_selbst_anzuschaffende_oben_auf_der_seite_fuellen_den_platz_bis_zur_ausm
 
 
 def test_selbst_anzuschaffende_stehen_mittig_zwischen_leihbaren_und_ausmusterung():
-    for leih, kauf, ausgemustert in ((28, 8, 1), (28, 8, 8), (20, 20, 8)):
+    for leih, kauf, ausgemustert in ((28, 8, 1), (28, 8, 8)):
         story = _story(_mit_ausmusterung(leih, kauf, ausgemustert))
         oben, unten = _luecken(story)
         assert unten == pytest.approx(oben, abs=0.01), (leih, kauf, ausgemustert)
+
+
+def test_weniger_umbrueche_gehen_vor_mittigen_luecken():
+    """Vorgabe vom 2026-12-10: erst die Seitenzahl, dann so wenige umgebrochene
+    Tabellen wie möglich, erst dann der Leerraum. Früher wurden die Lücken vor dem
+    Verschieben verteilt: Die selbst anzuschaffenden begannen unten auf Seite 1 und
+    brachen um, obwohl sie ganz auf Seite 2 passen."""
+    tabellen = _mit_ausmusterung(20, 20, 8)
+    assert L._seitenzahl(_fach_story(tabellen, None)) == 2
+    seiten = _seiten(_story(tabellen))
+    assert len(seiten) == 2
+    assert _ort(seiten, "Selbst anzuschaffende Buchreihen") == (1, 0)
+    assert (_ort(seiten, "Leihbare nach vorigem") or (0, 0))[0] == 1
+    kauf = {zeile["titel"] for zeile in tabellen["kauf"]}
+    assert not kauf & set(seiten[0])
+
+
+def test_tabelle_wandert_auch_wenn_sie_noch_passt_fuer_mehr_leerraum():
+    """Passt die Ausmusterung noch auf Seite 2, die Unterschrift aber nicht mehr,
+    beginnt sie oben auf Seite 3: Gleich viele Seiten und Umbrüche, aber die Lücke
+    unter den selbst anzuschaffenden bekommt den Rest von Seite 2."""
+    tabellen = _mit_ausmusterung(25, 30)
+    story = _story(tabellen)
+    luecken = [f for f in story if isinstance(f, L._Luecke)]
+    seiten = _seiten(story)
+    assert _ort(seiten, "Leihbare nach vorigem") == (2, 0)
+    assert luecken[1].height > 100
+
+
+def test_leere_tabelle_wandert_zur_unterschrift_statt_seite_ohne_luecke():
+    """Passt die Unterschrift nicht mehr auf Seite 1, beginnt auch die leere
+    Tabelle zum Eintragen oben auf Seite 2: Der Rest von Seite 1 wird Lücke unter
+    den leihbaren, statt dass über der Unterschrift allein eine leere Seite steht
+    (Vorgabe vom 2026-12-10)."""
+    seiten = _seiten(_story(_tabellen(20, 0)))
+    assert len(seiten) == 2
+    assert _ort(seiten, "Selbst anzuschaffende Buchreihen") == (1, 0)
+    assert "Keine selbst anzuschaffenden Buchreihen in diesem Fach." in seiten[1]
+
+
+def test_tabelle_bleibt_wenn_unter_ihr_weniger_platz_zum_eintragen_bliebe():
+    """A3 (Vorgabe vom 2026-12-10): Die Unterschrift steht allein auf Seite 3, die
+    selbst anzuschaffenden passten mit auf diese Seite. Dort bliebe unter ihnen
+    aber weniger Platz als jetzt: Sie bleiben auf Seite 2."""
+    tabellen = _tabellen(29, 29)
+    story = _story(tabellen)
+    luecken = [f for f in story if isinstance(f, L._Luecke)]
+    seiten = _seiten(story)
+    assert len(seiten) == 3
+    assert _ort(seiten, "Selbst anzuschaffende Buchreihen") == (1, 25)
+    assert (_ort(seiten, "Unterschrift Fachkonferenzleitung") or (0, 0))[0] == 2
+    verschoben = _seiten(L._fach_story(
+        "Deutsch", tabellen, "2026/2027", confirmation=True, fkl_map={}, kollegium_map={},
+        duplex=False, blank_pages=None, confirmation_page_count=None, return_by=None,
+        return_to=None, art=L.FACH_LISTE, neue_seite=frozenset({"kauf"})))
+    assert len(verschoben) == 3
+    assert _ort(verschoben, "Selbst anzuschaffende Buchreihen") == (2, 0)
+    assert luecken[1].height > 80
 
 
 def test_seitenzahl_bleibt_mit_und_ohne_luecken_gleich():

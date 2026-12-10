@@ -5,6 +5,7 @@ importiert wird weiter über ``buecherlisten.core.layout``.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -233,9 +234,28 @@ def _spaltenbreiten(spalten: tuple[Spalte, ...], rows: list[dict],
 
     Gibt die Zellwerte zurück (notfalls getrennt, siehe _notfall_trennen), die
     Inhaltsbreiten ohne Zwischenräume und die gewählten Köpfe (kurz oder lang).
-    """
+
+    Gemerkt je Inhalt: Die Fach-PDF setzt dieselben Tabellen für jeden
+    Probelauf der Anordnung neu (pdf/story.py), und das Messen der Texte war
+    dort vier Fünftel der Zeit (gemessen 2026-12-10)."""
+    werte = tuple(tuple(r.get(sp.key, "") for r in rows) for sp in spalten)
+    teile = tuple(bool(r.get("klasse_teile")) for r in rows)
+    try:
+        ergebnis = _spaltenbreiten_gemerkt(spalten, werte, teile, effective_width)
+    except TypeError:  # ein Wert ist nicht hashbar: ungemerkt rechnen
+        ergebnis = _spaltenbreiten_rechnen(spalten, werte, teile, effective_width)
+    getrennt, breiten, koepfe = ergebnis
+    return [list(w) for w in getrennt], list(breiten), list(koepfe)
+
+
+def _spaltenbreiten_rechnen(
+    spalten: tuple[Spalte, ...], zellen: tuple[tuple[Any, ...], ...], teile: tuple[bool, ...],
+    effective_width: float,
+) -> tuple[tuple[tuple[str, ...], ...], tuple[float, ...], tuple[str, ...]]:
+    """:func:`_spaltenbreiten` ohne Gedächtnis; ``zellen`` je Spalte die Werte,
+    ``teile`` je Zeile, ob ihr Jahrgang Teile hat (``klasse_teile``)."""
     umbruch = [i for i, sp in enumerate(spalten) if sp.umbruch]
-    werte = [[r.get(sp.key, "") for r in rows] for sp in spalten]
+    werte = [list(spalte) for spalte in zellen]
 
     # 1) Jede Spalte zuerst mit ihrem kurzen Kopf ("Jg.", "Leihgeb.",
     #    "Rückl."); die einzeiligen sind so breit wie Kopf oder breitester Wert
@@ -251,7 +271,7 @@ def _spaltenbreiten(spalten: tuple[Spalte, ...], rows: list[dict],
     #    Wörter vorher getrennt (siehe _notfall_trennen).
     kopf_breiten = [_raw_width(koepfe[i], []) for i in umbruch]
     verfuegbar = effective_width - sum(breiten)
-    teilbar = [[not (spalten[i].key == "klasse" and r.get("klasse_teile")) for r in rows]
+    teilbar = [[not (spalten[i].key == "klasse" and teil) for teil in teile]
                for i in umbruch]
     for i, getrennt in zip(umbruch, _notfall_trennen(
             [werte[i] for i in umbruch], kopf_breiten, verfuegbar, teilbar), strict=True):
@@ -268,7 +288,10 @@ def _spaltenbreiten(spalten: tuple[Spalte, ...], rows: list[dict],
     for i in _lange_koepfe(breiten, lang, effective_width):
         breiten[i] = lang[i]
         koepfe[i] = spalten[i].kopf
-    return werte, breiten, koepfe
+    return tuple(tuple(w) for w in werte), tuple(breiten), tuple(koepfe)
+
+
+_spaltenbreiten_gemerkt = lru_cache(maxsize=512)(_spaltenbreiten_rechnen)
 
 
 def render_table(
