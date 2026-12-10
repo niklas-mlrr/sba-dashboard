@@ -104,6 +104,25 @@ jobs:
       - name: Abhängigkeiten installieren
         run: uv sync --all-groups
 
+      # node für ESLint und für die JS-Tests (tests/test_*_js.py). Die Runner
+      # bringen zwar ein node mit, aber welches, entscheidet GitHub; hier steht
+      # die Version fest. SBA_NODE_PFLICHT im Pytest-Schritt sorgt dafür, dass
+      # ein fehlendes node den Lauf rot macht, statt die JS-Tests still zu
+      # überspringen (tests/conftest.py).
+      - name: node einrichten
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sba-dashboard/programm/package-lock.json
+
+      - name: npm-Pakete installieren
+        run: npm ci --no-audit --no-fund
+
+      # Konfiguration und Begründung: programm/eslint.config.mjs.
+      - name: ESLint (app/static)
+        run: npm run lint
+
       - name: Ruff (Lint)
         run: uv run ruff check app tests bestand buecherlisten mehrjahresbaende tools
 
@@ -118,7 +137,11 @@ jobs:
         run: uv run mypy
 
       - name: Pytest
-        run: uv run pytest -q ${{ matrix.abdeckungsschwelle }}
+        # Ohne eigenes -q: addopts hat es schon, und -qq verschluckt die
+        # Zusammenfassung ("N passed") im Log.
+        run: uv run pytest ${{ matrix.abdeckungsschwelle }}
+        env:
+          SBA_NODE_PFLICHT: "1"
 
   abhaengigkeiten:
     name: requirements.txt entspricht uv export

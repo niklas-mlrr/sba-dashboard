@@ -232,22 +232,6 @@ function schuljahrZahl(text) {
   return treffer ? Number(treffer[1]) : null;
 }
 
-// Überschneiden sich Zeilen eines Jahrgangs? ``ab`` leer heißt seit jeher,
-// ``bis`` leer für immer - wie ``_pruefe_zeitraeume`` auf dem Server. Gibt das
-// erste Paar zurück, das sich überschneidet, sonst ``null``.
-function ueberschneidung(zeilen) {
-  const zeiten = zeilen.map((zeile) => {
-    const beginn = schuljahrZahl(zeile.eingefuehrt_ab);
-    const ende = schuljahrZahl(zeile.ausgemustert_nach);
-    return { zeile: zeile, beginn: beginn === null ? -Infinity : beginn,
-             ende: ende === null ? Infinity : ende };
-  }).sort((x, y) => x.beginn - y.beginn);
-  for (let i = 1; i < zeiten.length; i++) {
-    if (zeiten[i - 1].ende >= zeiten[i].beginn) return [zeiten[i - 1].zeile, zeiten[i].zeile];
-  }
-  return null;
-}
-
 const zeitwahlId = (jahrgang, punkt) => jahrgang + ":" + punkt;
 const alsText = (wert) => (wert === undefined || wert === null ? "" : wert);
 const kurzesSj = (jahr) => jahr + "/" + String(jahr + 1).slice(2);
@@ -1661,7 +1645,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     const quelle = document.getElementById(id);
     try {
       return quelle ? JSON.parse(quelle.textContent) : [];
-    } catch (fehler) {
+    } catch {
       return [];
     }
   }
@@ -1969,15 +1953,15 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     schalter.checked = an;
     document.body.classList.toggle("iserv-vergleich", an);
   }
-  let an = false;
+  let an;
   // Ohne Speicher (Privatmodus mit gesperrtem Speicher) gilt es nur für diese Seite.
-  try { an = window.localStorage.getItem(SCHLUESSEL) === start; } catch (e) { an = false; }
+  try { an = window.localStorage.getItem(SCHLUESSEL) === start; } catch { an = false; }
   setze(an);
   schalter.addEventListener("change", () => {
     setze(schalter.checked);
     try {
       if (schalter.checked) window.localStorage.setItem(SCHLUESSEL, start);
       else window.localStorage.removeItem(SCHLUESSEL);
-    } catch (e) { /* siehe oben */ }
+    } catch { /* siehe oben */ }
   });
 })();

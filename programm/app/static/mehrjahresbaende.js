@@ -78,7 +78,7 @@
       } else {
         zeige(koerper.fehler || "Die Änderung ließ sich nicht speichern.", "warnung");
       }
-    } catch (fehler) {
+    } catch {
       feld.value = vorher;
       feld.classList.add("fehlerhaft");
       zeige("Der Server antwortet nicht. Läuft das schwarze Fenster noch?", "warnung");
@@ -117,7 +117,7 @@
       }
       fertig();
       zeige(koerper.fehler || "Die Übersicht ließ sich nicht erzeugen.", "warnung");
-    } catch (fehler) {
+    } catch {
       fertig();
       zeige("Der Server antwortet nicht. Läuft das schwarze Fenster noch?", "warnung");
     }

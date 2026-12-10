@@ -265,7 +265,7 @@ if (typeof document !== "undefined") {
         if (stil) zeile.style.setProperty("--strich", stil);
       }
       // Die Teilzeilen sind neu gestapelt: ihre Höhen neu angleichen (buchplanung.js).
-      if (typeof gleicheTeilzeilenAn === "function") gleicheTeilzeilenAn();
+      if (typeof window.gleicheTeilzeilenAn === "function") window.gleicheTeilzeilenAn();
     }
 
     function ordne(tabelle) {

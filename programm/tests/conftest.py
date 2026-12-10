@@ -1,6 +1,8 @@
 """Fixtures: synthetisches Workbook aus bestand.core.testing, App ohne Netz."""
 from __future__ import annotations
 
+import os
+import shutil
 import sys
 from collections.abc import Iterator
 from datetime import datetime
@@ -157,6 +159,22 @@ def client(einstellungen: Einstellungen) -> TestClient:
     application = create_app(einstellungen=einstellungen)
     with TestClient(application, base_url=TEST_BASIS_URL) as testclient:
         yield testclient
+
+
+# ── node in der CI ───────────────────────────────────────────────────────────
+# tests/test_buchplanung_js.py, test_mittelspalte_js.py und test_sortieren_js.py
+# prüfen Funktionen aus app/static/ über node und werden ohne node übersprungen -
+# auf einem Rechner ohne node richtig, in der CI aber ein stiller Verlust: fehlt
+# node dort einmal, wird der Lauf trotzdem grün. Die CI setzt deshalb
+# SBA_NODE_PFLICHT=1, und dann bricht der Lauf ohne node gleich zu Beginn ab.
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    if os.environ.get("SBA_NODE_PFLICHT") and shutil.which("node") is None:
+        raise pytest.UsageError(
+            "SBA_NODE_PFLICHT ist gesetzt, aber node ist nicht auf dem PATH - "
+            "die JS-Tests würden still übersprungen."
+        )
 
 
 # ── Beide Ablagen ────────────────────────────────────────────────────────────

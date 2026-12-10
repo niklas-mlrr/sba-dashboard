@@ -215,7 +215,7 @@
       } else {
         zeige(koerper.fehler || "Die Änderung ließ sich nicht speichern.", "warnung");
       }
-    } catch (fehler) {
+    } catch {
       feld.value = vorher;
       feld.classList.add("fehlerhaft");
       zeige("Der Server antwortet nicht. Läuft das schwarze Fenster noch?", "warnung");
@@ -296,7 +296,7 @@
       const antwort = await fetch("/api/refresh/status");
       stand = await antwort.json();
       verloren = 0;
-    } catch (fehler) {
+    } catch {
       verloren++;
       if (verloren >= MAX_VERLOREN) {
         fortschritt.classList.add("fehlgeschlagen");
@@ -354,7 +354,7 @@
       oeffnen.disabled = true;
       zeichneFortschritt(koerper.status || { fortschritt: 5, text: "Abruf gestartet" });
       pollen();
-    } catch (fehler) {
+    } catch {
       abrufFehler.textContent = "Der Server antwortet nicht.";
       abrufFehler.hidden = false;
     } finally {
@@ -418,7 +418,7 @@
     try {
       const antwort = await fetch("/api/refresh/status");
       stand = await antwort.json();
-    } catch (fehler) {
+    } catch {
       return;  // Ohne Status keine Marke - das ist kein Fehler, den jemand liest.
     }
     if (stand.laeuft) {
@@ -432,7 +432,7 @@
     try {
       if (window.sessionStorage.getItem(VERMERK) === stand.job_id) return;
       window.sessionStorage.setItem(VERMERK, stand.job_id);
-    } catch (fehler) {
+    } catch {
       // Ein Browser ohne sessionStorage (Privatmodus mit gesperrtem Speicher)
       // hebt dann bei jedem Neuladen erneut hervor. Lieber das als gar nichts.
     }

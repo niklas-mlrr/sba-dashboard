@@ -470,4 +470,6 @@ mitten im Speichern lässt die alte Fassung unberührt.
   [`verteilung.md`](verteilung.md).
 - Was noch offen ist: [`roadmap.md`](roadmap.md).
 - Alle Tests laufen ohne Netz und ohne die echte Excel-Datei:
-  `uv sync --all-groups && uv run pytest`.
+  `uv sync --all-groups && uv run pytest`. Die Skripte in
+  `app/static/` prüft ESLint: `npm ci && npm run lint` (nur für die
+  Entwicklung; das Programm selbst braucht kein node).

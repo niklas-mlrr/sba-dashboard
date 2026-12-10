@@ -184,7 +184,7 @@
       let namen;
       try {
         namen = new Set(JSON.parse(gruppen));
-      } catch (fehler) {
+      } catch {
         for (const h of haekchen) h.checked = true;
         return;
       }

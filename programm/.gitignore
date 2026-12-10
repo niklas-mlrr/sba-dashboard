@@ -1,6 +1,8 @@
 __pycache__/
 *.py[cod]
 .venv/
+# ESLint und seine Pakete (package.json, npm ci)
+node_modules/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/

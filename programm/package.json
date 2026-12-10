@@ -1,0 +1,13 @@
+{
+  "name": "sba-dashboard-js-pruefung",
+  "private": true,
+  "description": "Nur Entwicklungswerkzeuge für app/static/ (ESLint). Das Programm selbst braucht kein npm.",
+  "scripts": {
+    "lint": "eslint app/static"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
+  }
+}
