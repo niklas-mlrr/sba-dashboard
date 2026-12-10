@@ -30,9 +30,13 @@ from buecherlisten.core.daten import (
     hole_schulanschrift,
     lade_buecherdaten,
     vorjahr_kennung,
-    waehle_gruppen,
 )
-from buecherlisten.core.erzeugen import erzeuge_buecherlisten_pdfs, erzeuge_schuelerlisten_pdfs
+from buecherlisten.core.erzeugen import (
+    ErzeugtesPdf,
+    Modus,
+    erzeuge_buecherlisten_pdfs,
+    erzeuge_schuelerlisten_pdfs,
+)
 from buecherlisten.planung import (
     ANTRAG_ABGELEHNT,
     ANTRAG_GENEHMIGT,
@@ -49,7 +53,6 @@ from buecherlisten.planung import (
     aenderungsliste,
     blockierende_antraege,
     fach_status,
-    lies_datum,
     lies_rang,
     naechster_rang,
     rang_text,
@@ -75,8 +78,9 @@ from ..buecherlisten import (
     ohne_vergleich,
     vergleiche_mit_iserv,
 )
+from ..druckauftrag import AUSWAHLFELD, Druckauftrag, Hinweis, waehle_druckgruppen
 from ..planungsansicht import leerer_kontext, planungskontext
-from ..planungsdruck import Antragsdetails, fach_tabellen
+from ..planungsdruck import fach_tabellen
 from ..schuljahr import Auswahl, Schuljahr, kurzname
 from ..sitzung import Abgelaufen, NichtAngemeldet
 from .gemeinsam import aktuelle_einstellungen, vorlagen
@@ -461,10 +465,6 @@ def aenderungen(request: Request, sortierung: str = "") -> Response:
     })
 
 
-# Wie die Auswahl einer Ansicht im Druckmenü und damit in der PDF-URL heißt.
-_AUSWAHLFELD = {"fach": "faecher", "verlag": "verlage", "jahrgang": "jahrgaenge"}
-
-
 # Beide PDF-Routen stehen vor "/buecherliste/{ansicht}/{name:path}", sonst
 # fängt diese "fach/pdf" und "fach/<Fach>/pdf" als Gruppennamen ab.
 @router.get("/buecherliste/{ansicht}/pdf")
@@ -485,7 +485,7 @@ async def pdf_gruppen(request: Request, ansicht: str) -> Response:
     if ansicht not in _ANSICHTEN:
         return _unbekannte_ansicht(request, ansicht)
     abfrage = request.query_params
-    feld = _AUSWAHLFELD[ansicht]
+    feld = AUSWAHLFELD[ansicht]
 
     def auswahl(alle: list[str]) -> tuple[list[str], str]:
         modus = abfrage.get("reihenfolge", "")
@@ -510,75 +510,81 @@ async def pdf_gruppe(request: Request, ansicht: str, name: str) -> Response:
                       einzeln=True)
 
 
+def _hinweis_aus(request: Request, hinweis: Hinweis) -> Response:
+    return _hinweis(request, hinweis.titel, hinweis.text, hinweis.status)
+
+
 async def _pdf(request: Request, ansicht: Ansicht,
                auswahl: Callable[[list[str]], tuple[list[str], str]],
                *, einzeln: bool = False) -> Response:
     """Lädt die Daten, wählt die Gruppen und liefert das PDF zum Anzeigen.
 
     ``Content-Disposition: inline`` sorgt dafür, dass der Browser das PDF im
-    neuen Tab anzeigt, statt es herunterzuladen. Gesperrte Felder schickt der
-    Browser nicht - fehlt ``bestaetigung``, fehlen also auch die Rückgabe-Angaben.
+    neuen Tab anzeigt, statt es herunterzuladen. Was die Angaben der URL
+    bewirken, steht in :class:`~app.druckauftrag.Druckauftrag`, welche Gruppen
+    gedruckt werden, in :func:`~app.druckauftrag.waehle_druckgruppen`.
 
-    ``schuelerliste`` (nur Jahrgang) holt statt der eigenen Liste die
-    Druckversion aus IServ - dieselbe PDF, die dort an den Bücherlisten hängt.
-
-    ``iserv_stand`` (nur Fach) druckt IServ, wie es ist: ohne die Korrekturen
-    der Buchplanung und ohne Bestätigung (Vorgabe vom 2026-11-10). Ohne druckt
-    das Fach nur die Planungsdatei (``app/planungsdruck.py``), mit
-    ``antragsinfo`` samt Jahreszahlen und Anträgen - und mit ``antrag_datum``,
-    ``antrag_bearbeiter``, ``antrag_begruendung`` den Anmerkungen zu
-    entschiedenen Anträgen (Vorgabe vom 2026-11-12); ohne Datei gibt es dann
-    kein PDF. Ein ausgewähltes Fach, das die gedruckte Quelle nicht kennt,
-    bekommt keine Liste.
-
-    ``einzeln``: die Seite einer einzelnen Gruppe, nicht die Übersicht - dort
-    gibt es kein "Doppelseitig".
-
-    ``gesendet`` (nur Fach, ohne IServ-Stand; Vorgabe vom 2026-12-02) setzt die
-    gedruckten Fächer danach auf „Warten auf Rücklauf“: mit dem Tag des
-    Drucks und, mit ``bestaetigung``, dem Datum aus ``rueckgabe_bis`` (ein Datum
-    ``yyyy-mm-dd`` wie aus dem Feld des Menüs). Geschrieben wird erst, wenn das
-    PDF fertig ist, und nur auf eine Anfrage der Seite selbst
-    (``Sec-Fetch-Site``): das ist ein GET mit Schreibwirkung. Bestätigte Fächer
-    und Fächer mit offenen Anträgen bleiben unverändert
-    (:func:`~buecherlisten.planung.sende_faecher`).
-
-    Mit ``bestaetigung`` bekommt kein Fach mit offenen Anträgen eine Liste
-    (``_offene_antraege``; Vorgabe vom 2026-12-02): bei "Alle" fallen diese
-    Fächer weg, wählt jemand eines von ihnen, gibt es einen Hinweis statt des PDFs.
+    ``gesendet`` wird erst geschrieben, wenn das PDF fertig ist: ein
+    gescheiterter Druck setzt nichts. Bestätigte Fächer und Fächer mit offenen
+    Anträgen bleiben unverändert (:func:`~buecherlisten.planung.sende_faecher`).
     """
-    abfrage = request.query_params
-
-    def eins(name: str) -> str:
-        return (abfrage.get(name) or "").strip()
-
-    iserv_stand = ansicht == "fach" and bool(eins("iserv_stand"))
-    aus_planung = ansicht == "fach" and not iserv_stand
-    antraege = aus_planung and bool(eins("antragsinfo"))
-    # Das Abgabedatum kommt als yyyy-mm-dd aus dem Datumsfeld und steht im PDF
-    # als dd.mm.yyyy; ein alter Link mit freiem Text bleibt, wie er ist.
-    bis_text = eins("rueckgabe_bis")
-    abgabe = lies_datum(bis_text) if bis_text else None
-    rueckgabe_bis = abgabe.strftime("%d.%m.%Y") if abgabe else bis_text
-    gesendet = aus_planung and bool(eins("gesendet"))
-    if gesendet:
-        herkunft = request.headers.get("sec-fetch-site", "same-origin")
-        if herkunft not in {"same-origin", "none"}:
-            return _hinweis(request, "Nicht gesendet",
-                            "Der Stand „Warten auf Rücklauf“ lässt sich nur aus dem "
-                            "Druckmenü dieser Seite setzen.", 403)
-        if eins("bestaetigung") and bis_text and abgabe is None:
-            return _hinweis(request, "Abgabedatum nicht lesbar",
-                            f"„{bis_text}“ ist kein Datum. Bitte das Abgabedatum im "
-                            "Druckmenü mit dem Datumsfeld wählen.", 400)
+    auftrag = Druckauftrag.aus_abfrage(request.query_params, ansicht, einzeln=einzeln)
+    abgelehnt = auftrag.pruefe_gesendet(request.headers.get("sec-fetch-site", "same-origin"))
+    if abgelehnt is not None:
+        return _hinweis_aus(request, abgelehnt)
     try:
         client = request.app.state.anmeldung.client()
     except (NichtAngemeldet, Abgelaufen) as exc:
         return _hinweis(request, "Nicht angemeldet",
                         f"{exc} Danach diese Seite neu laden.", 401)
+    geladen = await _druckdaten(request, client, auftrag)
+    if isinstance(geladen, Response):
+        return geladen
+    daten, gesperrt = geladen
+
+    gewuenscht, reihenfolge = auswahl(list(daten.gruppen(ansicht)))
+    gewaehlt = waehle_druckgruppen(auftrag, daten, gewuenscht, reihenfolge, gesperrt,
+                                   wort=_ANSICHTEN[ansicht][0])
+    if isinstance(gewaehlt, Hinweis):
+        return _hinweis_aus(request, gewaehlt)
+    gruppen, modus = gewaehlt
+    try:
+        pdf = await run_in_threadpool(
+            lambda: _erzeuge_pdf(client, daten, auftrag, gruppen, modus))
+    except Exception as exc:  # noqa: BLE001
+        return _hinweis(request, "PDF nicht erzeugt",
+                        f"Beim Erzeugen des PDFs ist ein Fehler aufgetreten: {exc}", 500)
+
+    if auftrag.gesendet:
+        try:
+            await run_in_threadpool(lambda: planungsdomaene.schreibe_gesendet(
+                aktuelle_einstellungen(request), schuljahr=str(daten.schuljahr_id),
+                faecher=gruppen, abgabe=auftrag.abgabe if auftrag.bestaetigung else None))
+        except Exception as exc:  # noqa: BLE001 - jeder Fehler wird zur Seite
+            return _hinweis(request, "Stand nicht gespeichert",
+                            "Das PDF ist erzeugt, aber „Warten auf Rücklauf“ konnte nicht "
+                            f"gespeichert werden: {exc} Bitte noch einmal drucken.", 500)
+
+    return Response(
+        pdf.inhalt,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(pdf.dateiname)}"},
+    )
+
+
+async def _druckdaten(request: Request, client: Any,
+                      auftrag: Druckauftrag) -> tuple[Buecherdaten, dict[str, int]] | Response:
+    """Die Daten, aus denen gedruckt wird, und die Fächer mit offenen Anträgen.
+
+    Aus IServ (Verlag und Jahrgang mit den Korrekturen der Datei, das Fach mit
+    IServ-Stand ohne); das Fach ohne IServ-Stand ersetzt die Tabellen durch die
+    der Planungsdatei (``app/planungsdruck.py``) und hat ohne Datei kein PDF.
+    Offene Anträge zählen nur, wenn eine Bestätigung gedruckt wird.
+    """
+    ansicht = auftrag.ansicht
     try:
         schuljahr = await run_in_threadpool(lambda: _auswahl(request).ausgewaehltes(client))
-        if not schuljahr.in_iserv and not aus_planung:
+        if not schuljahr.in_iserv and not auftrag.aus_planung:
             # Das Menü sperrt das dann schon; das hier fängt alte Links ab.
             return _hinweis(request, "Schuljahr noch nicht in IServ",
                             f"Das {schuljahr.name} gibt es in IServ noch nicht; gedruckt "
@@ -599,14 +605,13 @@ async def _pdf(request: Request, ansicht: Ansicht,
     except Exception as exc:  # noqa: BLE001 - jeder Netz- oder API-Fehler wird zur Seite
         return _hinweis(request, "IServ nicht erreichbar",
                         f"Die Bücherlisten konnten nicht geladen werden: {exc}", 502)
-    if iserv_stand and not daten.listen_ids:
-        # Das Menü sperrt das Häkchen dann schon; das hier fängt alte Links ab.
-        return _hinweis(request, "IServ-Stand nicht verfügbar",
-                        f"Für das {daten.schuljahr_name} sind in IServ noch keine "
-                        "Bücherlisten angelegt.", 409)
-    angaben: tuple[str, ...] = ()
-    gesperrt: dict[str, int] = {}
-    if iserv_stand:
+
+    if auftrag.iserv_stand:
+        if not daten.listen_ids:
+            # Das Menü sperrt das Häkchen dann schon; das hier fängt alte Links ab.
+            return _hinweis(request, "IServ-Stand nicht verfügbar",
+                            f"Für das {daten.schuljahr_name} sind in IServ noch keine "
+                            "Bücherlisten angelegt.", 409)
         # Ein Fach ohne Buchreihe („Fach hinzufügen“) kennt IServ nicht; es
         # bekommt den Satz, dass die IServ-Bücherlisten keine Buchreihen führen.
         datei = _planung_zum_druck(request, str(daten.schuljahr_id))
@@ -615,109 +620,50 @@ async def _pdf(request: Request, ansicht: Ansicht,
             daten = replace(daten, je_fach={**daten.je_fach, **{
                 zeile.fach: {"leih": [], "kauf": []} for zeile in datei.leere_faecher
                 if zeile.fach.casefold() not in bekannt}})
-    if aus_planung:
-        planung = _planung_zum_druck(request, str(daten.schuljahr_id))
-        if isinstance(planung, str):
-            # Das Menü lässt sich dann gar nicht öffnen; das fängt alte Links ab.
-            return _hinweis(request, "Keine Planungsdatei", planung, 409)
-        details = Antragsdetails(datum=bool(eins("antrag_datum")),
-                                 bearbeiter=bool(eins("antrag_bearbeiter")),
-                                 begruendung=bool(eins("antrag_begruendung")))
-        angaben = details.angaben
-        daten = replace(daten, je_fach=fach_tabellen(planung, antraege=antraege,
-                                                     details=details))
-        if eins("bestaetigung"):
-            gesperrt = _offene_antraege(planung, daten.gruppen(ansicht))
+        return daten, {}
+    if not auftrag.aus_planung:
+        return daten, {}
 
-    gewuenscht, modus = auswahl(list(daten.gruppen(ansicht)))
-    if gesperrt:
-        if not einzeln and abfrage.get(f"{_AUSWAHLFELD[ansicht]}_auswahl") != "individuell":
-            gewuenscht = [fach for fach in gewuenscht if fach not in gesperrt]
-            if not gewuenscht:
-                return _hinweis(request, "Keine Bestätigungsaufforderung",
-                                "Alle Fächer haben noch offene Anträge für dieses Schuljahr; "
-                                "die Bestätigungsaufforderung gibt es erst, wenn sie entschieden sind.",
-                                409)
-        elif (blockiert := [fach for fach in gewuenscht if fach in gesperrt]):
-            return _hinweis(request, "Keine Bestätigungsaufforderung",
-                            "Für diese Fächer sind noch Anträge für dieses Schuljahr offen: "
-                            + ", ".join(blockiert) + ". Die Bestätigungsaufforderung gibt es "
-                            "erst, wenn sie entschieden sind.", 409)
-    if ansicht == "fach":
-        # Ein Fach nur in IServ (bzw. nur in der Datei) braucht keine Liste.
-        vorhanden = {fach.casefold() for fach in daten.gruppen(ansicht)}
-        ohne_liste = bool(gewuenscht)
-        gewuenscht = [fach for fach in gewuenscht if fach.casefold() in vorhanden]
-        if ohne_liste and not gewuenscht:
-            return _hinweis(request, "Keine Bücherliste",
-                            "Für die ausgewählten Fächer gibt es "
-                            + ("in IServ" if iserv_stand else "in der Planungsdatei")
-                            + " keine Bücherliste.", 400)
-    if modus not in {"alphabet", "aufgabenfeld", "split"}:
-        modus = "alphabet"
-    if ansicht != "fach" and modus == "aufgabenfeld":
-        modus = "alphabet"
-    gruppen, unbekannt = waehle_gruppen(daten, ansicht, gewuenscht)
-    if unbekannt or not gruppen:
-        wort = _ANSICHTEN[ansicht][0]
-        return _hinweis(request, "Keine gültige Auswahl",
-                        f"Das kommt in keiner Bücherliste vor ({wort}): " + ", ".join(unbekannt)
-                        if unbekannt else "Es ist nichts ausgewählt.", 400)
+    planung = _planung_zum_druck(request, str(daten.schuljahr_id))
+    if isinstance(planung, str):
+        # Das Menü lässt sich dann gar nicht öffnen; das fängt alte Links ab.
+        return _hinweis(request, "Keine Planungsdatei", planung, 409)
+    daten = replace(daten, je_fach=fach_tabellen(planung, antraege=auftrag.antraege,
+                                                 details=auftrag.details))
+    gesperrt = _offene_antraege(planung, daten.gruppen(ansicht)) if auftrag.bestaetigung else {}
+    return daten, gesperrt
 
-    schuelerliste = ansicht == "jahrgang" and bool(eins("schuelerliste"))
-    doppelseitig = not einzeln and bool(eins("doppelseitig"))
-    nur_falls_noetig = doppelseitig and bool(eins("falls_noetig"))
-    try:
-        if schuelerliste:
-            (pdf, *_) = await run_in_threadpool(
-                lambda: erzeuge_schuelerlisten_pdfs(
-                    daten,
-                    lambda listen_id: client.admin.get_booklist_pdf(daten.schuljahr_id, listen_id),
-                    jahrgaenge=gruppen,
-                    modus="split" if modus == "split" else "alphabet",
-                    doppelseitig=doppelseitig,
-                    nur_falls_noetig=nur_falls_noetig,
-                )
-            )
-        else:
-            (pdf, *_) = await run_in_threadpool(
-                lambda: erzeuge_buecherlisten_pdfs(
-                    daten,
-                    ansicht=ansicht,
-                    faecher=gruppen,
-                    modus=modus,  # type: ignore[arg-type]
-                    bestaetigung=(ansicht == "fach" and not iserv_stand
-                                  and bool(eins("bestaetigung"))),
-                    iserv_stand=iserv_stand,
-                    antraege=antraege,
-                    antrag_angaben=angaben,
-                    rueckgabe_bis=rueckgabe_bis or None,
-                    rueckgabe_an=eins("rueckgabe_an") or None,
-                    doppelseitig=doppelseitig,
-                    nur_falls_noetig=nur_falls_noetig,
-                )
-            )
-    except Exception as exc:  # noqa: BLE001
-        return _hinweis(request, "PDF nicht erzeugt",
-                        f"Beim Erzeugen des PDFs ist ein Fehler aufgetreten: {exc}", 500)
 
-    if gesendet:
-        # Erst jetzt, wo das PDF steht: ein gescheiterter Druck setzt nichts.
-        try:
-            await run_in_threadpool(lambda: planungsdomaene.schreibe_gesendet(
-                aktuelle_einstellungen(request), schuljahr=str(daten.schuljahr_id),
-                faecher=gruppen, abgabe=abgabe if eins("bestaetigung") else None))
-        except Exception as exc:  # noqa: BLE001 - jeder Fehler wird zur Seite
-            return _hinweis(request, "Stand nicht gespeichert",
-                            "Das PDF ist erzeugt, aber „Warten auf Rücklauf“ konnte nicht "
-                            f"gespeichert werden: {exc} Bitte noch einmal drucken.", 500)
-
-    return Response(
-        pdf.inhalt,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(pdf.dateiname)}"},
+def _erzeuge_pdf(client: Any, daten: Buecherdaten, auftrag: Druckauftrag,
+                 gruppen: list[str], modus: Modus) -> ErzeugtesPdf:
+    """Das PDF selbst; ``schuelerliste`` (nur Jahrgang) holt statt der eigenen
+    Liste die Druckversion aus IServ - dieselbe PDF, die dort an den
+    Bücherlisten hängt."""
+    if auftrag.schuelerliste:
+        pdf, *_ = erzeuge_schuelerlisten_pdfs(
+            daten,
+            lambda listen_id: client.admin.get_booklist_pdf(daten.schuljahr_id, listen_id),
+            jahrgaenge=gruppen,
+            modus="split" if modus == "split" else "alphabet",
+            doppelseitig=auftrag.doppelseitig,
+            nur_falls_noetig=auftrag.nur_falls_noetig,
+        )
+        return pdf
+    pdf, *_ = erzeuge_buecherlisten_pdfs(
+        daten,
+        ansicht=auftrag.ansicht,
+        faecher=gruppen,
+        modus=modus,
+        bestaetigung=auftrag.bestaetigung_im_pdf,
+        iserv_stand=auftrag.iserv_stand,
+        antraege=auftrag.antraege,
+        antrag_angaben=auftrag.angaben,
+        rueckgabe_bis=auftrag.rueckgabe_bis or None,
+        rueckgabe_an=auftrag.rueckgabe_an or None,
+        doppelseitig=auftrag.doppelseitig,
+        nur_falls_noetig=auftrag.nur_falls_noetig,
     )
-
+    return pdf
 
 @router.get("/buecherliste/{ansicht}")
 def uebersicht(request: Request, ansicht: str) -> Response:
