@@ -199,7 +199,8 @@ Rechner über einen Laufwerksbuchstaben und auf dem anderen über UNC erreichbar
 ist. Der erste existierende Pfad gewinnt; existiert keiner, zeigt die Startseite
 alle geprüften Pfade.
 
-Server und Ordner lassen sich im Fenster hinterm Zahnrad einstellen; welche
+Im Fenster steht der Server auf der Anmeldeseite („Ändern…“), der Ordner nach
+der Anmeldung („Ordner wählen…“); welche
 `.xlsx` im Ordner genommen wird, entscheidet eine feste Regel
 (`app.settings.mappe_im_ordner`: keine `~$…`-Sperrdateien, größte Jahreszahl im
 Namen, bei Gleichstand die jüngste Änderungszeit).

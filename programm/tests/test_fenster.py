@@ -5,8 +5,8 @@ URL kennt (Begründung im Modul-Docstring von ``app/fenster.py``). Hier hängt s
 an einem ``TestClient`` - damit läuft jeder Weg, den ein Knopf nimmt, gegen die
 echten Routen, ohne dass ein Fenster gebaut wird.
 
-Der eine Test, der wirklich ein ``Tk()`` baut, steht am Ende und wird überall
-übersprungen, wo es keinen Bildschirm gibt.
+Die Tests, die wirklich ein ``Tk()`` bauen, stehen am Ende und werden überall
+übersprungen, wo es keinen Bildschirm gibt (lokal: ``xvfb-run -a uv run pytest``).
 """
 from __future__ import annotations
 
@@ -60,11 +60,12 @@ def steuerung(client: TestClient, geoeffnet: list[str]) -> Fenstersteuerung:
 
 # ── Anmelden und abmelden ─────────────────────────────────────────────────────
 
-def test_anmelden_gibt_die_statuszeile_zurueck(steuerung: Fenstersteuerung):
+def test_anmelden_gibt_den_namen_zurueck(steuerung: Fenstersteuerung):
     zeile = steuerung.anmelden(TEST_BENUTZER, TEST_PASSWORT)
-    assert f"Angemeldet als {TEST_BENUTZER}" in zeile
-    assert "30 Minuten" in zeile
-    assert steuerung.anmeldestatus()["angemeldet"] is True
+    assert zeile == f"Angemeldet als {TEST_BENUTZER}"
+    status = steuerung.anmeldestatus()
+    assert status["angemeldet"] is True
+    assert "30 Minuten" in steuerung.restzeile(status)
 
 
 def test_leere_felder_loesen_keine_anfrage_aus(client: TestClient, geoeffnet: list[str]):
@@ -103,8 +104,7 @@ def test_falsche_zugangsdaten_zeigen_den_satz_des_servers(client: TestClient,
 
 def test_abmelden_beendet_die_anmeldung(steuerung: Fenstersteuerung):
     steuerung.anmelden(TEST_BENUTZER, TEST_PASSWORT)
-    zeile = steuerung.abmelden()
-    assert "Nicht angemeldet" in zeile
+    assert steuerung.abmelden() == "Abgemeldet."
     assert steuerung.anmeldestatus()["angemeldet"] is False
 
 
@@ -122,19 +122,24 @@ def test_nach_dem_anmelden_startet_der_abruf_ohne_zugangsdaten(steuerung: Fenste
     assert antwort.status_code == 202, antwort.text
 
 
-# ── Statuszeile ───────────────────────────────────────────────────────────────
+# ── Anmeldezeile und Restzeit ─────────────────────────────────────────────────
 
-@pytest.mark.parametrize("status,erwartet", [
-    ({"angemeldet": False}, "Nicht angemeldet"),
-    ({"angemeldet": True, "benutzer": "b.lehrer", "verfaellt_in": 1800}, "30 Minuten"),
+@pytest.mark.parametrize("status,name,rest", [
+    ({"angemeldet": False, "verfaellt_in": 1800}, "Nicht angemeldet.", ""),
+    ({"angemeldet": True, "benutzer": "b.lehrer", "verfaellt_in": 1800},
+     "Angemeldet als b.lehrer", "Verfällt in 30 Minuten ohne Benutzung."),
     # Aufgerundet: "0 Minuten" wäre für zwanzig Sekunden die unfreundlichste
     # aller wahren Aussagen.
-    ({"angemeldet": True, "benutzer": "b.lehrer", "verfaellt_in": 20}, "1 Minuten"),
-    ({"angemeldet": True, "benutzer": "b.lehrer", "verfaellt_in": 61}, "2 Minuten"),
-    ({"angemeldet": True, "benutzer": "b.lehrer"}, "Angemeldet als b.lehrer."),
+    ({"angemeldet": True, "benutzer": "b.lehrer", "verfaellt_in": 20},
+     "Angemeldet als b.lehrer", "Verfällt in 1 Minuten ohne Benutzung."),
+    ({"angemeldet": True, "benutzer": "b.lehrer", "verfaellt_in": 61},
+     "Angemeldet als b.lehrer", "Verfällt in 2 Minuten ohne Benutzung."),
+    ({"angemeldet": True, "benutzer": "b.lehrer"}, "Angemeldet als b.lehrer", ""),
+    ({"angemeldet": True}, "Angemeldet als unbekannt", ""),
 ])
-def test_statuszeile(status: dict, erwartet: str):
-    assert erwartet in Fenstersteuerung.statuszeile(status)
+def test_anmeldezeile_und_restzeile(status: dict, name: str, rest: str):
+    assert Fenstersteuerung.anmeldezeile(status) == name
+    assert Fenstersteuerung.restzeile(status) == rest
 
 
 # ── Einstellungen ─────────────────────────────────────────────────────────────
@@ -148,30 +153,37 @@ def test_einstellungen_kommen_vorbelegt_zurueck(steuerung: Fenstersteuerung,
     assert steuerung.mappenzeile(werte) == str(workbook_path)
 
 
-def test_speichern_nennt_die_gefundene_mappe(steuerung: Fenstersteuerung,
-                                             workbook_path: Path, tmp_path: Path):
+def test_die_domain_wird_gespeichert(steuerung: Fenstersteuerung):
+    assert steuerung.speichere_domain("neu-schule.de") == "Gespeichert. Server: neu-schule.de"
+    assert steuerung.einstellungen()["server"] == "neu-schule.de"
+    with pytest.raises(FensterFehler, match="Domain"):
+        steuerung.speichere_domain("   ")
+
+
+def test_ein_lokaler_ordner_von_frueher_wird_weiter_angezeigt(
+        steuerung: Fenstersteuerung, client: TestClient, workbook_path: Path, tmp_path: Path):
+    """Wählen lässt er sich im Fenster nicht mehr, anzeigen muss es ihn trotzdem."""
     ordner = tmp_path / "Buchausleihe"
     (ordner / "2026-2027").mkdir(parents=True)
     (ordner / KENNUNGSDATEI).write_text("{}", encoding="utf-8")
     mappe = ordner / "2026-2027" / workbook_path.name
     shutil.copy(workbook_path, mappe)
-    assert steuerung.speichere_domain("neu-schule.de") == "Gespeichert. Server: neu-schule.de"
-    zeile = steuerung.speichere_lokalen_ordner(str(ordner))
-    assert zeile == f"Gespeichert. Bestandsmappe: {mappe}"
+    assert client.post("/api/einstellungen", json={"ordner": str(ordner)}).status_code == 200
 
     werte = steuerung.einstellungen()
-    assert werte["server"] == "neu-schule.de"
-    assert werte["ordner"] == str(ordner)
+    assert steuerung.ortzeile(werte) == str(ordner)
+    assert steuerung.mappenzeile(werte) == str(mappe)
 
 
-def test_ein_ordner_ohne_kennung_wird_erst_nach_rueckfrage_gespeichert(
-        steuerung: Fenstersteuerung, tmp_path: Path):
+def test_ein_lokaler_ordner_ohne_kennung_kommt_als_rueckfrage(steuerung: Fenstersteuerung,
+                                                              tmp_path: Path):
+    """Die 409 mit ``frage`` wird zur :class:`Rueckfrage` - für jeden Ordner gleich."""
     leer = tmp_path / "leer"
     leer.mkdir()
     with pytest.raises(Rueckfrage, match="Soll er dafür benutzt werden"):
-        steuerung.speichere_lokalen_ordner(str(leer))
+        steuerung._speichere({"ordner": str(leer), "kennzeichnen": False})
     assert steuerung.einstellungen()["ordner"] is None
-    assert steuerung.speichere_lokalen_ordner(str(leer), kennzeichnen=True) == "Gespeichert."
+    steuerung._speichere({"ordner": str(leer), "kennzeichnen": True})
     assert (leer / KENNUNGSDATEI).is_file()
     werte = steuerung.einstellungen()
     assert werte["ordner"] == str(leer) and werte["gekennzeichnet"] is True
@@ -333,29 +345,85 @@ def test_tkinter_verfuegbar_nennt_einen_grund_wenn_es_nicht_geht(monkeypatch):
     assert "Bildschirm" in grund
 
 
+def _schliesse(fenster: Any) -> None:
+    if fenster._timer is not None:
+        fenster.wurzel.after_cancel(fenster._timer)
+    fenster.wurzel.destroy()
+
+
 @baut_fenster
-def test_das_fenster_baut_sich_und_zeigt_die_vorbelegten_werte(steuerung: Fenstersteuerung):
-    """Der einzige Test, der Widgets anfasst: baut er sich, stimmt die Verdrahtung."""
+def test_das_fenster_zeigt_abgemeldet_die_anmeldeseite_und_danach_den_namen(
+        steuerung: Fenstersteuerung):
+    """Der Weg durchs Fenster: anmelden, Name statt Felder, abmelden."""
     pytest.importorskip("tkinter")
     from app._fenster_tk import Hauptfenster
 
     fenster = Hauptfenster(steuerung, version="9.9.9")
     try:
+        assert fenster._seite is fenster._anmeldeseite
         assert "beispiel-schule.de" in fenster._zeile_server.cget("text")
-        assert "Nicht angemeldet" in fenster._zeile_status.cget("text")
-        assert fenster._knopf_anmelden.cget("text") == "Anmelden"
 
         fenster._benutzer.set(TEST_BENUTZER)
         fenster._passwort.set(TEST_PASSWORT)
         fenster._anmelden()
 
         assert fenster._passwort.get() == ""       # sofort überschrieben
-        assert fenster._knopf_anmelden.cget("text") == "Abmelden"
-        assert TEST_BENUTZER in fenster._zeile_status.cget("text")
+        assert fenster._seite is fenster._sitzungsseite
+        assert fenster._zeile_angemeldet.cget("text") == f"Angemeldet als {TEST_BENUTZER}"
+        assert "Minuten" in fenster._zeile_restzeit.cget("text")
+        assert fenster._zeile_ordner.cget("text")  # der eingestellte Ort, sonst "nicht eingestellt"
+
+        fenster._abmelden()
+        assert fenster._seite is fenster._anmeldeseite
+        assert fenster._zeile_meldung.cget("text") == "Abgemeldet."
     finally:
-        if fenster._timer is not None:
-            fenster.wurzel.after_cancel(fenster._timer)
-        fenster.wurzel.destroy()
+        _schliesse(fenster)
+
+
+@baut_fenster
+def test_die_domain_laesst_sich_auf_der_anmeldeseite_aendern(steuerung: Fenstersteuerung):
+    pytest.importorskip("tkinter")
+    from app._fenster_tk import Hauptfenster
+
+    fenster = Hauptfenster(steuerung)
+    try:
+        fenster._zeige_domainseite(erststart=False)
+        assert fenster._seite is fenster._domainseite
+        assert fenster._knopf_domain_zurueck.winfo_manager() == "grid"
+
+        fenster._server.set("verworfen.de")
+        fenster._domain_zurueck()
+        assert fenster._seite is fenster._anmeldeseite
+        assert fenster._server.get() == "beispiel-schule.de"
+
+        fenster._zeige_domainseite(erststart=False)
+        fenster._server.set("neu-schule.de")
+        fenster._speichere_domain()
+        assert fenster._seite is fenster._anmeldeseite
+        assert "neu-schule.de" in fenster._zeile_server.cget("text")
+    finally:
+        _schliesse(fenster)
+
+
+@baut_fenster
+def test_eine_abgelaufene_anmeldung_fuehrt_zurueck_zur_anmeldeseite(
+        steuerung: Fenstersteuerung, client: TestClient):
+    pytest.importorskip("tkinter")
+    from app._fenster_tk import Hauptfenster
+
+    fenster = Hauptfenster(steuerung)
+    try:
+        fenster._benutzer.set(TEST_BENUTZER)
+        fenster._passwort.set(TEST_PASSWORT)
+        fenster._anmelden()
+        assert fenster._seite is fenster._sitzungsseite
+
+        client.delete("/api/anmeldung")             # wie das Zeitschloss
+        fenster._aktualisiere_status()
+        assert fenster._seite is fenster._anmeldeseite
+        assert "abgelaufen" in fenster._zeile_meldung.cget("text")
+    finally:
+        _schliesse(fenster)
 
 
 @baut_fenster
@@ -366,20 +434,16 @@ def test_das_fenster_steht_vor_dem_server_und_wird_erst_danach_bedienbar(
 
     fenster = Hauptfenster(version="9.9.9")
     try:
-        assert "startet" in fenster._zeile_status.cget("text")
-        for knopf in (fenster._knopf_anmelden, fenster._knopf_seite, fenster._knopf_zahnrad):
-            assert str(knopf.cget("state")) == "disabled"
+        assert fenster._seite is fenster._startseite
+        assert "startet" in fenster._zeile_start.cget("text")
+        assert str(fenster._knopf_beenden.cget("state")) == "normal"
 
         fenster.bereit(steuerung)
         assert fenster._ladetimer is None
-        assert "Nicht angemeldet" in fenster._zeile_status.cget("text")
+        assert fenster._seite is fenster._anmeldeseite
         assert "beispiel-schule.de" in fenster._zeile_server.cget("text")
-        for knopf in (fenster._knopf_anmelden, fenster._knopf_seite, fenster._knopf_zahnrad):
-            assert str(knopf.cget("state")) == "normal"
     finally:
-        if fenster._timer is not None:
-            fenster.wurzel.after_cancel(fenster._timer)
-        fenster.wurzel.destroy()
+        _schliesse(fenster)
 
 
 @baut_fenster
@@ -391,8 +455,9 @@ def test_ein_startfehler_bleibt_im_fenster_stehen():
     try:
         fenster.startfehler("Die Ports 1 bis 2 sind alle belegt.")
         assert fenster._ladetimer is None
-        assert "nicht starten" in fenster._zeile_status.cget("text")
+        assert "nicht starten" in fenster._zeile_start.cget("text")
         assert "belegt" in fenster._zeile_meldung.cget("text")
-        assert str(fenster._knopf_anmelden.cget("state")) == "disabled"
+        assert fenster._seite is fenster._startseite
+        assert str(fenster._knopf_beenden.cget("state")) == "normal"
     finally:
         fenster.wurzel.destroy()

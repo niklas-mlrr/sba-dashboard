@@ -13,23 +13,20 @@ welche Texte das sind, steht dort und ist dort geprüft.
 from __future__ import annotations
 
 import tkinter as tk
+import tkinter.font as tkfont
 from collections.abc import Callable
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import messagebox, simpledialog, ttk
 from typing import Any
 
 from .fenster import STATUS_TAKT_MS, FensterFehler, Fenstersteuerung, Rueckfrage
 
 _RAND = 12
+_TITEL = "Schulbuchausleihe — Bestand"
+_GRAU = "#777"
+_ROT = "#a11"
+_GRUEN = "#161"
 
-# Die Domain gehört zur Anmeldung: der gehaltene IServ-Client meldet sich bei
-# ihr selbsttätig neu an (app/sitzung.py). Deshalb sperrt das Fenster das Feld,
-# solange jemand angemeldet ist - und sagt auch, warum. Der Server weist eine
-# Änderung im angemeldeten Zustand ohnehin ab (app/api/seite.py); die Sperre
-# hier erspart nur den Weg über die Fehlermeldung.
 _HINWEIS_DOMAIN = "ohne https://, zum Beispiel meine-schule.de"
-_HINWEIS_DOMAIN_GESPERRT = (
-    "Änderbar nur im abgemeldeten Zustand - bitte zuerst abmelden."
-)
 
 
 def mit_rueckfrage(eltern: tk.Misc, speichern: Callable[[bool], str]) -> str | None:
@@ -46,9 +43,39 @@ def mit_rueckfrage(eltern: tk.Misc, speichern: Callable[[bool], str]) -> str | N
         return speichern(True)
 
 
+def _schrift(*, groesse: int = 0, fett: bool = False) -> tkfont.Font:
+    """Die Systemschrift, abgewandelt.
+
+    Nicht ``("TkDefaultFont", 12, "bold")``: als Tupel ist das ein Familienname,
+    den es nicht gibt, und Tk nimmt dann irgendeine Ersatzschrift.
+    """
+    schrift = tkfont.nametofont("TkDefaultFont").copy()
+    if groesse:
+        schrift.configure(size=groesse)
+    if fett:
+        schrift.configure(weight="bold")
+    return schrift
+
+
+def _ueberschrift(rahmen: ttk.Frame, text: str = _TITEL) -> ttk.Label:
+    kopf = ttk.Label(rahmen, text=text, style="Ueberschrift.TLabel")
+    kopf.grid(row=0, column=0, columnspan=3, sticky="w")
+    return kopf
+
+
 class Hauptfenster:
-    """Ein Fenster mit drei Ansichten: die Domain beim ersten Start, die Bedienung
-    und (hinterm Zahnrad) die Einstellungen."""
+    """Ein Fenster, vier Seiten, ein gemeinsamer Fuß mit „Beenden“.
+
+    - Start: „Das Programm startet“, bis der Server lauscht.
+    - Domain: beim ersten Start, sonst über „Ändern“ auf der Anmeldeseite.
+    - Anmeldung: Domain, Benutzername und Passwort.
+    - Sitzung: wer angemeldet ist, der Ordner der Mappen und „Seite öffnen“.
+
+    Die Domain lässt sich nur auf der Anmeldeseite ändern, also nur abgemeldet:
+    der gehaltene IServ-Client meldet sich bei ihr selbsttätig neu an
+    (app/sitzung.py). Der Server weist eine Änderung im angemeldeten Zustand
+    ohnehin ab (app/api/seite.py); das Fenster bietet sie dort nur nicht an.
+    """
 
     def __init__(self, steuerung: Fenstersteuerung | None = None, *,
                  version: str = "") -> None:
@@ -56,31 +83,41 @@ class Hauptfenster:
         # "Das Programm startet", bis bereit() oder startfehler() kommt.
         self._steuerung = steuerung
         self.wurzel = tk.Tk()
-        self.wurzel.title("Schulbuchausleihe — Bestand")
+        self.wurzel.title(_TITEL)
         self.wurzel.minsize(520, 360)
         self.wurzel.protocol("WM_DELETE_WINDOW", self._beenden)
+        stil = ttk.Style(self.wurzel)
+        stil.configure("Ueberschrift.TLabel", font=_schrift(groesse=12, fett=True))
+        stil.configure("Fett.TLabel", font=_schrift(fett=True))
 
         self._version = version
         self._benutzer = tk.StringVar()
         self._passwort = tk.StringVar()
         self._server = tk.StringVar()
-        self._ordner = tk.StringVar()
         self._angemeldet = False
         self._timer: str | None = None
         self._ladetimer: str | None = None
         self._ladepunkte = 0
-
-        self._ersteinrichtung = ttk.Frame(self.wurzel, padding=_RAND)
-        self._bedienung = ttk.Frame(self.wurzel, padding=_RAND)
-        self._einstellungen = ttk.Frame(self.wurzel, padding=_RAND)
         self._werte: dict[str, Any] = {}
-        self._baue_ersteinrichtung()
-        self._baue_bedienung()
-        self._baue_einstellungen()
-        self._zeige(self._bedienung)
+        self._erststart = False
+
+        # Der Fuß wird zuerst gepackt, damit er beim Verkleinern nicht als
+        # Erstes aus dem Fenster fällt: "Beenden" muss immer erreichbar sein.
+        self._baue_fuss()
+        self._seiten = ttk.Frame(self.wurzel)
+        self._seiten.pack(side="top", fill="both", expand=True)
+        self._startseite = ttk.Frame(self._seiten, padding=_RAND)
+        self._domainseite = ttk.Frame(self._seiten, padding=_RAND)
+        self._anmeldeseite = ttk.Frame(self._seiten, padding=_RAND)
+        self._sitzungsseite = ttk.Frame(self._seiten, padding=_RAND)
+        self._seite: ttk.Frame = self._startseite
+        self._baue_startseite()
+        self._baue_domainseite()
+        self._baue_anmeldeseite()
+        self._baue_sitzungsseite()
+        self._zeige(self._startseite)
 
         if steuerung is None:
-            self._setze_bedienbar(False)
             self._zeige_ladehinweis()
         else:
             self.bereit(steuerung)
@@ -96,36 +133,27 @@ class Hauptfenster:
         return self._steuerung
 
     def bereit(self, steuerung: Fenstersteuerung) -> None:
-        """Der Server lauscht: Knöpfe frei, Einstellungen und Anmeldestand holen."""
+        """Der Server lauscht: Einstellungen und Anmeldestand holen, Seite wählen."""
         self._steuerung = steuerung
         self._stoppe_ladehinweis()
-        self._zeile_status.configure(text="")
-        self._setze_bedienbar(True)
         self._lade_einstellungen()
         self._aktualisiere_status()
         if self.steuerung.einrichtungsschritt(self._werte) == "domain":
-            self._zeige(self._ersteinrichtung)
-            self._feld_erstdomain.focus_set()
+            self._zeige_domainseite(erststart=True)
         else:
-            self._feld_benutzer.focus_set()
+            self._zeige_anmeldestand()
 
     def startfehler(self, text: str) -> None:
         """Der Start ist gescheitert. Bedienbar bleibt nur "Beenden"."""
         self._stoppe_ladehinweis()
-        self._zeile_status.configure(text="Das Programm konnte nicht starten.")
+        self._zeile_start.configure(text="Das Programm konnte nicht starten.")
         self._melde(text, fehler=True)
-
-    def _setze_bedienbar(self, bedienbar: bool) -> None:
-        zustand = "normal" if bedienbar else "disabled"
-        for knopf in (self._knopf_anmelden, self._knopf_seite, self._knopf_zahnrad,
-                      self._knopf_ordner, self._feld_benutzer, self._feld_passwort):
-            knopf.configure(state=zustand)
 
     def _zeige_ladehinweis(self) -> None:
         # Die wandernden Punkte zeigen, dass noch etwas passiert - ein
         # stehender Text sähe nach wenigen Sekunden aus wie ein Hänger.
         self._ladepunkte = self._ladepunkte % 3 + 1
-        self._zeile_status.configure(
+        self._zeile_start.configure(
             text="Das Programm startet, bitte einen Moment warten" + "." * self._ladepunkte)
         self._ladetimer = self.wurzel.after(400, self._zeige_ladehinweis)
 
@@ -136,156 +164,147 @@ class Hauptfenster:
 
     # ── Aufbau ───────────────────────────────────────────────────────────────
 
-    def _baue_ersteinrichtung(self) -> None:
-        """Beim ersten Start: nur die Domain der Schule, sonst nichts."""
-        rahmen = self._ersteinrichtung
+    def _baue_fuss(self) -> None:
+        fuss = ttk.Frame(self.wurzel, padding=(_RAND, 0, _RAND, _RAND))
+        fuss.pack(side="bottom", fill="x")
+        fuss.columnconfigure(0, weight=1)
+        self._zeile_meldung = ttk.Label(fuss, text="", wraplength=490, justify="left",
+                                        foreground=_ROT)
+        self._zeile_meldung.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        ttk.Separator(fuss).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        ttk.Label(fuss, text=f"Version {self._version}" if self._version else "",
+                  foreground=_GRAU).grid(row=2, column=0, sticky="w")
+        self._knopf_beenden = ttk.Button(fuss, text="Beenden", command=self._beenden)
+        self._knopf_beenden.grid(row=2, column=1, sticky="e")
+
+    def _baue_startseite(self) -> None:
+        rahmen = self._startseite
+        _ueberschrift(rahmen)
+        self._zeile_start = ttk.Label(rahmen, text="", wraplength=490, justify="left")
+        self._zeile_start.grid(row=1, column=0, sticky="w", pady=(_RAND, 0))
+
+    def _baue_domainseite(self) -> None:
+        """Nur die Domain der Schule: beim ersten Start und zum Ändern."""
+        rahmen = self._domainseite
         rahmen.columnconfigure(0, weight=1)
-        ttk.Label(rahmen, text="Willkommen", font=("TkDefaultFont", 12, "bold")).grid(
-            row=0, column=0, sticky="w")
-        ttk.Label(rahmen, wraplength=480, justify="left",
-                  text="Bitte zuerst die IServ-Adresse der Schule eingeben. Sie wird "
-                       "gespeichert und lässt sich später über das Zahnrad ändern.").grid(
-            row=1, column=0, sticky="w", pady=(8, 0))
-        self._feld_erstdomain = ttk.Entry(rahmen, textvariable=self._server)
-        self._feld_erstdomain.grid(row=2, column=0, sticky="ew", pady=(_RAND, 0))
-        self._feld_erstdomain.bind("<Return>", lambda _ereignis: self._speichere_erstdomain())
-        ttk.Label(rahmen, text=_HINWEIS_DOMAIN, foreground="#777").grid(
+        self._kopf_domain = _ueberschrift(rahmen, "Willkommen")
+        self._text_domain = ttk.Label(rahmen, wraplength=490, justify="left", text="")
+        self._text_domain.grid(row=1, column=0, sticky="w", pady=(8, 0))
+        self._feld_domain = ttk.Entry(rahmen, textvariable=self._server)
+        self._feld_domain.grid(row=2, column=0, sticky="ew", pady=(_RAND, 0))
+        self._feld_domain.bind("<Return>", lambda _ereignis: self._speichere_domain())
+        ttk.Label(rahmen, text=_HINWEIS_DOMAIN, foreground=_GRAU).grid(
             row=3, column=0, sticky="w")
-        ttk.Button(rahmen, text="Weiter", command=self._speichere_erstdomain).grid(
-            row=4, column=0, sticky="w", pady=(_RAND, 0))
-        self._zeile_erstmeldung = ttk.Label(rahmen, text="", wraplength=480, justify="left",
-                                            foreground="#a11")
-        self._zeile_erstmeldung.grid(row=5, column=0, sticky="w", pady=(8, 0))
-        rahmen.rowconfigure(6, weight=1)
-        ttk.Button(rahmen, text="Beenden", command=self._beenden).grid(
-            row=7, column=0, sticky="e")
+        knoepfe = ttk.Frame(rahmen)
+        knoepfe.grid(row=4, column=0, sticky="w", pady=(_RAND, 0))
+        self._knopf_domain = ttk.Button(knoepfe, text="Weiter", command=self._speichere_domain)
+        self._knopf_domain.grid(row=0, column=0, sticky="w")
+        self._knopf_domain_zurueck = ttk.Button(knoepfe, text="Zurück",
+                                                command=self._domain_zurueck)
+        self._knopf_domain_zurueck.grid(row=0, column=1, sticky="w", padx=(8, 0))
 
-    def _baue_bedienung(self) -> None:
-        rahmen = self._bedienung
+    def _baue_anmeldeseite(self) -> None:
+        rahmen = self._anmeldeseite
         rahmen.columnconfigure(1, weight=1)
+        _ueberschrift(rahmen)
 
-        kopf = ttk.Label(rahmen, text="Schulbuchausleihe — Bestand",
-                         font=("TkDefaultFont", 12, "bold"))
-        kopf.grid(row=0, column=0, columnspan=2, sticky="w")
-        self._knopf_zahnrad = ttk.Button(rahmen, text="⚙", width=3,
-                                         command=self._zeige_einstellungen)
-        self._knopf_zahnrad.grid(row=0, column=2, sticky="e")
+        self._zeile_server = ttk.Label(rahmen, text="IServ: —")
+        self._zeile_server.grid(row=1, column=0, columnspan=2, sticky="w", pady=(_RAND, 0))
+        ttk.Button(rahmen, text="Ändern…",
+                   command=lambda: self._zeige_domainseite(erststart=False)).grid(
+            row=1, column=2, sticky="e", pady=(_RAND, 0))
 
-        self._zeile_server = ttk.Label(rahmen, text="Server: —")
-        self._zeile_server.grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        self._zeile_ordner = ttk.Label(rahmen, text="Ordner: —", wraplength=380, justify="left")
-        self._zeile_ordner.grid(row=2, column=0, columnspan=2, sticky="w")
-        self._knopf_ordner = ttk.Button(rahmen, text="Ordner wählen…",
-                                        command=self._waehle_iserv_ordner)
-        self._knopf_ordner.grid(row=2, column=2, sticky="e")
-        self._zeile_mappe = ttk.Label(rahmen, text="Bestandsmappe: —", wraplength=460, justify="left")
-        self._zeile_mappe.grid(row=3, column=0, columnspan=3, sticky="w")
+        ttk.Separator(rahmen).grid(row=2, column=0, columnspan=3, sticky="ew", pady=_RAND)
 
-        ttk.Separator(rahmen).grid(row=4, column=0, columnspan=3, sticky="ew", pady=_RAND)
-
-        ttk.Label(rahmen, text="IServ-Benutzername").grid(row=5, column=0, sticky="w")
+        ttk.Label(rahmen, text="IServ-Benutzername").grid(row=3, column=0, sticky="w")
         self._feld_benutzer = ttk.Entry(rahmen, textvariable=self._benutzer)
-        self._feld_benutzer.grid(row=5, column=1, columnspan=2, sticky="ew", padx=(8, 0))
-        ttk.Label(rahmen, text="Passwort").grid(row=6, column=0, sticky="w", pady=(4, 0))
+        self._feld_benutzer.grid(row=3, column=1, columnspan=2, sticky="ew", padx=(8, 0))
+        ttk.Label(rahmen, text="Passwort").grid(row=4, column=0, sticky="w", pady=(4, 0))
         self._feld_passwort = ttk.Entry(rahmen, textvariable=self._passwort, show="•")
-        self._feld_passwort.grid(row=6, column=1, columnspan=2, sticky="ew",
+        self._feld_passwort.grid(row=4, column=1, columnspan=2, sticky="ew",
                                  padx=(8, 0), pady=(4, 0))
         self._feld_passwort.bind("<Return>", lambda _ereignis: self._anmelden())
+        self._feld_benutzer.bind("<Return>", lambda _ereignis: self._feld_passwort.focus_set())
 
         self._knopf_anmelden = ttk.Button(rahmen, text="Anmelden", command=self._anmelden)
-        self._knopf_anmelden.grid(row=7, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+        self._knopf_anmelden.grid(row=5, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
 
-        self._zeile_status = ttk.Label(rahmen, text="", wraplength=460, justify="left")
-        self._zeile_status.grid(row=8, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        self._zeile_meldung = ttk.Label(rahmen, text="", wraplength=460, justify="left",
-                                        foreground="#a11")
-        self._zeile_meldung.grid(row=9, column=0, columnspan=3, sticky="w")
+    def _baue_sitzungsseite(self) -> None:
+        rahmen = self._sitzungsseite
+        rahmen.columnconfigure(0, weight=1)
+        _ueberschrift(rahmen)
 
-        rahmen.rowconfigure(10, weight=1)
-        fuss = ttk.Frame(rahmen)
-        fuss.grid(row=11, column=0, columnspan=3, sticky="ew", pady=(_RAND, 0))
-        fuss.columnconfigure(0, weight=1)
-        self._knopf_seite = ttk.Button(fuss, text="Seite öffnen", command=self._seite_oeffnen)
-        self._knopf_seite.grid(row=0, column=0, sticky="w")
-        ttk.Button(fuss, text="Beenden", command=self._beenden).grid(row=0, column=1, sticky="e")
-        if self._version:
-            ttk.Label(fuss, text=f"Version {self._version}", foreground="#777").grid(
-                row=1, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self._zeile_angemeldet = ttk.Label(rahmen, text="")
+        self._zeile_angemeldet.grid(row=1, column=0, sticky="w", pady=(_RAND, 0))
+        self._knopf_abmelden = ttk.Button(rahmen, text="Abmelden", command=self._abmelden)
+        self._knopf_abmelden.grid(row=1, column=1, sticky="e", pady=(_RAND, 0))
+        self._zeile_restzeit = ttk.Label(rahmen, text="", foreground=_GRAU)
+        self._zeile_restzeit.grid(row=2, column=0, columnspan=2, sticky="w")
 
-    def _baue_einstellungen(self) -> None:
-        rahmen = self._einstellungen
-        rahmen.columnconfigure(1, weight=1)
+        ttk.Separator(rahmen).grid(row=3, column=0, columnspan=2, sticky="ew", pady=_RAND)
 
-        ttk.Label(rahmen, text="Einstellungen",
-                  font=("TkDefaultFont", 12, "bold")).grid(row=0, column=0, columnspan=3,
-                                                           sticky="w")
-        ttk.Label(rahmen, text="IServ-Server").grid(row=1, column=0, sticky="w", pady=(_RAND, 0))
-        self._feld_server = ttk.Entry(rahmen, textvariable=self._server)
-        self._feld_server.grid(
-            row=1, column=1, columnspan=2, sticky="ew", padx=(8, 0), pady=(_RAND, 0))
-        self._hinweis_server = ttk.Label(rahmen, text=_HINWEIS_DOMAIN, wraplength=460,
-                                         justify="left", foreground="#777")
-        self._hinweis_server.grid(row=2, column=1, columnspan=2, sticky="w", padx=(8, 0))
+        ttk.Label(rahmen, text="Ordner der Mappen").grid(row=4, column=0, sticky="w")
+        self._knopf_ordner = ttk.Button(rahmen, text="Ordner wählen…",
+                                        command=self._waehle_iserv_ordner)
+        self._knopf_ordner.grid(row=4, column=1, rowspan=2, sticky="ne")
+        self._zeile_ordner = ttk.Label(rahmen, text="—", wraplength=360, justify="left",
+                                       style="Fett.TLabel")
+        self._zeile_ordner.grid(row=5, column=0, sticky="w", pady=(2, 0))
+        self._zeile_mappe = ttk.Label(rahmen, text="", wraplength=490, justify="left",
+                                      foreground=_GRAU)
+        self._zeile_mappe.grid(row=6, column=0, columnspan=2, sticky="w", pady=(2, 0))
 
-        ttk.Button(rahmen, text="Server speichern", command=self._speichere_domain).grid(
-            row=3, column=1, sticky="w", padx=(8, 0), pady=(4, 0))
+        ttk.Separator(rahmen).grid(row=7, column=0, columnspan=2, sticky="ew", pady=_RAND)
 
-        ttk.Label(rahmen, text="Ordner der Mappen").grid(row=4, column=0, sticky="nw",
-                                                        pady=(_RAND, 0))
-        self._zeile_einstellungsort = ttk.Label(rahmen, text="—", wraplength=380,
-                                                justify="left")
-        self._zeile_einstellungsort.grid(row=4, column=1, columnspan=2, sticky="w",
-                                         padx=(8, 0), pady=(_RAND, 0))
-        knoepfe = ttk.Frame(rahmen)
-        knoepfe.grid(row=5, column=1, columnspan=2, sticky="w", padx=(8, 0), pady=(4, 0))
-        ttk.Button(knoepfe, text="Im IServ wählen…", command=self._waehle_iserv_ordner).grid(
-            row=0, column=0, sticky="w")
-        ttk.Button(knoepfe, text="Auf diesem Rechner…", command=self._waehle_ordner).grid(
-            row=0, column=1, sticky="w", padx=(8, 0))
-        ttk.Label(rahmen, text="Die Excel-Datei darin findet das Programm selbst. Für den "
-                               "IServ bitte vorher anmelden.",
-                  foreground="#777", wraplength=380, justify="left").grid(
-            row=6, column=1, columnspan=2, sticky="w", padx=(8, 0))
+        self._knopf_seite = ttk.Button(rahmen, text="Seite öffnen", command=self._seite_oeffnen)
+        self._knopf_seite.grid(row=8, column=0, sticky="w")
 
-        self._zeile_einstellungsmeldung = ttk.Label(rahmen, text="", wraplength=460,
-                                                    justify="left")
-        self._zeile_einstellungsmeldung.grid(row=7, column=0, columnspan=3, sticky="w",
-                                            pady=(_RAND, 0))
+    def _zeige(self, seite: ttk.Frame) -> None:
+        for rahmen in (self._startseite, self._domainseite, self._anmeldeseite,
+                       self._sitzungsseite):
+            rahmen.pack_forget()
+        seite.pack(fill="both", expand=True)
+        self._seite = seite
 
-        rahmen.rowconfigure(8, weight=1)
-        fuss = ttk.Frame(rahmen)
-        fuss.grid(row=9, column=0, columnspan=3, sticky="ew")
-        fuss.columnconfigure(0, weight=1)
-        ttk.Button(fuss, text="Zurück", command=self._zeige_bedienung).grid(
-            row=0, column=1, sticky="e")
+    def _zeige_anmeldestand(self) -> None:
+        """Die Anmeldeseite oder, wenn jemand angemeldet ist, die Sitzungsseite."""
+        if self._angemeldet:
+            self._zeige(self._sitzungsseite)
+        else:
+            self._zeige(self._anmeldeseite)
+            (self._feld_passwort if self._benutzer.get() else self._feld_benutzer).focus_set()
 
-    def _zeige(self, rahmen: ttk.Frame) -> None:
-        self._ersteinrichtung.pack_forget()
-        self._bedienung.pack_forget()
-        self._einstellungen.pack_forget()
-        rahmen.pack(fill="both", expand=True)
+    def _zeige_domainseite(self, *, erststart: bool) -> None:
+        self._melde("", fehler=False)
+        self._erststart = erststart
+        if erststart:
+            self._kopf_domain.configure(text="Willkommen")
+            self._text_domain.configure(
+                text="Bitte zuerst die IServ-Adresse der Schule eingeben. Sie wird "
+                     "gespeichert und lässt sich später auf der Anmeldeseite ändern.")
+            self._knopf_domain.configure(text="Weiter")
+            self._knopf_domain_zurueck.grid_remove()
+        else:
+            self._kopf_domain.configure(text="IServ-Adresse ändern")
+            self._text_domain.configure(
+                text="Die IServ-Adresse der Schule. Sie muss normalerweise nie "
+                     "geändert werden.")
+            self._knopf_domain.configure(text="Speichern")
+            self._knopf_domain_zurueck.grid()
+        self._zeige(self._domainseite)
+        self._feld_domain.focus_set()
+        self._feld_domain.icursor("end")
 
     # ── Knöpfe ───────────────────────────────────────────────────────────────
 
     def _melde(self, text: str, *, fehler: bool) -> None:
-        self._zeile_meldung.configure(text=text, foreground="#a11" if fehler else "#161")
-
-    def _versuch(self, aufgabe: Callable[[], str]) -> None:
-        """Führt eine Steuerungsmethode aus und zeigt Text oder Fehler in derselben Zeile."""
-        try:
-            self._melde(aufgabe(), fehler=False)
-        except FensterFehler as exc:
-            self._melde(str(exc), fehler=True)
+        self._zeile_meldung.configure(text=text, foreground=_ROT if fehler else _GRUEN)
 
     def _anmelden(self) -> None:
-        if self._angemeldet:
-            self._versuch(self.steuerung.abmelden)
-            self._aktualisiere_status()
-            return
         benutzer, passwort = self._benutzer.get(), self._passwort.get()
         seite_war_offen = self.steuerung.seite_geoeffnet
         try:
-            zeile = self.steuerung.anmelden(benutzer, passwort)
+            self.steuerung.anmelden(benutzer, passwort)
         except FensterFehler as exc:
             self._melde(str(exc), fehler=True)
             return
@@ -300,9 +319,9 @@ class Hauptfenster:
             self._melde("Die Seite wurde im Browser geöffnet.", fehler=False)
         else:
             self._melde("", fehler=False)
-        self._setze_status(zeile, angemeldet=True)
         self._aktualisiere_status()
         self._lade_einstellungen()
+        self._zeige_anmeldestand()
         schritt = self.steuerung.einrichtungsschritt(self._werte)
         if schritt == "ordner":
             # Erste Anmeldung ohne Ordner: gleich fragen, wo gespeichert wird.
@@ -315,6 +334,17 @@ class Hauptfenster:
                 einleitung="Der eingestellte Ordner ist noch nicht als Ordner des Dashboards "
                            "gekennzeichnet. Bitte ihn (oder einen anderen) wählen und die "
                            "Frage mit „Ja“ beantworten.")
+
+    def _abmelden(self) -> None:
+        try:
+            self._melde(self.steuerung.abmelden(), fehler=False)
+        except FensterFehler as exc:
+            self._melde(str(exc), fehler=True)
+        # Vor dem Statustakt, damit er das nicht als abgelaufene Anmeldung meldet.
+        self._angemeldet = False
+        self._aktualisiere_status()
+        self._lade_einstellungen()
+        self._zeige_anmeldestand()
 
     def _seite_oeffnen(self) -> None:
         self.steuerung.seite_oeffnen()
@@ -342,70 +372,38 @@ class Hauptfenster:
             self._timer = None
         self.wurzel.destroy()
 
-    def _einstellungsmeldung(self, aufgabe: Callable[[], str]) -> bool:
-        try:
-            zeile = aufgabe()
-        except FensterFehler as exc:
-            self._zeile_einstellungsmeldung.configure(text=str(exc), foreground="#a11")
-            return False
-        self._zeile_einstellungsmeldung.configure(text=zeile, foreground="#161")
-        self._lade_einstellungen()
-        return True
-
-    def _waehle_ordner(self) -> None:
-        """Ein Ordner auf diesem Rechner (Netzlaufwerk) - der Weg von vor WebDAV."""
-        gewaehlt = filedialog.askdirectory(
-            parent=self.wurzel,
-            title="Ordner des Dashboards wählen",
-            initialdir=self._ordner.get() or None,
-            mustexist=True,
-        )
-        if gewaehlt:
-            self._ordner.set(gewaehlt)
-            self._einstellungsmeldung(lambda: mit_rueckfrage(
-                self.wurzel, lambda ja: self.steuerung.speichere_lokalen_ordner(
-                    gewaehlt, kennzeichnen=ja)) or "Nicht gespeichert.")
-
     def _waehle_iserv_ordner(self, einleitung: str = "") -> None:
         if not self._angemeldet:
-            text = "Für die Ordner im IServ bitte zuerst anmelden."
-            self._melde(text, fehler=True)
-            self._zeile_einstellungsmeldung.configure(text=text, foreground="#a11")
+            self._melde("Für die Ordner im IServ bitte zuerst anmelden.", fehler=True)
             return
 
         def gewaehlt(zeile: str) -> None:
             self._melde(zeile, fehler=False)
-            self._zeile_einstellungsmeldung.configure(text=zeile, foreground="#161")
             self._lade_einstellungen()
 
         IservOrdnerDialog(self.wurzel, self.steuerung, gewaehlt, einleitung=einleitung,
                           aktuell=str(self._werte.get("webdav_ordner") or ""))
 
     def _speichere_domain(self) -> None:
-        self._einstellungsmeldung(lambda: self.steuerung.speichere_domain(self._server.get()))
-
-    def _speichere_erstdomain(self) -> None:
         try:
-            self.steuerung.speichere_domain(self._server.get())
+            zeile = self.steuerung.speichere_domain(self._server.get())
         except FensterFehler as exc:
-            self._zeile_erstmeldung.configure(text=str(exc))
+            self._melde(str(exc), fehler=True)
             return
-        self._zeile_erstmeldung.configure(text="")
+        self._melde("" if self._erststart else zeile, fehler=False)
         self._lade_einstellungen()
-        self._zeige(self._bedienung)
-        self._feld_benutzer.focus_set()
+        self._zeige_anmeldestand()
 
-    def _zeige_einstellungen(self) -> None:
-        self._zeile_einstellungsmeldung.configure(text="")
-        self._zeige(self._einstellungen)
-
-    def _zeige_bedienung(self) -> None:
-        self._zeige(self._bedienung)
+    def _domain_zurueck(self) -> None:
+        """Verwirft die Eingabe: im Feld steht wieder die gespeicherte Domain."""
+        self._melde("", fehler=False)
+        self._server.set(str(self._werte.get("server") or ""))
+        self._zeige_anmeldestand()
 
     # ── Anzeige ──────────────────────────────────────────────────────────────
 
     def _lade_einstellungen(self) -> None:
-        """Holt Server, Ordner und gefundene Mappe und belegt beide Ansichten vor."""
+        """Holt Server, Ordner und gefundene Mappe und belegt die Seiten vor."""
         try:
             werte: dict[str, Any] = self.steuerung.einstellungen()
         except FensterFehler as exc:
@@ -413,42 +411,39 @@ class Hauptfenster:
             return
         self._werte = werte
         self._server.set(str(werte.get("server") or ""))
-        self._ordner.set(str(werte.get("ordner") or ""))
-        ort = self.steuerung.ortzeile(werte)
-        self._zeile_server.configure(text=f"Server: {werte.get('server') or '—'}")
-        self._zeile_ordner.configure(text=f"Ordner: {ort}")
-        self._zeile_einstellungsort.configure(text=ort)
+        self._zeile_server.configure(text=f"IServ: {werte.get('server') or '—'}")
+        self._zeile_ordner.configure(text=self.steuerung.ortzeile(werte))
         self._zeile_mappe.configure(
             text=f"Bestandsmappe: {self.steuerung.mappenzeile(werte, angemeldet=self._angemeldet)}")
-
-    def _setze_status(self, zeile: str, *, angemeldet: bool) -> None:
-        self._angemeldet = angemeldet
-        self._zeile_status.configure(text=zeile)
-        self._knopf_anmelden.configure(text="Abmelden" if angemeldet else "Anmelden")
-        zustand = "disabled" if angemeldet else "normal"
-        self._feld_benutzer.configure(state=zustand)
-        self._feld_passwort.configure(state=zustand)
-        self._feld_server.configure(state=zustand)
-        self._hinweis_server.configure(
-            text=_HINWEIS_DOMAIN_GESPERRT if angemeldet else _HINWEIS_DOMAIN,
-            foreground="#a60" if angemeldet else "#777",
-        )
 
     def _aktualisiere_status(self) -> None:
         """Fragt den Anmeldestand und plant die nächste Abfrage.
 
         Der Takt macht das Verfallen sichtbar, ohne es zu verhindern:
         ``GET /api/anmeldung`` gilt ausdrücklich nicht als Benutzung (siehe
-        ``app/api/abruf.py``), sonst liefe das Zeitschloss nie ab.
+        ``app/api/abruf.py``), sonst liefe das Zeitschloss nie ab. Verfällt die
+        Anmeldung, wechselt das Fenster selbst zurück auf die Anmeldeseite.
         """
+        if self._timer is not None:
+            # Auch nach dem Anmelden aufgerufen: ohne das liefe danach ein
+            # zweiter Takt neben dem ersten her.
+            self.wurzel.after_cancel(self._timer)
+            self._timer = None
         try:
             status = self.steuerung.anmeldestatus()
         except FensterFehler as exc:
             self._melde(str(exc), fehler=True)
         else:
-            self._setze_status(
-                self.steuerung.statuszeile(status), angemeldet=bool(status.get("angemeldet")),
-            )
+            war_angemeldet = self._angemeldet
+            self._angemeldet = bool(status.get("angemeldet"))
+            self._zeile_angemeldet.configure(text=self.steuerung.anmeldezeile(status))
+            self._zeile_restzeit.configure(text=self.steuerung.restzeile(status))
+            if war_angemeldet and not self._angemeldet:
+                self._melde("Die Anmeldung ist abgelaufen. Bitte neu anmelden.", fehler=True)
+            ziel = self._sitzungsseite if self._angemeldet else self._anmeldeseite
+            # Nur beim Wechsel: sonst spränge der Fokus alle 15 s ins Passwortfeld.
+            if self._seite in (self._anmeldeseite, self._sitzungsseite) and self._seite is not ziel:
+                self._zeige_anmeldestand()
         self._timer = self.wurzel.after(STATUS_TAKT_MS, self._aktualisiere_status)
 
     def laufen(self) -> None:

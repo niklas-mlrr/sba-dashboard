@@ -1,4 +1,4 @@
-"""Das Programmfenster: anmelden, Seite öffnen, beenden, einstellen.
+"""Das Programmfenster: Domain, anmelden, Ordner wählen, Seite öffnen, beenden.
 
 ## Warum es das gibt
 
@@ -176,13 +176,13 @@ class Fenstersteuerung:
             raise FensterFehler(antwort.fehlertext)
         if self._seite_nach_anmeldung and not self.seite_geoeffnet:
             self.seite_oeffnen()
-        return self.statuszeile(antwort.koerper)
+        return self.anmeldezeile(antwort.koerper)
 
     def abmelden(self) -> str:
         antwort = self._ruf("api/anmeldung", "DELETE")
         if not antwort.ok:
             raise FensterFehler(antwort.fehlertext)
-        return self.statuszeile(antwort.koerper)
+        return "Abgemeldet."
 
     def anmeldestatus(self) -> dict[str, Any]:
         antwort = self._ruf("api/anmeldung")
@@ -191,21 +191,25 @@ class Fenstersteuerung:
         return antwort.koerper
 
     @staticmethod
-    def statuszeile(status: dict[str, Any]) -> str:
-        """Der angezeigte Satz zum Anmeldestand.
+    def anmeldezeile(status: dict[str, Any]) -> str:
+        """Wer angemeldet ist - die Zeile über "Abmelden"."""
+        if not status.get("angemeldet"):
+            return "Nicht angemeldet."
+        return f"Angemeldet als {status.get('benutzer') or 'unbekannt'}"
+
+    @staticmethod
+    def restzeile(status: dict[str, Any]) -> str:
+        """Wann die Anmeldung verfällt, oder leer, wenn der Server es nicht sagt.
 
         Die Restzeit wird in Minuten **aufgerundet** angezeigt: "verfällt in
         0 Minuten" wäre für 20 Sekunden Restzeit die unfreundlichste aller
         wahren Aussagen.
         """
-        if not status.get("angemeldet"):
-            return "Nicht angemeldet. Ein Abruf ist erst nach der Anmeldung möglich."
-        benutzer = status.get("benutzer") or "unbekannt"
         rest = status.get("verfaellt_in")
-        if not isinstance(rest, (int, float)):
-            return f"Angemeldet als {benutzer}."
+        if not status.get("angemeldet") or not isinstance(rest, (int, float)):
+            return ""
         minuten = max(1, -(-int(rest) // 60))
-        return f"Angemeldet als {benutzer} — verfällt in {minuten} Minuten ohne Benutzung."
+        return f"Verfällt in {minuten} Minuten ohne Benutzung."
 
     # ── Einstellungen ────────────────────────────────────────────────────────
 
@@ -253,19 +257,12 @@ class Fenstersteuerung:
         self._speichere({"server": server.strip()})
         return f"Gespeichert. Server: {server.strip()}"
 
-    def speichere_lokalen_ordner(self, ordner: str, *, kennzeichnen: bool = False) -> str:
-        """Ein Ordner auf diesem Rechner (Netzlaufwerk). Gibt die Zeile mit der Mappe zurück.
+    def waehle_iserv_ordner(self, pfad: str, *, kennzeichnen: bool = False) -> str:
+        """Ein Ordner im IServ. Gibt die Zeile mit der Mappe zurück.
 
         Trägt er noch keine Kennungsdatei, kommt :class:`Rueckfrage`; mit
         ``kennzeichnen`` wird er zum Ordner des Dashboards.
         """
-        if not ordner.strip():
-            raise FensterFehler("Bitte einen Ordner wählen.")
-        return self._gespeichert(self._speichere(
-            {"ordner": ordner.strip(), "kennzeichnen": kennzeichnen}))
-
-    def waehle_iserv_ordner(self, pfad: str, *, kennzeichnen: bool = False) -> str:
-        """Ein Ordner im IServ - sonst wie :meth:`speichere_lokalen_ordner`."""
         return self._gespeichert(self._speichere(
             {"webdav_ordner": pfad, "kennzeichnen": kennzeichnen}))
 

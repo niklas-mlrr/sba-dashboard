@@ -56,13 +56,14 @@ mit der Liste von selbst. Ohne Anmeldung öffnet **Seite öffnen** die Liste.
 
 Das Programmfenster ist die Schaltzentrale. Darin:
 
-| Feld oder Knopf | Wofür |
-|-----------------|-------|
-| Benutzername, Passwort, **Anmelden** | Die IServ-Anmeldung für den Abruf (Abschnitt 5) |
-| **Seite öffnen** | Öffnet die Liste im Browser — ohne Anmeldung, oder falls Sie den Tab versehentlich geschlossen haben |
-| **Beenden** | Beendet das Programm sauber |
-| **Ordner wählen…** | Den Ordner im IServ wählen, in dem die Mappen liegen |
-| **⚙** (Zahnrad) | Server und Ordner der Mappen ändern |
+| Feld oder Knopf | Wo | Wofür |
+|-----------------|----|-------|
+| **Ändern…** neben „IServ: …" | Anmeldeseite | Die IServ-Adresse der Schule ändern |
+| Benutzername, Passwort, **Anmelden** | Anmeldeseite | Die IServ-Anmeldung für den Abruf (Abschnitt 5) |
+| „Angemeldet als …", **Abmelden** | nach der Anmeldung | Wer angemeldet ist und wann die Anmeldung verfällt |
+| **Ordner wählen…** | nach der Anmeldung | Den Ordner im IServ wählen, in dem die Mappen liegen; darunter steht der gewählte |
+| **Seite öffnen** | nach der Anmeldung | Öffnet die Liste im Browser, falls Sie den Tab versehentlich geschlossen haben |
+| **Beenden** | immer, unten rechts | Beendet das Programm sauber |
 
 Beim **allerersten Mal** dauert es ein paar Minuten: das Programm richtet sich
 im Benutzerprofil ein und lädt die benötigten Bausteine aus dem Internet. Beim
@@ -93,10 +94,10 @@ Ohne Anmeldung zeigt die Seite deshalb keine Zahlen, sondern „Bitte im
 Programmfenster anmelden"; nach 30 Minuten ohne Arbeit am Dashboard verfällt
 die Anmeldung. Das Passwort wird nirgends gespeichert.
 
-Ändern lässt sich der Ordner jederzeit über **Ordner wählen…** oder das
-**Zahnrad ⚙** („Im IServ wählen…"). Dort gibt es auch noch **Auf diesem
-Rechner…** für einen Ordner auf einem Netzlaufwerk wie früher; es gilt immer
-der zuletzt gewählte Ordner.
+Ändern lässt sich der Ordner nach der Anmeldung jederzeit über **Ordner
+wählen…**; es gilt immer der zuletzt gewählte Ordner. Einen Ordner auf einem
+Netzlaufwerk wählt das Fenster nicht mehr aus. Ein früher so eingestellter
+Ordner wird aber weiter angezeigt und benutzt.
 
 **Wie der Ordner aufgebaut ist.** Im Ordner des Dashboards liegt die Datei
 `sba-dashboard.json` und je Schuljahr ein Ordner, der nur die Jahreszahlen
@@ -119,12 +120,12 @@ trägt und mit dem Schuljahr wechselt. Im Jahresordner nimmt das Programm die
 Mehrjahresbände. Sperrdateien, die Excel beim Öffnen anlegt (`~$…`), übergeht
 es, die Sicherungen im Unterordner `backups` ebenfalls.
 
-Hinter dem Zahnrad steht auch der **IServ-Server** (etwa `iserv-trg-oha.de`) —
-ohne `https://` davor, zum Ändern mit **Server speichern**. Er wird für die
-Anmeldung gebraucht und muss normalerweise nie geändert werden. Ändern lässt er sich nur, solange niemand angemeldet ist:
-im angemeldeten Zustand ist das Feld gesperrt, und darunter steht der Hinweis
-„Änderbar nur im abgemeldeten Zustand". Wer den Server wechseln muss, klickt also
-zuerst in der Bedienansicht auf **Abmelden**.
+Auf der Anmeldeseite steht der **IServ-Server** (etwa `iserv-trg-oha.de`). Mit
+**Ändern…** lässt er sich ändern, ohne `https://` davor. Er wird für die
+Anmeldung gebraucht und muss normalerweise nie geändert werden. Weil
+„Ändern…" nur auf der Anmeldeseite steht, geht das nur, solange niemand
+angemeldet ist. Wer den Server wechseln muss, klickt also zuerst auf
+**Abmelden**.
 
 Das Programm öffnet die gefundene Datei und prüft, ob sie wirklich die
 Bestandsliste ist, bevor es sich den Ordner merkt. Ein falscher Ordner kann den

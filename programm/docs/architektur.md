@@ -720,9 +720,9 @@ nichts mehr mit der Ursache zu tun hat.
 `POST /api/einstellungen` weist eine **abweichende** Domain deshalb mit **409**
 ab, solange jemand angemeldet ist; dieselbe Domain mit einem neuen Ordner bleibt
 erlaubt, sonst könnte niemand die Mappe umstellen, ohne sich abzumelden. Das
-Programmfenster sperrt das Serverfeld im angemeldeten Zustand zusätzlich und
-schreibt den Grund unter das Feld (`app/_fenster_tk.py`) — die Sperre dort ist
-Bequemlichkeit, die Prüfung im Server ist die Zusage. `tests/test_domainsperre.py`
+Programmfenster bietet „Ändern…“ für den Server nur auf der Anmeldeseite an, also
+nur abgemeldet (`app/_fenster_tk.py`) — das ist Bequemlichkeit, die Prüfung im
+Server ist die Zusage. `tests/test_domainsperre.py`
 hält beide Seiten fest.
 
 | Fehler | Status | Klartext |
@@ -1096,8 +1096,9 @@ Entwicklungsrechner hat keinen Bildschirm und die CI auch nicht.
 `tests/test_fenster.py` hängt die Steuerung an einen `TestClient` und prüft jeden
 Weg, den ein Knopf nimmt. Die Tk-Hülle enthält dafür **keine Entscheidung**, nur
 Widgets und Weiterleitungen — sie ist deshalb aus der Abdeckungsmessung
-ausgenommen (`pyproject.toml`, mit Begründung), und ein einzelner Test baut
-trotzdem ein echtes Fenster, wo es einen Bildschirm gibt.
+ausgenommen (`pyproject.toml`, mit Begründung), und einige Tests bauen
+trotzdem ein echtes Fenster, wo es einen Bildschirm gibt (lokal unter
+`xvfb-run`).
 
 ## Wie hier dokumentiert wird
 

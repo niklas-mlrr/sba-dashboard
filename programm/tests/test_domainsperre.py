@@ -4,9 +4,9 @@ Der Grund liegt in ``app/sitzung.py``: die Anmeldung hält einen ``AusleiheClien
 der an genau eine Domain gebunden ist und sich dort bei einem 401 selbsttätig neu
 anmeldet. Würde die Domain unter ihm gewechselt, arbeitete das Dashboard ab da mit
 einer Anmeldung, die zu keiner Einstellung mehr passt - und niemand sähe, woran es
-liegt. Das Programmfenster sperrt das Feld deshalb (``app/_fenster_tk.py``); hier
-steht, dass auch der Server es abweist, denn die Sperre im Fenster ist nur Bequem-
-lichkeit.
+liegt. Das Programmfenster bietet das Ändern deshalb nur auf der Anmeldeseite an
+(``app/_fenster_tk.py``); hier steht, dass auch der Server es abweist, denn das
+Fenster ist nur Bequemlichkeit.
 """
 from __future__ import annotations
 

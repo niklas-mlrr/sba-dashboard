@@ -116,17 +116,17 @@ Menschen — die frühere Fehlmeldung des Testskripts kam genau daher.
 |---|---------|----------|----------|
 | A1 | `START.bat` doppelklicken | Fenster öffnet sich, keine Admin-Abfrage, keine Firewall-Abfrage | Uhrzeit Start |
 | A2 | Warten, bis der Browser aufgeht | Liste ist sichtbar oder die Einrichtungsseite | **Dauer in Sekunden** |
-| A2b | Das **Programmfenster** ansehen | Es ist da, zeigt Server und Ordner, und die Knöpfe „Seite öffnen" und „Beenden" | ob es lesbar ist, Schriftgröße |
-| A2a | Erster Start ohne Benutzerkonfiguration | Fenster fragt zuerst nach der IServ-Domain; nach „Weiter" Bedienansicht mit „Server: …" | ob der Hinweis „ohne https://" verstanden wird |
+| A2b | Das **Programmfenster** ansehen | Es ist da; abgemeldet: „IServ: …" mit „Ändern…", Benutzername, Passwort, „Anmelden" und unten „Beenden". Angemeldet: „Angemeldet als …" statt der Felder, darunter der Ordner mit „Ordner wählen…", „Seite öffnen" und unten „Beenden" | ob es lesbar ist, Schriftgröße |
+| A2a | Erster Start ohne Benutzerkonfiguration | Fenster fragt zuerst nach der IServ-Domain; nach „Weiter" die Anmeldeseite mit „IServ: …" | ob der Hinweis „ohne https://" verstanden wird |
 | A2b2 | Anmelden, solange kein Ordner eingestellt ist | Ordnerbrowser „Ordner im IServ wählen" geht von selbst auf; oben nur „Eigene Dateien" und „Gruppen"; „Gruppen" selbst nicht wählbar | Dauer bis der Baum steht |
-| A2b3 | Im Browser eine Gruppe aufklappen, den Ordner des Dashboards markieren, „Auswählen" | Unter dem Baum „Ordner des Dashboards (Schuljahre: 2026-2027)"; danach im Fenster „Ordner: IServ › Groups/…" und „Bestandsmappe: …/2026-2027/…". Ist der Ordner noch nicht gekennzeichnet: erst die Frage „Soll er dafür benutzt werden?", nach „Ja" liegt `sba-dashboard.json` darin (Speicherordnung seit 2026-12-09, siehe A2b3a) | Sekunden bis zur Liste im Browser |
+| A2b3 | Im Browser eine Gruppe aufklappen, den Ordner des Dashboards markieren, „Auswählen" | Unter dem Baum „Ordner des Dashboards (Schuljahre: 2026-2027)"; danach im Fenster unter „Ordner der Mappen" „IServ › Groups/…" und „Bestandsmappe: …/2026-2027/…". Ist der Ordner noch nicht gekennzeichnet: erst die Frage „Soll er dafür benutzt werden?", nach „Ja" liegt `sba-dashboard.json` darin (Speicherordnung seit 2026-12-09, siehe A2b3a) | Sekunden bis zur Liste im Browser |
 | A2b3a | Ordner von vorher (Mappe direkt im Ordner, kein `2026-2027`) wählen und mit „Ja" kennzeichnen | Startseite: „Im Ordner des laufenden Schuljahrs liegt noch keine Bestandsmappe" und darunter die losen Dateien. Mappe in IServ in einen neuen Ordner `2026-2027` verschieben, Seite neu laden: Liste ist da | ob die Meldung ohne Erklärung verstanden wird |
 | A2b3b | Im Browser den Ordner `2026-2027` statt des Hauptordners wählen | Kein Nachfragen; Hinweis „Gewählt war der Jahresordner …; eingestellt ist der Ordner darüber" | — |
 | A2b4 | Im Browser „Neuer Ordner…" unter „Eigene Dateien" | Ordner erscheint im Baum und in IServ unter Dateien | — |
 | A2b5 | In der Liste eine `Bestellt`-Zahl ändern (Mappe im IServ-Ordner aus A2b3) | Feld übernimmt den Wert; in IServ neben der Mappe (im Ordner `2026-2027`) `backups/` mit einer Sicherung | **Sekunden bis zur Bestätigung** (gezählt: 11 Anfragen, erwartet rund 3 s; am 2026-12-09 mit 17 Anfragen: 4 s) |
 | A2b6 | Falls es eine Gruppe gibt, in der das Konto nur lesen darf: dort im Browser „Neuer Ordner…" | Meldung „keine Schreibrechte", **nicht** „Passwort falsch"; danach ist man weiter angemeldet | Wortlaut der Meldung |
 | A2b7 | „Aus IServ abrufen" mit der Mappe im IServ-Ordner | Abruf läuft durch; nach dem Neuladen steht oben auf der Seite „Abruf von … Uhr: … Zellen geändert, … Titel nachzubestellen (… Exemplare)." | **Dauer in Sekunden**, den Satz |
-| A2c | Zahnrad ⚙ → „Auf diesem Rechner…" | Windows-Ordnerauswahl geht auf; danach steht der Ordner unter „Ordner der Mappen" | ob der Netzlaufwerk-Ordner darin auffindbar ist |
+| A2c | Abmelden, auf der Anmeldeseite „Ändern…", eine andere Domain eingeben, „Zurück" | Anmeldeseite zeigt wieder die alte Domain; erst „Speichern" ändert sie | — |
 | A3 | `tools\diagnose.py` laufen lassen | Rückgabewert 0 | Bericht anhängen |
 | A4 | Im Bericht: Zeilen „Paket ausleihe" / „Paket bestand" | beide `ok`, Text „installiert" | Textzeile |
 | A5 | Im Bericht: Zeile „PYTHONPATH" | `ok`, „nicht gesetzt" | — |

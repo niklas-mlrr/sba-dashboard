@@ -482,11 +482,11 @@ def test_das_fenster_fragt_beim_ersten_start_nach_der_domain(erststart: TestClie
 
     fenster = Hauptfenster(_steuerung(erststart))
     try:
-        assert fenster._ersteinrichtung.winfo_manager() == "pack"
-        assert fenster._bedienung.winfo_manager() == ""
+        assert fenster._seite is fenster._domainseite
+        assert fenster._knopf_domain_zurueck.winfo_manager() == ""   # nichts zum Zurückgehen
         fenster._server.set("meine-schule.de")
-        fenster._speichere_erstdomain()
-        assert fenster._bedienung.winfo_manager() == "pack"
+        fenster._speichere_domain()
+        assert fenster._seite is fenster._anmeldeseite
         assert "meine-schule.de" in fenster._zeile_server.cget("text")
     finally:
         if fenster._timer is not None:
