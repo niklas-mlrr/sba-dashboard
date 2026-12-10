@@ -50,6 +50,8 @@ dev = [
     # 127.0.0.1 und nur während eines Tests. Nicht im Programm: das spricht
     # mit IServ über requests (app/webdav.py).
     "wsgidav>=4.3,<5",
+    # Verteilt die Suite auf alle Kerne (-n auto in addopts unten).
+    "pytest-xdist>=3.6,<4",
 ]
 
 # Das Geschwister-Layout ist verbindlich: ausleihe-api und sba-dashboard liegen
@@ -92,7 +94,15 @@ testpaths = ["tests"]
 #
 # skip-covered kürzt die Tabelle auf die Dateien mit Lücken; eine Liste voller
 # "100%" ist nur Rauschen über dem, worauf es ankommt.
-addopts = "-q --timeout=300 --timeout-method=thread --cov --cov-report=term-missing:skip-covered"
+#
+# -n auto verteilt die Tests auf so viele Prozesse, wie der Rechner Kerne hat
+# (pytest-xdist). Das geht, weil jeder Test seine Dateien in tmp_path anlegt
+# und jeder WebDAV-Testserver einen freien Port vom System nimmt; der
+# spawn-Kindprozess in test_lock.py startet aus dem jeweiligen Worker heraus.
+# pytest-cov führt die Messungen der Worker am Ende zusammen, die Zahl ist
+# dieselbe wie im seriellen Lauf. Für pdb oder print-Suche im Einzeltest:
+# ``-n0`` schaltet zurück auf einen Prozess.
+addopts = "-q -n auto --timeout=300 --timeout-method=thread --cov --cov-report=term-missing:skip-covered"
 markers = [
     "beide_ablagen: läuft einmal über Dateipfade und einmal über WebDAV (wsgidav, tests/conftest.py)",
     "nur_pfad: nimmt einen Test aus beide_ablagen aus, weil er die Mappe über ihren Pfad prüft",
