@@ -229,16 +229,41 @@ def schreibe_blatt(ws: Worksheet, uebersicht: Uebersicht) -> None:
     """
     _leeren(ws)
     spalten = uebersicht.spalten
-    letzte = 1 + len(spalten)
+    _schreibe_aufgabenfelder(ws, spalten)
 
-    def rechts_von(versatz: int) -> Side:
-        return _DICK if versatz == len(spalten) - 1 else _STRICH
+    # Zeile 2: die Fachnamen, gedreht wie in der Vorlage.
+    _setze(ws, 2, 1, None, rahmen=_rahmen(links=_DICK, rechts=None))
+    for versatz, spalte in enumerate(spalten):
+        _setze(ws, 2, 2 + versatz, spalte.fach,
+               rahmen=_rahmen(links=_links_von(spalten, versatz),
+                              rechts=_rechts_von(spalten, versatz)),
+               ausrichtung=_GEDREHT)
+    ws.row_dimensions[2].height = _HOEHE_FACHZEILE
 
-    def links_von(versatz: int) -> Side:
-        vorher = spalten[versatz - 1].aufgabenfeld if versatz else None
-        return _STRICH if vorher == spalten[versatz].aufgabenfeld else _MITTEL
+    zeile = _ERSTE_DATENZEILE
+    for eintrag in uebersicht.zeilen:
+        _schreibe_jahrgang(ws, zeile, eintrag, spalten)
+        zeile += 1
 
-    # Zeile 1: die Ecke bleibt leer, darüber je Aufgabenfeld eine Kopfzelle.
+    texte = list(uebersicht.legende) + ([uebersicht.herkunft] if uebersicht.herkunft else [])
+    _schreibe_legende(ws, zeile, texte, spalten)
+
+    ws.column_dimensions["A"].width = _BREITE_JAHRGANG
+    for versatz in range(len(spalten)):
+        ws.column_dimensions[get_column_letter(2 + versatz)].width = _BREITE_FACH
+
+
+def _rechts_von(spalten: tuple[Spalte, ...], versatz: int) -> Side:
+    return _DICK if versatz == len(spalten) - 1 else _STRICH
+
+
+def _links_von(spalten: tuple[Spalte, ...], versatz: int) -> Side:
+    vorher = spalten[versatz - 1].aufgabenfeld if versatz else None
+    return _STRICH if vorher == spalten[versatz].aufgabenfeld else _MITTEL
+
+
+def _schreibe_aufgabenfelder(ws: Worksheet, spalten: tuple[Spalte, ...]) -> None:
+    """Zeile 1: die Ecke bleibt leer, darüber je Aufgabenfeld eine Kopfzelle."""
     _setze(ws, 1, 1, None, rahmen=_rahmen(links=_DICK, rechts=None, oben=_DICK))
     versatz = 0
     while versatz < len(spalten):
@@ -248,39 +273,39 @@ def schreibe_blatt(ws: Worksheet, uebersicht: Uebersicht) -> None:
             ende += 1
         for innen in range(versatz, ende + 1):
             _setze(ws, 1, 2 + innen, feld if innen == versatz else None,
-                   rahmen=_rahmen(links=links_von(innen), rechts=rechts_von(innen), oben=_DICK),
+                   rahmen=_rahmen(links=_links_von(spalten, innen),
+                                  rechts=_rechts_von(spalten, innen), oben=_DICK),
                    ausrichtung=_MITTE)
         if ende > versatz:
             ws.merge_cells(start_row=1, start_column=2 + versatz, end_row=1, end_column=2 + ende)
         versatz = ende + 1
 
-    # Zeile 2: die Fachnamen, gedreht wie in der Vorlage.
-    _setze(ws, 2, 1, None, rahmen=_rahmen(links=_DICK, rechts=None))
+
+def _schreibe_jahrgang(ws: Worksheet, zeile: int, eintrag: Jahrgangszeile,
+                       spalten: tuple[Spalte, ...]) -> None:
+    """Eine Jahrgangszeile: ihre Marken je Fach oder ein Hinweis über alle Spalten."""
+    _setze(ws, zeile, 1, eintrag.name, rahmen=_rahmen(links=_DICK, rechts=None))
+    if eintrag.hinweis:
+        for versatz in range(len(spalten)):
+            _setze(ws, zeile, 2 + versatz, eintrag.hinweis if versatz == 0 else None,
+                   rahmen=_rahmen(links=None, rechts=_rechts_von(spalten, versatz)),
+                   ausrichtung=_MITTE)
+        if len(spalten) > 1:
+            ws.merge_cells(start_row=zeile, start_column=2, end_row=zeile,
+                           end_column=1 + len(spalten))
+        return
     for versatz, spalte in enumerate(spalten):
-        _setze(ws, 2, 2 + versatz, spalte.fach,
-               rahmen=_rahmen(links=links_von(versatz), rechts=rechts_von(versatz)),
-               ausrichtung=_GEDREHT)
-    ws.row_dimensions[2].height = _HOEHE_FACHZEILE
+        zellwert = eintrag.zelle(spalte.fach)
+        _setze(ws, zeile, 2 + versatz, (zellwert.marke or None) if zellwert else None,
+               rahmen=_rahmen(links=_links_von(spalten, versatz),
+                              rechts=_rechts_von(spalten, versatz)),
+               ausrichtung=_MITTE)
 
-    zeile = _ERSTE_DATENZEILE
-    for eintrag in uebersicht.zeilen:
-        _setze(ws, zeile, 1, eintrag.name, rahmen=_rahmen(links=_DICK, rechts=None))
-        if eintrag.hinweis:
-            for versatz in range(len(spalten)):
-                _setze(ws, zeile, 2 + versatz, eintrag.hinweis if versatz == 0 else None,
-                       rahmen=_rahmen(links=None, rechts=rechts_von(versatz)),
-                       ausrichtung=_MITTE)
-            if len(spalten) > 1:
-                ws.merge_cells(start_row=zeile, start_column=2, end_row=zeile, end_column=letzte)
-        else:
-            for versatz, spalte in enumerate(spalten):
-                zellwert = eintrag.zelle(spalte.fach)
-                _setze(ws, zeile, 2 + versatz, (zellwert.marke or None) if zellwert else None,
-                       rahmen=_rahmen(links=links_von(versatz), rechts=rechts_von(versatz)),
-                       ausrichtung=_MITTE)
-        zeile += 1
 
-    texte = list(uebersicht.legende) + ([uebersicht.herkunft] if uebersicht.herkunft else [])
+def _schreibe_legende(ws: Worksheet, zeile: int, texte: list[str],
+                      spalten: tuple[Spalte, ...]) -> None:
+    """Legende und Herkunft unter der Tabelle, je Text eine Zeile über die ganze Breite."""
+    letzte = 1 + len(spalten)
     for nummer, text in enumerate(texte):
         oben = _MITTEL if nummer == 0 else _DUENN
         unten = _DICK if nummer == len(texte) - 1 else _DUENN
@@ -289,15 +314,11 @@ def schreibe_blatt(ws: Worksheet, uebersicht: Uebersicht) -> None:
                ausrichtung=_MITTE)
         for versatz in range(len(spalten)):
             _setze(ws, zeile, 2 + versatz, None,
-                   rahmen=_rahmen(links=None, rechts=rechts_von(versatz), oben=oben, unten=unten))
+                   rahmen=_rahmen(links=None, rechts=_rechts_von(spalten, versatz),
+                                  oben=oben, unten=unten))
         if letzte > 1:
             ws.merge_cells(start_row=zeile, start_column=1, end_row=zeile, end_column=letzte)
         zeile += 1
-
-    ws.column_dimensions["A"].width = _BREITE_JAHRGANG
-    for versatz in range(len(spalten)):
-        ws.column_dimensions[get_column_letter(2 + versatz)].width = _BREITE_FACH
-
 
 def setze_marke(ws: Worksheet, jahrgang: int, fach: str, marke: str) -> str:
     """Ändert genau eine Zelle. Gibt den Zellbezug zurück (für die Antwort).
