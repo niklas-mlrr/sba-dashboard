@@ -198,6 +198,45 @@ Drei Folgen, die über das Verschieben hinausgehen:
 * **Fehlt `programm/` neben `START.bat`** — typisch, wenn eine ZIP-Datei nur im
   Explorer geöffnet und nicht entpackt wurde —, sagt `START.bat` genau das.
 
+## Updates über das Programmfenster (2026-12-10)
+
+„Updates prüfen“ steht unten im Programmfenster neben „Beenden“. Beim Start
+fragt das Programm außerdem still nach und meldet sich nur, wenn es eine neue
+Version gibt. Code: `app/aktualisierung.py`, Fenster: `UpdateDialog` in
+`app/_fenster_tk.py`.
+
+* **Nur im Produktivmodus.** `START.bat` setzt `SBA_PROGRAMMORDNER=%~dp0`;
+  ohne die Variable (Mac, VPS, `uv run`) gibt es den Knopf nicht. Ein Update
+  verwirft lokale Änderungen, auf einem Entwicklungsrechner wäre das die
+  ungesicherte Arbeit.
+* **Welcher Stand?** Lokal aus `.git` (ohne das Programm `git`) oder aus
+  `programm/STAND`, das `git archive` per `export-subst` mit dem Commit füllt.
+  Auf GitHub aus `info/refs?service=git-upload-pack`, wie `git ls-remote`, ohne
+  das Stundenkontingent der API.
+* **Holen, drei Wege:** `git fetch` in den Klon → frischer `git clone --depth 1`
+  nach `.sba-update/neu` → das ZIP von `codeload.github.com`. Der Proxy kommt
+  wie bei pip aus PAC/WPAD (PowerShell), Git bekommt ihn als `http.proxy`.
+  Ein ZIP-Rechner mit Git wird dabei zum Klon.
+* **Nie pushen:** nur fetch, clone und Download. Kein Credential-Helper, keine
+  Abfrage, und die Push-Adresse jedes Klons ist `kein-push-erlaubt`.
+* **Austauschen** erst, wenn Programm und Startfenster weg sind: `cmd.exe` liest
+  eine Batchdatei während der Ausführung nach. Das Programm endet mit Code 75,
+  `START.bat` schließt darauf sein Fenster in einer Zeile, und ein Helfer
+  (`python -m app.aktualisierung abschliessen`, ohne Konsole) wartet auf die
+  ganze Prozesskette bis zu diesem `cmd.exe`. Dann `git checkout -f` + `clean`
+  oder ein Tausch per Umbenennen im Programmordner, mit Zurückrollen. Scheitert
+  `checkout`, baut er einen Klon aus den schon geholten Objekten, ohne Netz.
+  Ein portables `programm/python` bleibt in jedem Fall.
+* **Danach** startet der Helfer `START.bat` wie ein Doppelklick
+  (`os.startfile`). Das neue Fenster zeigt das Ergebnis einmal an. Spuren:
+  `%LOCALAPPDATA%\sba-dashboard\update.log`; der Stand vor dem letzten Update
+  (ohne `wheels`) liegt in `%LOCALAPPDATA%\sba-dashboard\vorherige-version`.
+
+Grenzen: Ohne Verbindung zu `github.com` gibt es kein Update. Das Programm läuft
+dann unverändert weiter und sagt es. Ein Programmordner ohne Schreibrechte
+(etwa unter `C:\Program Files`) lässt sich nicht aktualisieren. Rechner mit einer
+Fassung von vor dem Knopf brauchen ein letztes Update von Hand.
+
 ## Migration
 
 Auf einem Laptop, der schon einmal mit der alten `START.bat` gestartet wurde,

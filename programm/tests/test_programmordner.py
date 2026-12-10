@@ -42,3 +42,10 @@ def test_zip_download_enthaelt_nur_starter_und_programm():
     for name in NUR_FUER_GIT:
         attribut = _git("check-attr", "export-ignore", "--", name)
         assert attribut.strip().endswith("export-ignore: set"), attribut
+
+
+def test_zip_download_traegt_seinen_stand():
+    """``programm/STAND`` bekommt im ZIP den Commit - die Update-Prüfung braucht ihn."""
+    attribut = _git("check-attr", "export-subst", "--", "programm/STAND")
+    assert attribut.strip().endswith("export-subst: set"), attribut
+    assert (REPO / "programm" / "STAND").read_text(encoding="utf-8").strip() == "$Format:%H$"

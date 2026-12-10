@@ -301,3 +301,21 @@ def test_requirements_entsprechen_dem_uv_export():
     assert _ab_erster_paketzeile(ANFORDERUNGEN.read_text(encoding="utf-8")) == _ab_erster_paketzeile(
         export
     )
+
+
+def test_start_nennt_der_anwendung_seinen_ordner_fuer_updates():
+    """%~dp0, nicht %CD%: den Laufwerksbuchstaben von pushd gibt es nach dem Fenster nicht mehr."""
+    inhalt = START.read_text(encoding="utf-8")
+    assert 'set "SBA_PROGRAMMORDNER=%~dp0"' in inhalt
+
+
+def test_start_schliesst_sein_fenster_fuer_den_update_neustart():
+    """Direkt nach dem Programm, in einer Zeile: danach liest cmd die Datei nicht mehr,
+    die der Update-Helfer gleich austauscht."""
+    from app.aktualisierung import NEUSTART_CODE
+
+    zeilen = [z.strip() for z in START.read_text(encoding="utf-8").splitlines()]
+    start = zeilen.index('"%VENV%\\Scripts\\python.exe" -m app.start')
+    folgende = [z for z in zeilen[start + 1:] if z and not z.lower().startswith("rem ")]
+    assert folgende[0] == (
+        f"if errorlevel {NEUSTART_CODE} if not errorlevel {NEUSTART_CODE + 1} (popd & exit)")

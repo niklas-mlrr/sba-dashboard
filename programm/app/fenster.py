@@ -49,8 +49,14 @@ import urllib.request
 import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
 from urllib.parse import quote
+
+if TYPE_CHECKING:
+    from .aktualisierung import Auftrag
+
+T = TypeVar("T")
 
 ZEITGRENZE = 30.0  # Sekunden. Die Anmeldung geht über IServ ins Netz.
 STATUS_TAKT_MS = 15_000  # Wie oft die Statuszeile nachfragt.
@@ -371,6 +377,55 @@ class Startlauf:
         self._thread.join(zeitgrenze)
 
 
+@dataclass(frozen=True)
+class Erledigt(Generic[T]):
+    """Das Ende einer :class:`Hintergrund`-Aufgabe: ihr Wert oder ihr Fehler."""
+
+    wert: T | None
+    fehler: Exception | None
+
+
+class Hintergrund(Generic[T]):
+    """Eine langsame Aufgabe (Netz, Git) neben dem Fenster, wie :class:`Startlauf`.
+
+    Die Aufgabe bekommt eine Funktion, mit der sie Zwischenstände meldet; das
+    Fenster holt Meldungen und Ergebnis in seinem Takt ab, denn Tk darf nur
+    der Hauptthread anfassen.
+    """
+
+    def __init__(self, aufgabe: Callable[[Callable[[str], None]], T]) -> None:
+        self._ablage: queue.Queue[Erledigt[T]] = queue.Queue(maxsize=1)
+        self._meldungen: queue.Queue[str] = queue.Queue()
+        self._thread = threading.Thread(target=self._lauf, args=(aufgabe,),
+                                        name="sba-hintergrund", daemon=True)
+        self._thread.start()
+
+    def _lauf(self, aufgabe: Callable[[Callable[[str], None]], T]) -> None:
+        try:
+            self._ablage.put(Erledigt(aufgabe(self._meldungen.put), None))
+        except Exception as exc:  # noqa: BLE001 - jeder Fehler wird zur Zeile
+            self._ablage.put(Erledigt(None, exc))
+
+    def meldungen(self) -> list[str]:
+        """Die Zwischenstände seit dem letzten Aufruf."""
+        gesammelt: list[str] = []
+        while True:
+            try:
+                gesammelt.append(self._meldungen.get_nowait())
+            except queue.Empty:
+                return gesammelt
+
+    def ergebnis(self) -> Erledigt[T] | None:
+        """``None``, solange die Aufgabe läuft."""
+        try:
+            return self._ablage.get_nowait()
+        except queue.Empty:
+            return None
+
+    def warte(self, zeitgrenze: float | None = None) -> None:
+        self._thread.join(zeitgrenze)
+
+
 # ── Die Tk-Hülle ──────────────────────────────────────────────────────────────
 #
 # Ab hier beginnt der Teil, der einen Bildschirm braucht. Er enthält bewusst
@@ -398,7 +453,8 @@ def tkinter_verfuegbar() -> tuple[bool, str]:
 
 
 def starte(hochfahren: Callable[[], str], *, version: str = "",
-           seite_nach_anmeldung: bool = True) -> None:
+           seite_nach_anmeldung: bool = True,
+           programmordner: Path | None = None) -> Auftrag | None:
     """Baut das Fenster und gibt erst zurück, wenn es geschlossen wurde.
 
     Das Fenster steht sofort und zeigt "Das Programm startet", während
@@ -408,10 +464,15 @@ def starte(hochfahren: Callable[[], str], *, version: str = "",
 
     Muss auf dem **Hauptthread** laufen (Tk-Vorgabe); der Server läuft deshalb
     im Nebenthread, siehe ``app/start.py``.
+
+    Mit ``programmordner`` (nur im Produktivmodus, ``app/aktualisierung.py``)
+    gibt es „Updates prüfen“. Zurück kommt dann womöglich ein Auftrag: das
+    Fenster wurde für ein Update geschlossen, und ``app/start.py`` startet den
+    Helfer, der austauscht und neu startet.
     """
     from ._fenster_tk import Hauptfenster
 
-    fenster = Hauptfenster(version=version)
+    fenster = Hauptfenster(version=version, programmordner=programmordner)
     start = Startlauf(hochfahren)
 
     # Tk darf nur vom Hauptthread aus angefasst werden. Der Nebenthread legt
@@ -427,3 +488,4 @@ def starte(hochfahren: Callable[[], str], *, version: str = "",
 
     fenster.wurzel.after(START_TAKT_MS, _pruefe)
     fenster.laufen()
+    return fenster.neustart

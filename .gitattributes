@@ -4,3 +4,7 @@
 /.github export-ignore
 /.gitattributes export-ignore
 /.gitignore export-ignore
+# Der Stand eines ZIP-Downloads: git archive setzt hier den Commit ein, die
+# Update-Pruefung (programm/app/aktualisierung.py) liest ihn. Im Klon steht der
+# Platzhalter, dort kommt der Stand aus .git.
+/programm/STAND export-subst

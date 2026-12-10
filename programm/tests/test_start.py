@@ -148,7 +148,7 @@ def test_mit_fenster_laeuft_der_server_im_nebenthread(tmp_path, monkeypatch, ser
     """
     gerufen: list[str] = []
 
-    def _fenster(hochfahren, version="", seite_nach_anmeldung=True):
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
         # Beim Aufruf des Fensters darf noch kein Server gebaut sein.
         assert server_stub.letzte is None
         gerufen.append(hochfahren())
@@ -169,7 +169,7 @@ def test_mit_fenster_landet_ein_konfigurationsfehler_im_fenster(tmp_path, monkey
     kaputt.write_text("{ kein json", encoding="utf-8")
     meldungen: list[str] = []
 
-    def _fenster(hochfahren, version="", seite_nach_anmeldung=True):
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
         with pytest.raises(Startfehler) as fehler:
             hochfahren()
         meldungen.append(str(fehler.value))
@@ -212,7 +212,7 @@ def test_mit_fenster_oeffnet_der_start_keinen_browser(tmp_path, monkeypatch, ser
     browser: list[str] = []
     fenster: list[bool] = []
 
-    def _fenster(hochfahren, version="", seite_nach_anmeldung=True):
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
         hochfahren()
         fenster.append(seite_nach_anmeldung)
 
@@ -330,3 +330,59 @@ def test_macos_start_wechselt_ins_projektverzeichnis(tmp_path):
 
     assert ergebnis.returncode == 0, ergebnis.stderr
     assert protokoll.read_text(encoding="utf-8").splitlines() == [str(WURZEL), str(WURZEL)]
+
+
+# ── Neustart für ein Update ──────────────────────────────────────────────────
+
+
+def test_ein_update_beendet_den_start_mit_dem_neustartcode(tmp_path, monkeypatch, server_stub):
+    """START.bat schließt sein Fenster nur auf diesen Code hin (app/aktualisierung.py)."""
+    from app import aktualisierung
+
+    auftrag = aktualisierung.Auftrag("git", str(tmp_path), None, str(tmp_path))
+    gestartet: list[object] = []
+
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
+        hochfahren()
+        return auftrag
+
+    monkeypatch.setattr("app.start.tkinter_verfuegbar", lambda: (True, ""))
+    monkeypatch.setattr("app.fenster.starte", _fenster)
+    monkeypatch.setattr(aktualisierung, "starte_abschluss", gestartet.append)
+
+    assert main(["--config", str(_config(tmp_path)), "--kein-browser"]) == 75
+    assert gestartet == [auftrag]
+    assert server_stub.letzte.should_exit is True
+
+
+def test_startet_der_helfer_nicht_endet_der_start_gewoehnlich(tmp_path, monkeypatch,
+                                                               server_stub, capsys):
+    from app import aktualisierung
+
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
+        hochfahren()
+        return aktualisierung.Auftrag("git", str(tmp_path), None, str(tmp_path))
+
+    def _scheitert(_auftrag):
+        raise aktualisierung.AktualisierungsFehler("Das Update ließ sich nicht starten: x")
+
+    monkeypatch.setattr("app.start.tkinter_verfuegbar", lambda: (True, ""))
+    monkeypatch.setattr("app.fenster.starte", _fenster)
+    monkeypatch.setattr(aktualisierung, "starte_abschluss", _scheitert)
+
+    assert main(["--config", str(_config(tmp_path)), "--kein-browser"]) == 0
+    assert "nicht starten" in capsys.readouterr().out
+
+
+def test_ohne_start_bat_gibt_es_keinen_programmordner(tmp_path, monkeypatch, server_stub):
+    """Entwicklungsrechner: kein SBA_PROGRAMMORDNER, also kein Update-Knopf."""
+    gesehen: list[object] = []
+
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
+        gesehen.append(programmordner)
+
+    monkeypatch.delenv("SBA_PROGRAMMORDNER", raising=False)
+    monkeypatch.setattr("app.start.tkinter_verfuegbar", lambda: (True, ""))
+    monkeypatch.setattr("app.fenster.starte", _fenster)
+    assert main(["--config", str(_config(tmp_path)), "--kein-browser"]) == 0
+    assert gesehen == [None]

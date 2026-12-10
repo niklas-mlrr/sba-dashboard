@@ -319,6 +319,12 @@ uv run python tools/wheelhouse.py --nur-ausleihe
 schlägt fehl, wenn das vergessen wurde. **Zur Laufzeit ist kein `PYTHONPATH`
 nötig** — die Anwendung hängt an nichts außer dem venv.
 
+**Updates** holt das Programmfenster selbst („Updates prüfen“, dazu eine
+stille Prüfung beim Start): neueste Fassung von `main`, per Git oder als ZIP,
+lokale Änderungen werden verworfen, gepusht wird nie. Danach startet das
+Programm neu. Einzelheiten in
+[`docs/verteilung.md`](../programm/docs/verteilung.md#updates-über-das-programmfenster-2026-12-10).
+
 Warum es zwei Repos bleiben (und seit 2026-09-18 nicht mehr drei), was die
 Alternativen wären (uv-Workspace, versionierte Wheels) und wie man den Schritt
 zurückdreht, steht in [`docs/verteilung.md`](../programm/docs/verteilung.md).

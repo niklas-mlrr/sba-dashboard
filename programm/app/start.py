@@ -236,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
         print("\nBeendet. Dieses Fenster kann geschlossen werden.")
         return 0
 
-    from . import fenster
+    from . import aktualisierung, fenster
 
     # Was vom Start schon läuft, merkt sich ``gestartet``, damit das Aufräumen
     # unten es findet - auch wenn das Fenster mitten im Start zugeht.
@@ -259,9 +259,11 @@ def main(argv: list[str] | None = None) -> int:
         warte_auf_server(server, lauf)
         return url
 
+    auftrag = None
     try:
-        fenster.starte(hochfahren, version=__version__,
-                       seite_nach_anmeldung=not argumente.kein_browser)
+        auftrag = fenster.starte(hochfahren, version=__version__,
+                                 seite_nach_anmeldung=not argumente.kein_browser,
+                                 programmordner=aktualisierung.programmordner())
     finally:
         # Auch wenn das Fenster mit einer Ausnahme endet: der Server darf den
         # Prozess nicht am Leben halten. Das Zuklappen des Fensters hat den
@@ -271,6 +273,17 @@ def main(argv: list[str] | None = None) -> int:
         if "server" in gestartet:
             gestartet["server"].should_exit = True
             gestartet["lauf"].join(timeout=10.0)
+    if auftrag is not None:
+        # Das Fenster ging für ein Update zu. Der Helfer wartet, bis dieses
+        # Programm und das Fenster von START.bat weg sind; START.bat schließt
+        # sich auf NEUSTART_CODE hin selbst (app/aktualisierung.py).
+        try:
+            aktualisierung.starte_abschluss(auftrag)
+        except aktualisierung.AktualisierungsFehler as exc:
+            print(f"\n{exc}")
+        else:
+            print("\nDas Update wird installiert, das Programm startet gleich neu.")
+            return aktualisierung.NEUSTART_CODE
     print("\nBeendet. Dieses Fenster kann geschlossen werden.")
     return 2 if gestartet.get("fehler") else 0
 

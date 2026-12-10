@@ -13,16 +13,19 @@ from __future__ import annotations
 import shutil
 import socket
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app import aktualisierung
 from app.fenster import (
     Antwort,
     FensterFehler,
     Fenstersteuerung,
+    Hintergrund,
     Rueckfrage,
     Startlauf,
     tkinter_verfuegbar,
@@ -463,3 +466,160 @@ def test_ein_startfehler_bleibt_im_fenster_stehen():
         assert str(fenster._knopf_beenden.cget("state")) == "normal"
     finally:
         fenster.wurzel.destroy()
+
+
+# ── Updates ──────────────────────────────────────────────────────────────────
+
+
+def test_hintergrund_liefert_meldungen_wert_und_fehler():
+    def _aufgabe(melde):
+        melde("halb")
+        return 42
+
+    lauf = Hintergrund(_aufgabe)
+    lauf.warte(5)
+    assert lauf.meldungen() == ["halb"]
+    erledigt = lauf.ergebnis()
+    assert erledigt is not None and erledigt.wert == 42 and erledigt.fehler is None
+
+    def _scheitert(_melde):
+        raise aktualisierung.AktualisierungsFehler("kein Netz")
+
+    lauf = Hintergrund(_scheitert)
+    lauf.warte(5)
+    erledigt = lauf.ergebnis()
+    assert erledigt is not None and erledigt.wert is None and str(erledigt.fehler) == "kein Netz"
+
+
+_ALT = "a" * 40
+_NEU = "b" * 40
+
+
+def _pumpe(fenster: Any, bis: Any, sekunden: float = 10.0) -> None:
+    """Lässt Tk laufen, bis ``bis()`` stimmt - oder das Fenster zu ist."""
+    import tkinter
+
+    ende = time.monotonic() + sekunden
+    while not bis() and time.monotonic() < ende:
+        try:
+            fenster.wurzel.update()
+        except tkinter.TclError:
+            break
+        time.sleep(0.02)
+    assert bis()
+
+
+@baut_fenster
+def test_beim_start_meldet_sich_nur_ein_verfuegbares_update(
+        steuerung: Fenstersteuerung, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    pytest.importorskip("tkinter")
+    from app._fenster_tk import Hauptfenster
+
+    aktualisierung._schreibe_ergebnis(aktualisierung.datenordner(), True,
+                                      "Das Update wurde installiert.")
+    monkeypatch.setattr(aktualisierung, "pruefe",
+                        lambda _wurzel: aktualisierung.Pruefung(_ALT, _ALT))
+    fenster = Hauptfenster(steuerung, programmordner=tmp_path)
+    try:
+        assert fenster._zeile_meldung.cget("text") == "Das Update wurde installiert."
+        assert fenster._knopf_update is not None
+        _pumpe(fenster, lambda: fenster._pruefung is None)
+        assert fenster._update_dialog is None        # aktuell: kein Fenster
+
+        monkeypatch.setattr(aktualisierung, "pruefe",
+                            lambda _wurzel: aktualisierung.Pruefung(_ALT, _NEU))
+        fenster._pruefe_updates(still=True)
+        _pumpe(fenster, lambda: fenster._update_dialog is not None)
+        dialog = fenster._update_dialog
+        assert "neue Version" in dialog._zeile_text.cget("text")
+        assert dialog._knopf_ja is not None
+        dialog._schliessen()
+        assert fenster._update_dialog is None
+    finally:
+        _schliesse(fenster)
+
+
+@baut_fenster
+def test_updates_pruefen_meldet_auch_den_neuesten_stand_und_fehler(
+        steuerung: Fenstersteuerung, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    pytest.importorskip("tkinter")
+    from app._fenster_tk import Hauptfenster
+
+    monkeypatch.setattr(aktualisierung, "pruefe",
+                        lambda _wurzel: aktualisierung.Pruefung(_ALT, _ALT))
+    fenster = Hauptfenster(steuerung, programmordner=tmp_path)
+    try:
+        _pumpe(fenster, lambda: fenster._pruefung is None)
+        fenster._pruefe_updates()
+        _pumpe(fenster, lambda: fenster._update_dialog is not None)
+        assert "neuesten Stand" in fenster._update_dialog._zeile_text.cget("text")
+        assert fenster._update_dialog._knopf_ja is None
+        fenster._update_dialog._schliessen()
+
+        def _kein_netz(_wurzel):
+            raise aktualisierung.AktualisierungsFehler("GitHub ist nicht erreichbar.")
+
+        monkeypatch.setattr(aktualisierung, "pruefe", _kein_netz)
+        fenster._pruefe_updates()
+        _pumpe(fenster, lambda: fenster._update_dialog is not None)
+        assert "nicht erreichbar" in fenster._update_dialog._zeile_text.cget("text")
+    finally:
+        _schliesse(fenster)
+
+
+@baut_fenster
+def test_jetzt_aktualisieren_schliesst_das_fenster_mit_dem_auftrag(
+        steuerung: Fenstersteuerung, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    pytest.importorskip("tkinter")
+    import tkinter
+
+    from app._fenster_tk import Hauptfenster
+
+    auftrag = aktualisierung.Auftrag("git", str(tmp_path), _NEU, str(tmp_path))
+    monkeypatch.setattr(aktualisierung, "pruefe",
+                        lambda _wurzel: aktualisierung.Pruefung(_ALT, _NEU))
+
+    def _vorbereiten(wurzel, sha, melde):
+        assert (wurzel, sha) == (tmp_path, _NEU)
+        melde("Die neue Version wird geladen (5 MB) …")
+        return auftrag
+
+    monkeypatch.setattr(aktualisierung, "vorbereiten", _vorbereiten)
+    fenster = Hauptfenster(steuerung, programmordner=tmp_path)
+    try:
+        _pumpe(fenster, lambda: fenster._update_dialog is not None)
+        fenster._update_dialog._aktualisieren()
+        _pumpe(fenster, lambda: fenster.neustart is not None)
+        assert fenster.neustart is auftrag
+    finally:
+        try:
+            fenster.wurzel.destroy()
+        except tkinter.TclError:
+            pass
+
+
+@baut_fenster
+def test_ein_gescheitertes_update_bleibt_im_dialog_stehen(
+        steuerung: Fenstersteuerung, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    pytest.importorskip("tkinter")
+    from app._fenster_tk import Hauptfenster
+
+    monkeypatch.setattr(aktualisierung, "pruefe",
+                        lambda _wurzel: aktualisierung.Pruefung(_ALT, _NEU))
+
+    def _vorbereiten(_wurzel, _sha, melde):
+        raise aktualisierung.AktualisierungsFehler("GitHub ist nicht erreichbar.")
+
+    monkeypatch.setattr(aktualisierung, "vorbereiten", _vorbereiten)
+    fenster = Hauptfenster(steuerung, programmordner=tmp_path)
+    try:
+        _pumpe(fenster, lambda: fenster._update_dialog is not None)
+        dialog = fenster._update_dialog
+        dialog._aktualisieren()
+        _pumpe(fenster, lambda: not dialog._laeuft)
+        assert "gescheitert" in dialog._zeile_text.cget("text")
+        assert "nicht erreichbar" in dialog._zeile_text.cget("text")
+        assert dialog._knopf_nein.cget("text") == "Schließen"
+        assert fenster.neustart is None
+    finally:
+        _schliesse(fenster)

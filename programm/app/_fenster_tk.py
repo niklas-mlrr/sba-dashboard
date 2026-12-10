@@ -15,10 +15,18 @@ from __future__ import annotations
 import tkinter as tk
 import tkinter.font as tkfont
 from collections.abc import Callable
+from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Any
 
-from .fenster import STATUS_TAKT_MS, FensterFehler, Fenstersteuerung, Rueckfrage
+from . import aktualisierung
+from .fenster import (
+    STATUS_TAKT_MS,
+    FensterFehler,
+    Fenstersteuerung,
+    Hintergrund,
+    Rueckfrage,
+)
 
 _RAND = 12
 _TITEL = "SBA-Dashboard"
@@ -27,6 +35,15 @@ _ROT = "#a11"
 _GRUEN = "#161"
 
 _HINWEIS_DOMAIN = "ohne https://, zum Beispiel meine-schule.de"
+_TAKT_HINTERGRUND_MS = 200
+
+_FRAGE_UPDATE = (
+    "Eine neue Version des Dashboards ist verfügbar.\n\n"
+    "Jetzt aktualisieren? Das Programm wird dafür beendet und startet danach von "
+    "selbst neu. Gespeicherte Änderungen bleiben erhalten.\n\n"
+    "Die alte Seite im Browser danach bitte schließen; nach der Anmeldung öffnet "
+    "sich die neue."
+)
 
 
 def mit_rueckfrage(eltern: tk.Misc, speichern: Callable[[bool], str]) -> str | None:
@@ -78,7 +95,7 @@ class Hauptfenster:
     """
 
     def __init__(self, steuerung: Fenstersteuerung | None = None, *,
-                 version: str = "") -> None:
+                 version: str = "", programmordner: Path | None = None) -> None:
         # Ohne Steuerung läuft der Server noch nicht: das Fenster zeigt dann
         # "Das Programm startet", bis bereit() oder startfehler() kommt.
         self._steuerung = steuerung
@@ -100,6 +117,13 @@ class Hauptfenster:
         self._ladepunkte = 0
         self._werte: dict[str, Any] = {}
         self._erststart = False
+        # Nur im Produktivmodus gesetzt (app/aktualisierung.py): dann gibt es
+        # "Updates prüfen" und die stille Prüfung beim Start.
+        self._programmordner = programmordner
+        self._pruefung: Hintergrund[aktualisierung.Pruefung] | None = None
+        self._update_dialog: UpdateDialog | None = None
+        #: Gesetzt, wenn das Fenster für ein Update zugeht (app/start.py).
+        self.neustart: aktualisierung.Auftrag | None = None
 
         # Der Fuß wird zuerst gepackt, damit er beim Verkleinern nicht als
         # Erstes aus dem Fenster fällt: "Beenden" muss immer erreichbar sein.
@@ -142,6 +166,13 @@ class Hauptfenster:
             self._zeige_domainseite(erststart=True)
         else:
             self._zeige_anmeldestand()
+        if self._programmordner is not None:
+            ergebnis = aktualisierung.letztes_ergebnis()
+            if ergebnis is not None:
+                ok, text = ergebnis
+                self._melde(text, fehler=not ok)
+            # Still: gemeldet wird nur, wenn es ein Update gibt.
+            self._pruefe_updates(still=True)
 
     def startfehler(self, text: str) -> None:
         """Der Start ist gescheitert. Bedienbar bleibt nur "Beenden"."""
@@ -170,12 +201,17 @@ class Hauptfenster:
         fuss.columnconfigure(0, weight=1)
         self._zeile_meldung = ttk.Label(fuss, text="", wraplength=490, justify="left",
                                         foreground=_ROT)
-        self._zeile_meldung.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
-        ttk.Separator(fuss).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        self._zeile_meldung.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
+        ttk.Separator(fuss).grid(row=1, column=0, columnspan=3, sticky="ew", pady=(0, 8))
         ttk.Label(fuss, text=f"Version {self._version}" if self._version else "",
                   foreground=_GRAU).grid(row=2, column=0, sticky="w")
+        self._knopf_update: ttk.Button | None = None
+        if self._programmordner is not None:
+            self._knopf_update = ttk.Button(fuss, text="Updates prüfen",
+                                            command=self._pruefe_updates)
+            self._knopf_update.grid(row=2, column=1, sticky="e", padx=(0, 8))
         self._knopf_beenden = ttk.Button(fuss, text="Beenden", command=self._beenden)
-        self._knopf_beenden.grid(row=2, column=1, sticky="e")
+        self._knopf_beenden.grid(row=2, column=2, sticky="e")
 
     def _baue_startseite(self) -> None:
         rahmen = self._startseite
@@ -365,6 +401,66 @@ class Hauptfenster:
             except FensterFehler:
                 # Der Server antwortet nicht mehr - dann ist er auch nicht mehr
                 # da. Das Fenster offen zu lassen, wäre die falsche Folgerung.
+                pass
+        self._stoppe_ladehinweis()
+        if self._timer is not None:
+            self.wurzel.after_cancel(self._timer)
+            self._timer = None
+        self.wurzel.destroy()
+
+    # ── Updates ──────────────────────────────────────────────────────────────
+
+    def _pruefe_updates(self, still: bool = False) -> None:
+        """Fragt GitHub im Hintergrund; das Ergebnis kommt in einem eigenen Fenster.
+
+        ``still`` (beim Start): ein Fenster nur, wenn es ein Update gibt - kein
+        "auf dem neuesten Stand", kein Fehler ohne Netz.
+        """
+        wurzel = self._programmordner
+        if wurzel is None or self._pruefung is not None or self._update_dialog is not None:
+            return
+        if self._knopf_update is not None:
+            self._knopf_update.configure(state="disabled")
+        pruefung = Hintergrund(lambda _melde: aktualisierung.pruefe(wurzel))
+        self._pruefung = pruefung
+
+        def _warte() -> None:
+            erledigt = pruefung.ergebnis()
+            if erledigt is None:
+                self.wurzel.after(_TAKT_HINTERGRUND_MS, _warte)
+                return
+            self._pruefung = None
+            if self._knopf_update is not None:
+                self._knopf_update.configure(state="normal")
+            if erledigt.wert is not None and erledigt.wert.neu:
+                self._zeige_update_dialog(erledigt.wert, _FRAGE_UPDATE)
+            elif still:
+                return
+            elif erledigt.wert is not None:
+                self._zeige_update_dialog(None, erledigt.wert.text)
+            else:
+                self._zeige_update_dialog(
+                    None, f"Ob es ein Update gibt, ließ sich nicht prüfen.\n\n{erledigt.fehler}")
+
+        self.wurzel.after(_TAKT_HINTERGRUND_MS, _warte)
+
+    def _zeige_update_dialog(self, pruefung: aktualisierung.Pruefung | None, text: str) -> None:
+        if self._update_dialog is not None or self._programmordner is None:
+            return
+
+        def geschlossen() -> None:
+            self._update_dialog = None
+
+        self._update_dialog = UpdateDialog(self.wurzel, self._programmordner, pruefung, text,
+                                           neustarten=self._neustarten, geschlossen=geschlossen)
+
+    def _neustarten(self, auftrag: aktualisierung.Auftrag) -> None:
+        """Die neue Fassung liegt bereit: Server beenden, Fenster zu, Helfer übernimmt."""
+        self.neustart = auftrag
+        if self._steuerung is not None:
+            try:
+                self.steuerung.beenden()
+            except FensterFehler:
                 pass
         self._stoppe_ladehinweis()
         if self._timer is not None:
@@ -646,3 +742,93 @@ class IservOrdnerDialog:
             return
         self.fenster.destroy()
         self._gewaehlt(zeile)
+
+
+class UpdateDialog:
+    """Das Ergebnis von „Updates prüfen“ und, wenn es eines gibt, die Frage danach.
+
+    Bei „Jetzt aktualisieren“ lädt der Dialog die neue Fassung im Hintergrund
+    (``aktualisierung.vorbereiten``) und zeigt, wie weit es ist. Scheitert das,
+    steht der Grund im Dialog, und das Programm läuft unverändert weiter.
+    """
+
+    def __init__(self, eltern: tk.Tk, programmordner: Path,
+                 pruefung: aktualisierung.Pruefung | None, text: str, *,
+                 neustarten: Callable[[aktualisierung.Auftrag], None],
+                 geschlossen: Callable[[], None]) -> None:
+        self._wurzel = programmordner
+        self._pruefung = pruefung
+        self._neustarten = neustarten
+        self._geschlossen = geschlossen
+        self._laeuft = False
+
+        self.fenster = tk.Toplevel(eltern)
+        self.fenster.title("Updates")
+        self.fenster.minsize(420, 160)
+        self.fenster.transient(eltern)
+        self.fenster.protocol("WM_DELETE_WINDOW", self._schliessen)
+        rahmen = ttk.Frame(self.fenster, padding=_RAND)
+        rahmen.pack(fill="both", expand=True)
+        rahmen.columnconfigure(0, weight=1)
+        self._zeile_text = ttk.Label(rahmen, text=text, wraplength=400, justify="left")
+        self._zeile_text.grid(row=0, column=0, sticky="w")
+        self._zeile_stand = ttk.Label(rahmen, text="", wraplength=400, justify="left",
+                                      foreground=_GRAU)
+        self._zeile_stand.grid(row=1, column=0, sticky="w", pady=(8, 0))
+
+        knoepfe = ttk.Frame(rahmen)
+        knoepfe.grid(row=2, column=0, sticky="e", pady=(_RAND, 0))
+        self._knopf_ja: ttk.Button | None = None
+        if pruefung is not None and pruefung.neu:
+            self._knopf_ja = ttk.Button(knoepfe, text="Jetzt aktualisieren und neu starten",
+                                        command=self._aktualisieren)
+            self._knopf_ja.grid(row=0, column=0, padx=(0, 8))
+            self._knopf_nein = ttk.Button(knoepfe, text="Später", command=self._schliessen)
+        else:
+            self._knopf_nein = ttk.Button(knoepfe, text="OK", command=self._schliessen)
+        self._knopf_nein.grid(row=0, column=1)
+        (self._knopf_ja or self._knopf_nein).focus_set()
+        self.fenster.grab_set()
+
+    def _schliessen(self) -> None:
+        if self._laeuft:
+            return  # mitten im Laden: erst das Ergebnis abwarten
+        self.fenster.destroy()
+        self._geschlossen()
+
+    def _aktualisieren(self) -> None:
+        pruefung = self._pruefung
+        if pruefung is None:
+            return
+        self._laeuft = True
+        for knopf in (self._knopf_ja, self._knopf_nein):
+            if knopf is not None:
+                knopf.configure(state="disabled")
+        self._zeile_text.configure(text="Die neue Version wird geladen. Das kann ein paar "
+                                        "Minuten dauern; bitte das Fenster offen lassen.")
+        wurzel = self._wurzel
+        lauf = Hintergrund(lambda melde: aktualisierung.vorbereiten(
+            wurzel, pruefung.entfernt, melde=melde))
+
+        def _warte() -> None:
+            for meldung in lauf.meldungen():
+                self._zeile_stand.configure(text=meldung)
+            erledigt = lauf.ergebnis()
+            if erledigt is None:
+                self.fenster.after(_TAKT_HINTERGRUND_MS, _warte)
+                return
+            self._laeuft = False
+            if erledigt.wert is not None:
+                self._zeile_text.configure(text="Das Programm startet jetzt neu …")
+                self.fenster.update_idletasks()
+                self._neustarten(erledigt.wert)
+                return
+            self._zeile_text.configure(
+                text="Das Update ist gescheitert. Das Programm läuft unverändert weiter."
+                     f"\n\n{erledigt.fehler}", foreground=_ROT)
+            self._zeile_stand.configure(text="")
+            if self._knopf_ja is not None:
+                self._knopf_ja.grid_remove()
+            self._knopf_nein.configure(text="Schließen", state="normal")
+
+        self.fenster.after(_TAKT_HINTERGRUND_MS, _warte)
