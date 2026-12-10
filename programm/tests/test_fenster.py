@@ -10,6 +10,7 @@ Die Tests, die wirklich ein ``Tk()`` bauen, stehen am Ende und werden überall
 """
 from __future__ import annotations
 
+import gc
 import shutil
 import socket
 import sys
@@ -353,7 +354,12 @@ def test_tkinter_verfuegbar_nennt_einen_grund_wenn_es_nicht_geht(monkeypatch):
 def _schliesse(fenster: Any) -> None:
     if fenster._timer is not None:
         fenster.wurzel.after_cancel(fenster._timer)
+    # Ein offener Update-Dialog und das Fenster halten einander; gelöst und
+    # gesammelt wird hier, auf dem Hauptthread - sonst sammelt irgendein
+    # späterer Thread die Tk-Variablen ein, und Tk beschwert sich.
+    fenster._update_dialog = None
     fenster.wurzel.destroy()
+    gc.collect()
 
 
 @baut_fenster
@@ -596,6 +602,7 @@ def test_jetzt_aktualisieren_schliesst_das_fenster_mit_dem_auftrag(
             fenster.wurzel.destroy()
         except tkinter.TclError:
             pass
+        gc.collect()
 
 
 @baut_fenster

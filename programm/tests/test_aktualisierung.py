@@ -319,7 +319,8 @@ def test_gescheiterter_checkout_ersetzt_den_klon_aus_den_geholten_objekten(
 
     monkeypatch.setattr(akt, "_setze_git", _gesperrt)
     monkeypatch.setattr(akt.time, "sleep", lambda _s: None)
-    shutil.rmtree(github)                            # kein „Netz“ mehr
+    akt.entferne(github)                             # kein „Netz“ mehr (rmtree scheitert
+                                                     # unter Windows an Git-Objekten)
     assert akt.abschliessen(auftrag, quelle=quelle) == "Das Update wurde installiert."
     assert akt.lokaler_stand(wurzel) == neu
     assert (wurzel / "programm/app/neu.py").exists()

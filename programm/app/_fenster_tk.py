@@ -457,6 +457,10 @@ class Hauptfenster:
     def _neustarten(self, auftrag: aktualisierung.Auftrag) -> None:
         """Die neue Fassung liegt bereit: Server beenden, Fenster zu, Helfer übernimmt."""
         self.neustart = auftrag
+        # Der Dialog hält dieses Fenster über seine Rückrufe; ohne das Lösen
+        # räumte Pythons Zyklensammler beide später in irgendeinem Thread ab,
+        # und Tk-Variablen vertragen das nur auf dem Hauptthread.
+        self._update_dialog = None
         if self._steuerung is not None:
             try:
                 self.steuerung.beenden()
