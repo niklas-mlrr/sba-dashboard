@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import Any
 
 _HERE = Path(__file__).parent
 _ROOT = _HERE.parent
@@ -58,7 +59,7 @@ from mehrjahresbaende.core import (  # noqa: E402
 STANDARD_DATEI = "Mehrjahresbände Schulbuchausleihe.xlsx"
 
 
-def main() -> None:
+def main(argv: list[str] | None = None, *, client_factory: Any = AusleiheClient) -> None:
     parser = argparse.ArgumentParser(
         description="Mehrjahresbände-Übersicht aus zwei Schuljahren erzeugen.",
     )
@@ -69,11 +70,11 @@ def main() -> None:
     parser.add_argument("--datei", default=None, help=f"Zieldatei (Default: {STANDARD_DATEI})")
     parser.add_argument("--trocken", action="store_true",
                         help="nichts schreiben, nur zeigen, was herauskäme")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     ziel = Path(args.datei) if args.datei else _HERE / STANDARD_DATEI
 
-    client = AusleiheClient(allow_writes=False)
+    client = client_factory(allow_writes=False)
     neu = lade_schuljahr(client, args.schuljahr)
     alt = lade_schuljahr(client, args.vorjahr or vorjahr_kennung(neu.kennung))
 

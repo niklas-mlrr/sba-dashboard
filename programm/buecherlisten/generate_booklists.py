@@ -117,6 +117,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import Any
 
 _HERE = Path(__file__).parent
 _ROOT = _HERE.parent
@@ -161,7 +162,7 @@ from buecherlisten.core.erzeugen import (  # noqa: E402
 _GRUPPEN_WORT = {"fach": "Fächer", "verlag": "Verlage", "jahrgang": "Jahrgänge"}
 
 
-def main() -> None:
+def main(argv: list[str] | None = None, *, client_factory: Any = AusleiheClient) -> None:
     parser = argparse.ArgumentParser(description="Bücherlisten nach Fach, Verlag oder Jahrgang als PDF.")
     parser.add_argument(
         "--view", choices=ANSICHTEN, default="fach",
@@ -220,14 +221,14 @@ def main() -> None:
              "mehr als eine Seite braucht; sind alle Fächer ohnehin einseitig, bleibt die Ausgabe "
              "unverändert (keine Leerseiten)",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     ansicht = args.view
     if ansicht != "fach" and (args.confirmation or args.mode == "aufgabenfeld"):
         parser.error("--confirmation und --mode aufgabenfeld gibt es nur mit --view fach")
     if args.student_list and ansicht != "jahrgang":
         parser.error("--student-list gibt es nur mit --view jahrgang")
 
-    client = AusleiheClient(allow_writes=False)
+    client = client_factory(allow_writes=False)
 
     schoolyear_id = args.schoolyear or "current"
     try:
