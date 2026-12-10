@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.settings import Einstellungen
-from conftest import TEST_BASIS_URL
+from conftest import TEST_BASIS_URL, OhneVerwalterrechte, nicht_gefunden
 
 pytestmark = pytest.mark.beide_ablagen
 
@@ -45,7 +45,7 @@ class _Schuljahre:
 
     def get_by_id(self, schoolyear_id: str) -> dict:
         if schoolyear_id not in _BUECHER:
-            raise KeyError(schoolyear_id)
+            raise nicht_gefunden(schoolyear_id)
         return {"id": schoolyear_id, "name": schoolyear_id}
 
     def get_booklists(self, schoolyear_id: str) -> list[dict]:
@@ -63,6 +63,7 @@ class _Schuljahre:
 
 class FakeClient:
     schoolyears = _Schuljahre()
+    admin = OhneVerwalterrechte()
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         pass

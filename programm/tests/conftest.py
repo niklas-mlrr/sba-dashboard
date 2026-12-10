@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from ausleihe.exceptions import ForbiddenError, NotFoundError
 from fastapi.testclient import TestClient
 
 _WURZEL = Path(__file__).resolve().parent.parent
@@ -159,6 +160,25 @@ def client(einstellungen: Einstellungen) -> TestClient:
     application = create_app(einstellungen=einstellungen)
     with TestClient(application, base_url=TEST_BASIS_URL) as testclient:
         yield testclient
+
+
+# ── Fakes für IServ ──────────────────────────────────────────────────────────
+# Die Test-Clients werfen dieselben Ausnahmen wie ausleihe.AusleiheClient:
+# app/schuljahr.py fängt seit 2026-12-10 nur noch diese und nicht mehr jeden
+# Fehler - ein KeyError oder ein fehlendes Attribut im Fake wäre sonst ein
+# Programmfehler und kein "IServ kennt das Schuljahr nicht".
+
+
+class OhneVerwalterrechte:
+    """``client.admin`` eines Helfer-Kontos: ``GET /schoolyears`` ist 403."""
+
+    def get_schoolyears(self) -> list[dict]:
+        raise ForbiddenError("Zugriff verweigert (403). Verwalter-Rolle benötigt.")
+
+
+def nicht_gefunden(schuljahr: str) -> NotFoundError:
+    """Was ``client.schoolyears.get_by_id`` für ein unbekanntes Schuljahr wirft."""
+    return NotFoundError(f"Nicht gefunden: /schoolyears/{schuljahr}")
 
 
 # ── node in der CI ───────────────────────────────────────────────────────────

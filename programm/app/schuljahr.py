@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Protocol
 
+from ausleihe.exceptions import AusleiheError, ForbiddenError
+
 from buecherlisten.planung import kennung_von, schuljahr_zahl
 
 # Wie lange die Liste aus IServ gilt. Sie ändert sich ein-, zweimal im Jahr,
@@ -107,19 +109,24 @@ def _aus_iserv(roh: dict) -> Schuljahr:
 def lade_schuljahre(client: SchuljahrClient) -> tuple[Schuljahr, ...]:
     """Alle Schuljahre aus IServ und das danach, das neueste zuerst.
 
-    ``GET /schoolyears`` braucht Verwalter-Rechte. Ohne sie geht es vom
-    laufenden Schuljahr einzeln rückwärts, bis IServ eines nicht kennt.
+    ``GET /schoolyears`` braucht Verwalter-Rechte (sonst 403,
+    ``ForbiddenError``). Ohne sie geht es vom laufenden Schuljahr einzeln
+    rückwärts, bis IServ eines nicht liefert. Welchen Status IServ für ein
+    unbekanntes Schuljahr schickt (404 oder anderes), ist nicht belegt; jeder
+    Fehler des Clients (``AusleiheError``) beendet deshalb den Rückweg. Ein
+    Programmfehler (``KeyError``, ``TypeError`` …) dagegen wird nicht mehr
+    still zum Ende der Liste.
     """
     try:
         roh = client.admin.get_schoolyears()
         jahre = [_aus_iserv(eintrag) for eintrag in roh if eintrag.get("id")]
-    except Exception:  # noqa: BLE001 - ohne Verwalter-Rechte geht es einzeln
+    except ForbiddenError:
         jahre = [_aus_iserv(client.schoolyears.get_current())]
         for _ in range(30):
             vorher = kennung_von(schuljahr_zahl(jahre[-1].kennung) - 1)
             try:
                 jahre.append(_aus_iserv(client.schoolyears.get_by_id(vorher)))
-            except Exception:  # noqa: BLE001 - weiter zurück gibt es keine
+            except AusleiheError:
                 break
     jahre = [j for j in jahre if _gueltig(j.kennung)]
     jahre.sort(key=lambda j: schuljahr_zahl(j.kennung), reverse=True)

@@ -224,6 +224,13 @@ class _Schoolyears:
 
 
 class _Admin:
+    def get_schoolyears(self) -> list[dict[str, Any]]:
+        # Wie ein Helfer-Konto: die Liste aller Schuljahre ist Verwaltern
+        # vorbehalten (app/schuljahr.py geht dann einzeln rückwärts).
+        from ausleihe.exceptions import ForbiddenError
+
+        raise ForbiddenError("Zugriff verweigert (403). Verwalter-Rolle benötigt.")
+
     def get_school_address(self) -> dict[str, Any]:
         return {"name": "Testschule", "street": "Schulstr.", "nr": "1",
                 "zip": "12345", "city": "Teststadt"}

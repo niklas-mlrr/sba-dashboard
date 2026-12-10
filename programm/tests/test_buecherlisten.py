@@ -24,7 +24,7 @@ from app.buecherlisten import (
     lade_buecherlisten,
 )
 from app.main import create_app
-from conftest import TEST_BASIS_URL
+from conftest import TEST_BASIS_URL, OhneVerwalterrechte, nicht_gefunden
 
 
 def _item(isbn: str, titel: str, faecher: list[str], verlag: str, leihbar: bool = True) -> dict:
@@ -75,6 +75,12 @@ class _Schuljahre:
     def get_current(self) -> dict:
         return {"id": "2026/2027", "name": "Schuljahr 26/27"}
 
+    def get_by_id(self, schoolyear_id: str) -> dict:
+        # Nur das laufende: weiter zurück kennt dieser Fake keines.
+        if schoolyear_id != "2026/2027":
+            raise nicht_gefunden(schoolyear_id)
+        return self.get_current()
+
     def get_booklists(self, schoolyear_id: str) -> list[dict]:
         # Absichtlich nicht nach Jahrgang sortiert.
         return [_kopf(1296, 6, paket=False), _kopf(1295, 5)]
@@ -85,6 +91,7 @@ class _Schuljahre:
 
 class FakeBuecherlistenClient:
     schoolyears = _Schuljahre()
+    admin = OhneVerwalterrechte()
 
     def __init__(self, *args, **kwargs) -> None:
         pass
