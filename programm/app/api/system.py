@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from .. import __version__
+from ..zustand import zustand
 
 router = APIRouter()
 
@@ -24,7 +25,7 @@ def health() -> dict[str, str]:
 def api_beenden(request: Request) -> JSONResponse:
     """Fährt den Server herunter, wenn er über ``app/start.py`` gestartet wurde.
 
-    ``app.state.server`` setzt ``app/start.py`` nach dem Bau der uvicorn-
+    ``AppZustand.server`` setzt ``app/start.py`` nach dem Bau der uvicorn-
     Instanz. Fehlt sie, läuft das Dashboard unter einem fremden Server
     (``uvicorn app.main:app`` von Hand) - dann gibt es nichts, was sich hier
     beenden ließe, und die Antwort sagt stattdessen, wie es geht.
@@ -33,7 +34,7 @@ def api_beenden(request: Request) -> JSONResponse:
     Körper und ist damit ohne Origin-Prüfung von jeder fremden Seite im selben
     Browser auslösbar.
     """
-    server = getattr(request.app.state, "server", None)
+    server = zustand(request).server
     if server is None:
         return JSONResponse(
             {"fehler": "Dieser Server wurde nicht über START.bat gestartet und "

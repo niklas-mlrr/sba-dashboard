@@ -396,7 +396,7 @@ def test_passwort_steht_in_keinem_ablesbaren_zustand(client, workbook_path: Path
 
     assert PASSWORT not in json.dumps(_manager(client).status(), default=str)
     assert PASSWORT not in json.dumps(client.app.state.anmeldung.status(), default=str)
-    assert PASSWORT not in repr(vars(client.app.state))
+    assert PASSWORT not in repr(client.app.state)
     assert PASSWORT not in cache_modul.cache_pfad(workbook_path).read_text(encoding="utf-8")
     assert PASSWORT not in workbook_path.read_bytes().decode("latin-1")
 

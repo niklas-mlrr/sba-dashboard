@@ -21,7 +21,7 @@ festhalten:
   IServ gelesen und gespeichert werden (seit 2026-12-08). Beide entstehen bei
   derselben Anmeldung und fallen gemeinsam weg - beim Abmelden wie beim
   Zeitschloss. Sonst liegt es nirgends: nicht in einem Feld dieser Klasse,
-  nicht in ``app.state``, nicht im Fortschrittszustand des Abrufs, nicht in
+  nicht im ``AppZustand``, nicht im Fortschrittszustand des Abrufs, nicht in
   einer Antwort und nicht im Log.
 * **Nie auf der Platte.** Anders als Server und Ordner (die in der
   Benutzerkonfiguration landen, siehe ``app/settings.py``) wird hiervon nichts
@@ -90,7 +90,7 @@ def _ablauf_aus_umgebung() -> int:
 class Anmeldung:
     """Die IServ-Anmeldung einer Dashboard-Instanz.
 
-    Eine je Anwendung (``app.state.anmeldung``), wie ``RefreshManager`` - zwei
+    Eine je Anwendung (``AppZustand.anmeldung``), wie ``RefreshManager`` - zwei
     gestartete Fenster und jeder Test haben damit ihre eigene, und keine sieht
     die andere.
 

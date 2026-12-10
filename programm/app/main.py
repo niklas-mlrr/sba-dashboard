@@ -38,11 +38,12 @@ from .settings import Einstellungen
 from .sicherheit import HerkunftMiddleware, erlaubte_hosts
 from .sitzung import Anmeldung
 from .webdav import eine_liste_je_aufruf
+from .zustand import AppZustand, zustand_von
 
 _HIER = Path(__file__).resolve().parent
 
 
-def _laufendes_schuljahr(state: Any) -> str | None:
+def _laufendes_schuljahr(state: AppZustand) -> str | None:
     """Das laufende Schuljahr aus IServ - nur mit Anmeldung, sonst ``None``.
 
     ``Auswahl.laufendes`` merkt sich die Liste ein paar Minuten; der Reiter
@@ -72,7 +73,7 @@ class ZugangMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        state = scope["app"].state
+        state = zustand_von(scope["app"])
         marke = ablage_zugang.set(state.anmeldung)
         marke_jahr = schuljahr_quelle.set(lambda: _laufendes_schuljahr(state))
         try:
@@ -97,23 +98,19 @@ def create_app(
     application = FastAPI(title="Schulbuchausleihe — Bestand")
     application.mount("/static", StaticFiles(directory=_HIER / "static"), name="static")
 
-    application.state.einstellungen = einstellungen
-    # None bleibt None (statt auf config.json zu verfallen): das unterscheidet
-    # den Arbeitskopie-Modus (--config PATH, kein Overlay) vom Produktivmodus,
-    # der beim Nachladen über lade_einstellungen(None) den Overlay-Weg nimmt.
-    application.state.config_pfad = config_pfad
-    application.state.client_factory = client_factory
-    application.state.refresh_manager = refresh_manager or RefreshManager()
-    # Eine Anmeldung je Anwendung, wie der RefreshManager: zwei gestartete
-    # Fenster melden sich unabhängig voneinander an. Einsetzbar, damit Tests das
-    # Zeitschloss mit einer eigenen Zeitquelle prüfen können.
-    application.state.anmeldung = anmeldung or Anmeldung()
-    # Das Schuljahr der Bücherlisten (Reiter „Schuljahr“) - nur für diese
-    # Programmsitzung; nach dem Start gilt das laufende in IServ.
-    application.state.schuljahr = Auswahl()
-    # Was beim Anlegen einer Planungsdatei aus IServ geholt wurde, bis die
-    # Auswahl der Fächer zurückkommt (app/buchplanung.py, ``Anlegen``).
-    application.state.anlegen = {}
+    # An die Stelle von Starlettes untypisiertem State; Begründung und die
+    # Bedeutung der Felder: app/zustand.py. Das ignore ist die eine Stelle, an
+    # der der Typ von FastAPI.state (State) nicht passt - gelesen wird er nur
+    # noch über zustand()/zustand_von().
+    application.state = AppZustand(  # type: ignore[assignment]
+        einstellungen=einstellungen,
+        config_pfad=config_pfad,
+        client_factory=client_factory,
+        refresh_manager=refresh_manager or RefreshManager(),
+        anmeldung=anmeldung or Anmeldung(),
+        schuljahr=Auswahl(),
+        anlegen={},
+    )
 
     # Reihenfolge: Starlette baut den Stapel so, dass die ZULETZT hinzugefügte
     # Middleware AUSSEN liegt. Die Host-Prüfung soll ganz außen stehen - sie ist

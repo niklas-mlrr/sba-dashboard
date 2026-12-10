@@ -48,6 +48,7 @@ from ..modelle import (
     RuecklageAnfrage,
 )
 from ..settings import EinstellungsFehler
+from ..zustand import zustand
 from .gemeinsam import aktuelle_einstellungen
 
 router = APIRouter()
@@ -182,14 +183,14 @@ async def api_abgleich(request: Request, anfrage: AbgleichAnfrage) -> JSONRespon
     Ereignisschleife blockieren.
     """
     einstellungen = aktuelle_einstellungen(request)
-    client = request.app.state.anmeldung.client()
+    client = zustand(request).anmeldung.client()
     try:
         schuljahr = anfrage.schuljahr
         if schuljahr is None:
             # Ohne Angabe das Schuljahr des Reiters, nicht das laufende in
             # IServ: Datei und Vergleich gehören zum selben Schuljahr.
             ausgewaehlt = await run_in_threadpool(
-                lambda: request.app.state.schuljahr.ausgewaehltes(client))
+                lambda: zustand(request).schuljahr.ausgewaehltes(client))
             if not ausgewaehlt.in_iserv:
                 return JSONResponse(
                     {"fehler": f"Das {ausgewaehlt.name} gibt es in IServ noch nicht; "
@@ -230,23 +231,23 @@ async def api_anlegen(request: Request, anfrage: AnlegenAnfrage) -> JSONResponse
             einstellungen, anfrage.schuljahr, abgelehnte_mitnehmen=anfrage.abgelehnte_mitnehmen))
         return _antwort(stand)
 
-    vorschauen: dict[str, domaene.Vorschau] = request.app.state.anlegen
+    vorschauen = zustand(request).anlegen
     if anfrage.token is not None:
-        vorschau = vorschauen.get(anfrage.token)
-        if vorschau is None or (vorschau.schuljahr, vorschau.weg) != (anfrage.schuljahr,
-                                                                       anfrage.weg):
+        gemerkt = vorschauen.get(anfrage.token)
+        if gemerkt is None or (gemerkt.schuljahr, gemerkt.weg) != (anfrage.schuljahr,
+                                                                     anfrage.weg):
             return JSONResponse(
                 {"fehler": "Die geholten Bücherlisten sind nicht mehr da. Bitte das Anlegen "
                            "noch einmal beginnen."}, status_code=409)
         auswahl = anfrage.auswahl or {}
-        gehalten = vorschau
+        gehalten = gemerkt
         stand = await run_in_threadpool(
             lambda: domaene.lege_aus_iserv_an(einstellungen, gehalten, auswahl))
         vorschauen.clear()
         return _antwort(stand)
 
-    client = request.app.state.anmeldung.client()
-    schuljahre = request.app.state.schuljahr
+    client = zustand(request).anmeldung.client()
+    schuljahre = zustand(request).schuljahr
     try:
         vorschau = await run_in_threadpool(lambda: domaene.lade_vorschau(
             client, einstellungen, anfrage.schuljahr, anfrage.weg,
@@ -389,7 +390,7 @@ def api_antrag(request: Request, anfrage: AntragAnfrage) -> JSONResponse:
     Browser. Zurücksetzen und eine Begründung allein brauchen keinen Namen.
     """
     entscheidet = bool(anfrage.ergebnis and anfrage.ergebnis.strip())
-    signatur = request.app.state.anmeldung.benutzer() if entscheidet else ""
+    signatur = zustand(request).anmeldung.benutzer() if entscheidet else ""
     stand = domaene.schreibe_antrag(
         aktuelle_einstellungen(request),
         schuljahr=anfrage.schuljahr, isbn=anfrage.isbn, fach=anfrage.fach,

@@ -59,6 +59,7 @@ from .refresh import LaeuftBereits
 from .settings import EinstellungsFehler
 from .sitzung import Abgelaufen, NichtAngemeldet
 from .webdav import AnmeldungAbgelehnt, KeineSchreibrechte
+from .zustand import zustand
 
 
 def _text(exc: Exception) -> str:
@@ -156,7 +157,7 @@ def registriere(application: FastAPI) -> None:
 
     @application.exception_handler(LaeuftBereits)
     async def _laeuft_bereits(request: Request, exc: LaeuftBereits) -> JSONResponse:
-        return _antwort(exc, 409, status=request.app.state.refresh_manager.status())
+        return _antwort(exc, 409, status=zustand(request).refresh_manager.status())
 
     @application.exception_handler(Gesperrt)
     async def _gesperrt(request: Request, exc: Gesperrt) -> JSONResponse:

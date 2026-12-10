@@ -64,9 +64,24 @@ class AusleiheProtokoll(Protocol):
     ohne IServ aus. Alles Weitere - Bücherlisten, Anmeldezahlen, Serien - holt
     ``bestand.core.fetch_snapshot`` selbst aus ihm; was es dafür braucht, steht
     dort und gehört nicht hierher dupliziert.
+
+    Die drei Teil-APIs stehen hier, weil die Routen den Client aus
+    ``Anmeldung.client()`` an Funktionen mit engeren Protokollen weitergeben
+    (``app.schuljahr.SchuljahrClient``, ``buecherlisten.core.daten``). Ihr
+    Typ bleibt ``Any`` wie dort: was genau sie liefern, prüfen jene
+    Protokolle, nicht dieses.
     """
 
     def login(self) -> None: ...
+
+    @property
+    def schoolyears(self) -> Any: ...
+
+    @property
+    def admin(self) -> Any: ...
+
+    @property
+    def series(self) -> Any: ...
 
 
 # Der Bauplan, nicht der Client: Domain, Benutzername, Passwort.

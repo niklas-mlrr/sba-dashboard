@@ -23,6 +23,7 @@ from ..ablage import mehrjahresbaende_datei
 from ..excel import UngueltigeAenderung
 from ..modelle import ErzeugenAnfrage, MarkenAnfrage
 from ..settings import EinstellungsFehler
+from ..zustand import zustand
 from .gemeinsam import aktuelle_einstellungen, vorlagen
 
 router = APIRouter()
@@ -124,7 +125,7 @@ async def api_erzeugen(request: Request, anfrage: ErzeugenAnfrage) -> JSONRespon
     Mappe - nichts davon darf die Ereignisschleife blockieren.
     """
     einstellungen = aktuelle_einstellungen(request)
-    client = request.app.state.anmeldung.client()
+    client = zustand(request).anmeldung.client()
     try:
         stand = await run_in_threadpool(
             lambda: domaene.erzeuge(client, einstellungen,

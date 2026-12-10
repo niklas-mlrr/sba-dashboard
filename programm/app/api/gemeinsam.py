@@ -16,6 +16,7 @@ from fastapi.templating import Jinja2Templates
 from ..ablage import ablageort, laufendes_schuljahr, mit_kennung
 from ..konfiguration import lade_einstellungen
 from ..settings import Einstellungen, jahresordner_name
+from ..zustand import zustand
 
 _APP = Path(__file__).resolve().parent.parent
 
@@ -46,21 +47,21 @@ def aktuelle_einstellungen(request: Request) -> Einstellungen:
 def lokale_einstellungen(request: Request) -> Einstellungen:
     """Die Einstellungen dieses Rechners - injiziert oder frisch geladen.
 
-    ``app.state.einstellungen`` ist gesetzt, wenn ``create_app`` sie bekommen
+    ``AppZustand.einstellungen`` ist gesetzt, wenn ``create_app`` sie bekommen
     hat (Produktivstart, Tests). Bleibt es ``None``, wird bei jeder Anfrage
     nachgeladen - so wirkt eine von Hand geänderte ``config.json`` ohne
     Neustart.
 
-    ``app.state.config_pfad`` bleibt dabei ``None``, wenn kein ``--config``
+    ``AppZustand.config_pfad`` bleibt dabei ``None``, wenn kein ``--config``
     angegeben wurde. Das unterscheidet den Arbeitskopie-Modus (genau eine
     Datei, kein Overlay) vom Produktivmodus (Standard + Benutzerkonfiguration)
     - ein Rückfall auf ``config.json`` an dieser Stelle würde das Overlay
     stillschweigend übergehen.
     """
-    vorhanden = request.app.state.einstellungen
+    vorhanden = zustand(request).einstellungen
     if vorhanden is not None:
         return vorhanden
-    return lade_einstellungen(request.app.state.config_pfad)
+    return lade_einstellungen(zustand(request).config_pfad)
 
 
 def keine_datei(einstellungen: Einstellungen) -> JSONResponse:

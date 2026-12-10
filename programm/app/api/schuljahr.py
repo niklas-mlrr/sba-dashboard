@@ -11,12 +11,13 @@ from starlette.concurrency import run_in_threadpool
 
 from ..modelle import SchuljahrAnfrage
 from ..schuljahr import Auswahl
+from ..zustand import zustand
 
 router = APIRouter()
 
 
 def _antwort(request: Request, client: object) -> JSONResponse:
-    auswahl: Auswahl = request.app.state.schuljahr
+    auswahl: Auswahl = zustand(request).schuljahr
     liste = auswahl.schuljahre(client)  # type: ignore[arg-type]
     ausgewaehlt = auswahl.ausgewaehltes(client)  # type: ignore[arg-type]
     return JSONResponse({
@@ -30,15 +31,15 @@ def _antwort(request: Request, client: object) -> JSONResponse:
 @router.get("/api/schuljahre")
 async def api_schuljahre(request: Request) -> JSONResponse:
     """Die Schuljahre des Menüs „Schuljahr wechseln“ und das ausgewählte."""
-    client = request.app.state.anmeldung.client()
+    client = zustand(request).anmeldung.client()
     return await run_in_threadpool(lambda: _antwort(request, client))
 
 
 @router.post("/api/schuljahr")
 async def api_schuljahr(request: Request, anfrage: SchuljahrAnfrage) -> JSONResponse:
     """Wählt das Schuljahr der Bücherlisten - für diese Programmsitzung."""
-    client = request.app.state.anmeldung.client()
-    auswahl: Auswahl = request.app.state.schuljahr
+    client = zustand(request).anmeldung.client()
+    auswahl: Auswahl = zustand(request).schuljahr
 
     def waehlen() -> JSONResponse:
         try:

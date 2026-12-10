@@ -6,7 +6,7 @@ Feld in einem Statusobjekt, das niemand liest. Begründung in
 ``docs/architektur.md``.
 
 Angemeldet wird einmal im Programmfenster; ``POST /api/refresh`` nimmt deshalb
-keinen Körper und holt den angemeldeten Client aus ``app.state.anmeldung``
+keinen Körper und holt den angemeldeten Client aus ``AppZustand.anmeldung``
 (siehe ``app/sitzung.py``).
 
 Dass die Anmeldung eine **HTTP-Route** ist und kein Methodenaufruf, ist
@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from ..ablage import bestandsmappe
 from ..modelle import AnmeldeAnfrage
 from ..refresh import fehlerabbildung
+from ..zustand import zustand
 from .gemeinsam import aktuelle_einstellungen, keine_datei
 
 router = APIRouter()
@@ -30,7 +31,7 @@ router = APIRouter()
 def api_anmeldung(request: Request, anfrage: AnmeldeAnfrage) -> JSONResponse:
     """Meldet bei IServ an und behält die Anmeldung für die Laufzeit. 200 bei Erfolg."""
     einstellungen = aktuelle_einstellungen(request)
-    anmeldung = request.app.state.anmeldung
+    anmeldung = zustand(request).anmeldung
     if not einstellungen.iserv_domain:
         del anfrage
         return JSONResponse(
@@ -43,7 +44,7 @@ def api_anmeldung(request: Request, anfrage: AnmeldeAnfrage) -> JSONResponse:
             einstellungen,
             anfrage.benutzer,
             anfrage.passwort,
-            client_factory=request.app.state.client_factory,
+            client_factory=zustand(request).client_factory,
         )
     except Exception as exc:  # noqa: BLE001 - jede Anmeldeausnahme wird abgebildet
         code, meldung = fehlerabbildung(exc)
@@ -52,7 +53,7 @@ def api_anmeldung(request: Request, anfrage: AnmeldeAnfrage) -> JSONResponse:
         # Das Passwort geht von hier ausschließlich in den IServ-Client und die
         # WebDAV-Verbindung, die es für eine spätere Neuanmeldung bzw. für den
         # Zugriff auf die Mappen selbst brauchen (app/sitzung.py erklärt, warum
-        # das unvermeidlich ist). Es geht nicht in app.state, nicht in ein
+        # das unvermeidlich ist). Es geht nicht in den AppZustand, nicht in ein
         # Log, nicht in eine Antwort, nicht in den Cache und nicht in die Mappe;
         # tests/test_refresh.py und tests/test_sitzung.py prüfen jede dieser
         # Stellen. Das ``del`` ist dabei ehrlicherweise eine Markierung und
@@ -72,13 +73,13 @@ def api_anmeldung_status(request: Request) -> JSONResponse:
     Sekunden auf, und ein offenes Fenster ist keine Arbeit an der Mappe. Würde
     diese Route das Zeitschloss zurücksetzen, liefe es nie ab.
     """
-    return JSONResponse(request.app.state.anmeldung.status())
+    return JSONResponse(zustand(request).anmeldung.status())
 
 
 @router.delete("/api/anmeldung")
 def api_abmelden(request: Request) -> JSONResponse:
     """Verwirft die Anmeldung - der Knopf "Abmelden" im Programmfenster."""
-    anmeldung = request.app.state.anmeldung
+    anmeldung = zustand(request).anmeldung
     anmeldung.abmelden()
     return JSONResponse(anmeldung.status())
 
@@ -95,14 +96,14 @@ def api_refresh(request: Request) -> JSONResponse:
     if bestandsmappe(einstellungen) is None:
         return keine_datei(einstellungen)
 
-    manager = request.app.state.refresh_manager
+    manager = zustand(request).refresh_manager
     if manager.laeuft():
         return JSONResponse(
             {"fehler": "Es läuft bereits ein Abruf. Bitte warten, bis er fertig ist.",
              "status": manager.status()},
             status_code=409,
         )
-    client = request.app.state.anmeldung.client()
+    client = zustand(request).anmeldung.client()
 
     # LaeuftBereits kann trotz der Prüfung oben noch fliegen: zwei Anfragen
     # dicht hintereinander. app/fehler.py macht daraus 409 samt Status.
@@ -118,4 +119,4 @@ def api_refresh_status(request: Request) -> JSONResponse:
     vollständiges Dict (``Lauf.ohne_lauf()``). Die Unterscheidung "lief schon"
     gegen "noch nie gelaufen" ist Refresh-Domänenwissen und steht dort.
     """
-    return JSONResponse(request.app.state.refresh_manager.status())
+    return JSONResponse(zustand(request).refresh_manager.status())

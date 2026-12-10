@@ -83,6 +83,7 @@ from ..planungsansicht import leerer_kontext, planungskontext
 from ..planungsdruck import fach_tabellen
 from ..schuljahr import Auswahl, Schuljahr, kurzname
 from ..sitzung import Abgelaufen, NichtAngemeldet
+from ..zustand import zustand
 from .gemeinsam import aktuelle_einstellungen, vorlagen
 
 router = APIRouter()
@@ -125,7 +126,7 @@ def _korrekturen(request: Request) -> Callable[[str], Korrekturen | None]:
 
 
 def _auswahl(request: Request) -> Auswahl:
-    auswahl: Auswahl = request.app.state.schuljahr
+    auswahl: Auswahl = zustand(request).schuljahr
     return auswahl
 
 
@@ -141,7 +142,7 @@ def _laden(request: Request) -> Buecherlisten | Response:
     Name und Kennung: die Seiten zeigen dann die Planungsdatei allein.
     """
     try:
-        client = request.app.state.anmeldung.client()
+        client = zustand(request).anmeldung.client()
     except (NichtAngemeldet, Abgelaufen) as exc:
         return _hinweis(
             request, "Nicht angemeldet",
@@ -209,7 +210,7 @@ def _buchreihen(request: Request) -> Callable[[set[str]], dict[str, frozenset[in
     nicht verglichen."""
     def holen(isbns: set[str]) -> dict[str, frozenset[int] | None] | None:
         try:
-            client = request.app.state.anmeldung.client()
+            client = zustand(request).anmeldung.client()
             serien = list(client.series.get_all())
         except Exception:  # noqa: BLE001 - ohne Inventar kein Buchreihen-Vergleich
             return None
@@ -241,7 +242,7 @@ def _mit_inventar(request: Request, buecher: tuple[Buch, ...]) -> tuple[Buch, ..
     if not any(buch.reihe == "neu" for buch in buecher):
         return buecher
     try:
-        client = request.app.state.anmeldung.client()
+        client = zustand(request).anmeldung.client()
         inventar = {serie.isbn: serie for serie in client.series.get_all()}
     except Exception:  # noqa: BLE001 - ohne Inventar bleibt die Zeile, wie sie ist
         return buecher
@@ -384,7 +385,7 @@ def aenderungen(request: Request, sortierung: str = "") -> Response:
     """
     rang = lies_rang(sortierung)
     try:
-        client = request.app.state.anmeldung.client()
+        client = zustand(request).anmeldung.client()
     except (NichtAngemeldet, Abgelaufen) as exc:
         return _hinweis(
             request, "Nicht angemeldet",
@@ -533,7 +534,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
     if abgelehnt is not None:
         return _hinweis_aus(request, abgelehnt)
     try:
-        client = request.app.state.anmeldung.client()
+        client = zustand(request).anmeldung.client()
     except (NichtAngemeldet, Abgelaufen) as exc:
         return _hinweis(request, "Nicht angemeldet",
                         f"{exc} Danach diese Seite neu laden.", 401)

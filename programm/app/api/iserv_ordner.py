@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from ..modelle import OrdnerAnlegenAnfrage
 from ..settings import KENNUNGSDATEI, ist_jahresordner, pruefe_webdav_ordner
 from ..webdav import KeineSchreibrechte, Verbindung
+from ..zustand import zustand
 
 router = APIRouter()
 
@@ -33,7 +34,7 @@ _VERBOTEN = re.compile(r'[\\/:*?"<>|]')
 
 
 def _verbindung(request: Request) -> Verbindung:
-    return request.app.state.anmeldung.verbindung()
+    return zustand(request).anmeldung.verbindung()
 
 
 def _bereinigt(pfad: str) -> str:

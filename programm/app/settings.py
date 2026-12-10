@@ -767,7 +767,7 @@ def speichere_benutzerwerte(
     Ort, und in der Datei steht nie ein zweiter, der nur scheinbar gilt.
 
     Gibt die neuen Einstellungen zurück; der Aufrufer ersetzt damit
-    ``app.state.einstellungen``.
+    ``AppZustand.einstellungen``.
     """
     ziel = einstellungen.benutzer_config_pfad
     if ziel is None:

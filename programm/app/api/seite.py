@@ -46,6 +46,7 @@ from ..settings import (
 )
 from ..sitzung import Abgelaufen, NichtAngemeldet
 from ..webdav import AnmeldungAbgelehnt
+from ..zustand import zustand
 from .gemeinsam import aktuelle_einstellungen, lokale_einstellungen, vorlagen
 
 router = APIRouter()
@@ -82,7 +83,7 @@ def _zielkonfiguration(request: Request, einstellungen: Einstellungen) -> Einste
         return einstellungen
     return replace(
         einstellungen,
-        benutzer_config_pfad=request.app.state.config_pfad or benutzer_konfigurationspfad(),
+        benutzer_config_pfad=zustand(request).config_pfad or benutzer_konfigurationspfad(),
     )
 
 
@@ -190,7 +191,7 @@ def api_einstellungen(request: Request, anfrage: EinstellungenAnfrage) -> JSONRe
         if domain_fehler:
             return _fehler(domain_fehler, 400)
         if (anfrage.server != einstellungen.iserv_domain
-                and request.app.state.anmeldung.status()["angemeldet"]):
+                and zustand(request).anmeldung.status()["angemeldet"]):
             # Der gehaltene IServ-Client und die WebDAV-Verbindung sind an die
             # alte Domain gebunden (app/sitzung.py). Die Domain unter ihnen zu
             # wechseln ergäbe eine Anmeldung, die zu keiner Einstellung mehr
@@ -207,7 +208,7 @@ def api_einstellungen(request: Request, anfrage: EinstellungenAnfrage) -> JSONRe
         if ordner_fehler:
             return _fehler(ordner_fehler, 400)
         # Ohne Anmeldung: NichtAngemeldet -> 401 (app/fehler.py).
-        gewaehlt = WebdavHauptordner(request.app.state.anmeldung.verbindung(), webdav_ordner)
+        gewaehlt = WebdavHauptordner(zustand(request).anmeldung.verbindung(), webdav_ordner)
 
     hinweis: str | None = None
     ordner: Path | None = None
@@ -233,7 +234,7 @@ def api_einstellungen(request: Request, anfrage: EinstellungenAnfrage) -> JSONRe
         # sie anwendungsweit auf einen Status abzubilden. Hier ist die Bedeutung
         # dagegen eindeutig - die Eingabe ließ sich nicht ablegen.
         return _fehler(f"Die Einstellungen konnten nicht gespeichert werden: {exc}", 500)
-    request.app.state.einstellungen = neu
+    zustand(request).einstellungen = neu
 
     mappe: str | None = None
     if gewaehlt is not None:
@@ -272,7 +273,7 @@ def api_einstellungen_lesen(request: Request) -> JSONResponse:
     Im IServ wird nur mit Anmeldung nachgesehen; davor ist nichts bekannt.
     """
     einstellungen = lokale_einstellungen(request)
-    anmeldung = request.app.state.anmeldung
+    anmeldung = zustand(request).anmeldung
     sehen = einstellungen.webdav_ordner is None or anmeldung.status()["angemeldet"]
     gekennzeichnet: bool | None = None
     mappe: str | None = None

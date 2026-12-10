@@ -888,7 +888,7 @@ def _mit_kennung_gepruefter_ordner(einstellungen: Einstellungen) -> Hauptordner 
 
 # Welches Schuljahr Bestand und Mehrjahresbände meinen: das laufende in IServ
 # (``app/main.py`` setzt die Quelle je Anfrage, aus Anmeldung und
-# ``app.state.schuljahr``). Liefert sie nichts (nicht angemeldet, IServ nicht
+# ``AppZustand.schuljahr``). Liefert sie nichts (nicht angemeldet, IServ nicht
 # erreichbar, keine App), gilt das Schuljahr nach dem Kalender.
 schuljahr_quelle: ContextVar[Callable[[], str | None] | None] = ContextVar(
     "sba_schuljahr_quelle", default=None)

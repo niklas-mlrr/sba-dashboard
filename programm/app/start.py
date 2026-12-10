@@ -50,6 +50,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .fenster import tkinter_verfuegbar
+from .zustand import zustand_von
 
 HOST = "127.0.0.1"
 VERSUCHE = 11  # config.port bis config.port + 10
@@ -124,7 +125,7 @@ def baue_server(config_pfad: Path | None) -> tuple[Any, str, int]:
     ))
     # Über diese Referenz beendet sich der Server aus /api/beenden selbst - der
     # Knopf im Fenster und der Knopf auf der Seite nehmen denselben Weg.
-    app.state.server = server
+    zustand_von(app).server = server
     return server, url, einstellungen.port
 
 
