@@ -12,7 +12,9 @@ ein Ende (der PUT hing, gemessen 2026-12-08).
 """
 from __future__ import annotations
 
+import os
 import threading
+import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -60,12 +62,20 @@ _LESEND = {"GET", "HEAD", "OPTIONS", "PROPFIND"}
 
 @contextmanager
 def webdav_server(wurzel: Path, benutzer: str, passwort: str, *,
-                  nur_lesen: tuple[str, ...] = ()) -> Iterator[str]:
+                  nur_lesen: tuple[str, ...] = (),
+                  fortlaufende_zeit: bool = False) -> Iterator[str]:
     """Startet den Server und gibt die Basisadresse zurück (``http://127.0.0.1:…/``).
 
     ``nur_lesen`` sind Ordner (relativ zur Wurzel), in denen das Konto nur
     lesen darf, wie in einem fremden Gruppenordner: jede schreibende Anfrage
     darin, auch ein MKCOL darunter, bekommt 403.
+
+    ``fortlaufende_zeit`` gibt jeder hochgeladenen Datei eine eigene ganze
+    Sekunde als Änderungszeit, immer später als die Uhr und als der letzte
+    PUT. ``getlastmodified`` ist sekundengenau; ohne das träfe fast jedes
+    Speichern in einem Test die Sekunde der alten Fassung, und
+    ``WebdavDatei._lade_hoch`` wartete jedes Mal eine Sekunde. Das Warten
+    selbst prüft ``tests/test_webdav_ablage.py`` ohne diese Uhr.
     """
     gesperrt = tuple("/" + o.strip("/") for o in nur_lesen)  # ASCII: PATH_INFO ist Latin-1
     app = WsgiDAVApp({
@@ -78,6 +88,16 @@ def webdav_server(wurzel: Path, benutzer: str, passwort: str, *,
         "logging": {"enable": False},
     })
 
+    uhr = threading.Lock()
+    letzte = 0
+
+    def stemple(roh: str) -> None:
+        nonlocal letzte
+        relativ = roh.encode("latin-1").decode("utf-8")
+        with uhr:
+            letzte = max(int(time.time()) + 1, letzte + 1)
+            os.utime(wurzel / relativ.lstrip("/"), (letzte, letzte))
+
     def begrenzt(umgebung: Umgebung, start: Antwortstart) -> Iterable[bytes]:
         laenge = int(umgebung.get("CONTENT_LENGTH") or 0)
         umgebung["wsgi.input"] = _Begrenzt(umgebung["wsgi.input"], laenge)
@@ -86,6 +106,18 @@ def webdav_server(wurzel: Path, benutzer: str, passwort: str, *,
                 eltern == g or eltern.startswith(g + "/") for g in gesperrt):
             start("403 Forbidden", [("Content-Length", "0")])
             return [b""]
+        if fortlaufende_zeit and umgebung["REQUEST_METHOD"] == "PUT":
+            roh = umgebung.get("PATH_INFO", "")  # wsgidav schreibt es beim Aufruf um
+            stati: list[str] = []
+
+            def merke(status: str, *rest: Any) -> Any:
+                stati.append(status)
+                return start(status, *rest)
+
+            fertig = list(app(umgebung, merke))  # die Datei ist erst danach geschrieben
+            if stati and stati[0][:1] == "2":
+                stemple(roh)
+            return fertig
         antwort: Iterable[bytes] = app(umgebung, start)
         return antwort
 

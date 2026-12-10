@@ -186,7 +186,8 @@ def ablage(request: pytest.FixtureRequest, tmp_path: Path,
     from app.webdav import Verbindung
     from tests.webdav_server import webdav_server
 
-    with webdav_server(tmp_path, TEST_BENUTZER, TEST_PASSWORT) as basis:
+    with webdav_server(tmp_path, TEST_BENUTZER, TEST_PASSWORT,
+                       fortlaufende_zeit=True) as basis:
         verbindung = Verbindung(basis, TEST_BENUTZER, TEST_PASSWORT)
 
         def datei_fuer(pfad: Path) -> ablage_modul.Datei:
