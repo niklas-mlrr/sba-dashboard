@@ -19,22 +19,28 @@ für `app/static/` mit node als Pflicht in der CI (`SBA_NODE_PFLICHT`),
 Rückwegs); die Test-Fakes werfen dafür dieselben Ausnahmen wie der echte
 Client (`OhneVerwalterrechte`, `nicht_gefunden` in `tests/conftest.py`).
 
-Offen, schrittweise und nicht als ein großer Umbau:
-- Komplexität über 15 noch in `mehrjahresbaende/core/mappe.py`
-  (`schreibe_blatt`) und `tools/webdav_probe.py` (`ruff check --select C901
-  --config 'lint.mccabe.max-complexity=15'`); dazu die großen Module
-  `buecherlisten/core/layout.py` und `buecherlisten/planung/abgleich.py`.
-- Die übrigen `except Exception` in `app/api/` sind gewollte Grenzen (jeder
-  IServ- oder Dateifehler wird zur lesbaren Seite statt zum Traceback).
-  Kandidaten zum Verengen außerhalb davon: `buecherlisten/core/erzeugen.py`,
-  `tools/diagnose.py`.
-- Datierte „Vorgabe vom …“-Notizen in Docstrings nach und nach kürzen; die
-  Geschichte steht in Git.
-- **Entscheidung offen (Niklas): `ruff format` erzwingen?** Es würde 139 von
-  149 Dateien umformatieren (Stand 2026-12-10) (ein großer Diff, der `git blame` überdeckt;
-  abhelfen ließe sich mit `.git-blame-ignore-revs`). Bis dahin gilt nur
-  `ruff check`.
-- DOM-Tests für `buchplanung.js` (jsdom), optional.
+Ebenfalls erledigt (zweiter Durchgang am selben Tag): keine Funktion mehr über
+Komplexität 15, Ruff erzwingt das (`C90`, `max-complexity = 15`);
+`tools/webdav_probe.py` hat Tests gegen den wsgidav-Testserver;
+`buecherlisten/core/layout.py` ist in das Paket `buecherlisten/core/pdf/`
+aufgeteilt, `layout.py` bleibt als Schnittstelle (alle Importe unverändert,
+PDFs byte-gleich). `buecherlisten/planung/abgleich.py` (rund 1100 Zeilen)
+bleibt bewusst ein Modul. Die verbliebenen `except Exception` sind gewollte
+Grenzen: Routen in `app/api/`, `tools/diagnose.py`, die Schul-Webseiten in
+`buecherlisten/core/erzeugen.py`, das Vorjahr in `buecherlisten/planung/laden.py`.
+
+Offene Entscheidungen (Niklas):
+- **`ruff format` erzwingen?** Es würde 139 von 149 Dateien umformatieren
+  (Stand 2026-12-10), ein großer Diff, der `git blame` überdeckt; abhelfen
+  ließe sich mit `.git-blame-ignore-revs`. Bis dahin gilt nur `ruff check`.
+- **DOM-Tests für `buchplanung.js` mit jsdom im Repo?** Widerspräche der
+  bisherigen Entscheidung „keine JS-Testumgebung im Repo“ (jsdom nur als
+  Prüfung von Hand im Scratchpad). Bis dahin: ESLint plus die node-Tests der
+  reinen Funktionen.
+- **Die datierten „Vorgabe vom …“-Notizen** (73 in Python, 17 in Vorlagen und
+  Skripten) bleiben vorerst, wie sie sind. Sie markieren eine Regel als
+  ausdrücklich gewünscht und verweisen über das Datum auf das Wiki-Log;
+  kürzen ließen sie sich auf „(Vorgabe)“ oder ganz.
 
 ## Fach hinzufügen (2026-12-05) — gebaut
 

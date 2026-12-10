@@ -20,7 +20,8 @@ Druckmenü der Seite „Bücherliste nach Fach“.
 | Modul | Inhalt |
 |-------|--------|
 | `core/daten.py` | `lade_buecherdaten`, `collect_entries`, `build_subject_tables`, `build_grade_tables`, `waehle_faecher`/`waehle_gruppen` |
-| `core/layout.py` | das ausgemessene reportlab-Layout, unverändert verschoben |
+| `core/layout.py` | die Schnittstelle des ausgemessenen reportlab-Layouts; reicht jeden Namen aus `core/pdf/` weiter |
+| `core/pdf/` | das Layout selbst, seit 2026-12-10 in Teilen: `masse` (Maße, Stile), `umbruch` (Text messen und umbrechen), `listen` (Spalten, Listenarten), `texte` (Hinweise, Prüfauftrag), `tabelle` (`render_table`), `bausteine` (Flowables), `story` (Abfolge je Fach), `ausgabe` (Fußzeile, `write_*`). Beim Aufteilen waren alle PDFs byte-gleich (reportlab `invariant`). |
 | `core/erzeugen.py` | `erzeuge_buecherlisten_pdfs(...)` → PDFs als Bytes, Warnungen statt stderr; `erzeuge_schuelerlisten_pdfs(...)` → die IServ-Druckversionen |
 
 Beim Herauslösen wurden die PDFs vor und nach dem Umbau gegen echte Daten

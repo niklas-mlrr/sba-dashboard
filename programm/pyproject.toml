@@ -226,7 +226,7 @@ line-length = 110
 # C90 (mccabe) seit 2026-12-10, als keine Funktion mehr darüber lag: eine neue
 # Funktion über Komplexität 15 ist dann ein roter Lauf und kein Befund, den erst
 # das nächste Review findet. Wer darüber muss, zerlegt (wie _fach_story in
-# buecherlisten/core/layout.py) - verschachtelte def zählen zur äußeren mit.
+# buecherlisten/core/pdf/story.py) - verschachtelte def zählen zur äußeren mit.
 select = ["E", "F", "I", "B", "UP", "C90"]
 
 [tool.ruff.lint.mccabe]

@@ -237,8 +237,9 @@ Meldungen aus dem Bibliothekscode dort melden, wo er gepflegt wird.
 `bestand.*` und `buecherlisten.*` standen bis 2026-09-18 aus demselben Grund
 dort. Mit dem Wegfall ihres eigenen Laufs wäre `silent` aber kein
 Arbeitsteilungs-Vermerk mehr, sondern ein blinder Fleck — sie werden hier
-geprüft. Ausnahme bleibt `buecherlisten.core.layout`: reportlab liefert kein
-`py.typed`, und die Datei ist rund 1300 Zeilen ausgemessene Punkt-Konstanten.
+geprüft, seit 2026-10-19 auch `buecherlisten.core.layout` (seit 2026-12-10
+das Paket `buecherlisten.core.pdf` hinter `layout.py`); nur reportlab selbst
+bleibt ohne Typen (`ignore_missing_imports`).
 
 Damit liefern beide Repos `py.typed`, und namentlich ausgenommen bleibt nur, was
 wirklich keines hat: `openpyxl.*`, `isbnlib.*`, `reportlab.*`, `requests.*` und
