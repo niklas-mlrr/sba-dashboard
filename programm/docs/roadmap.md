@@ -8,6 +8,28 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## Code-Qualität aus dem Review vom 2026-12-10
+
+Erledigt: Suite parallel (pytest-xdist, Tk-Tests in einem Worker), ESLint
+für `app/static/` mit node als Pflicht in der CI (`SBA_NODE_PFLICHT`),
+`app.state` als `AppZustand` (`app/zustand.py`), in `app/` keine Funktion
+mehr über Komplexität 15.
+
+Offen, schrittweise und nicht als ein großer Umbau:
+- Komplexität über 15 außerhalb von `app/` (`ruff check --select C901
+  --config 'lint.mccabe.max-complexity=15'`), dazu die großen Module
+  `buecherlisten/core/layout.py` und `buecherlisten/planung/abgleich.py`.
+- `except Exception`: die meisten in `app/api/` sind gewollte Grenzen (jeder
+  IServ- oder Dateifehler wird zur lesbaren Seite). Enger fassen lässt sich
+  `app/schuljahr.py` (`ForbiddenError`/`NotFoundError` aus ausleihe), wenn
+  die Test-Fakes dafür die Ausnahmen des echten Clients werfen statt
+  `KeyError`/`AttributeError`.
+- Datierte „Vorgabe vom …“-Notizen in Docstrings nach und nach kürzen; die
+  Geschichte steht in Git.
+- `ruff format` erzwingen: würde fast jede Datei umformatieren, braucht eine
+  Stilentscheidung.
+- DOM-Tests für `buchplanung.js` (jsdom), optional.
+
 ## Fach hinzufügen (2026-12-05) — gebaut
 
 „Fach hinzufügen“ in der Fach-Übersicht legt ein Fach ohne Buchreihe in der

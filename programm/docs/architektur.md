@@ -453,7 +453,7 @@ der Dateiname trägt das Schuljahr (`Einstellungen.buchplanung_pfad`).
 
 **Das ausgewählte Schuljahr, nicht das laufende** (seit 2026-12-04). Der
 Reiter „Schuljahr“ wählt, welches Schuljahr die Bücherlisten zeigen, bis zum
-nächsten Programmstart (`app/schuljahr.py`, `app.state.schuljahr`). Angeboten
+nächsten Programmstart (`app/schuljahr.py`, `AppZustand.schuljahr` in `app/zustand.py`). Angeboten
 wird dabei auch das Schuljahr nach dem neuesten in IServ, weil die Planung
 beginnt, bevor IServ es anlegt. Für dieses Schuljahr zeigen die Seiten die
 Datei allein, ohne Vergleich (`Buecherlisten.in_iserv`, `ohne_vergleich`);
@@ -662,7 +662,7 @@ Bis zum 2026-09-10 war das der Körper von `POST /api/refresh`: **jeder** Abruf
 brachte Benutzername und Passwort mit, der Browser fragte beide jedes Mal neu ab,
 und das Passwort überlebte die eine Anfrage nicht. Mit dem Programmfenster
 (`app/fenster.py`) meldet man sich einmal an; `/api/refresh` nimmt keinen Körper
-mehr und holt den angemeldeten Client aus `app.state.anmeldung`.
+mehr und holt den angemeldeten Client aus `AppZustand.anmeldung` (`app/zustand.py`).
 
 ### Warum das Passwort jetzt im Speicher liegt
 
