@@ -179,7 +179,11 @@ def test_lock_legt_im_fenster_nach_dem_blick_keine_leere_mappe_zurueck(
         if not versuche:
             pfad.rename(beiseite)
             if kommt_zurueck:
-                threading.Timer(0.15, beiseite.rename, args=(pfad,)).start()
+                # replace, nicht rename: steht dort gerade die leere Datei, die
+                # der LOCK angelegt hat, überschreibt rename sie nur unter
+                # POSIX - unter Windows scheiterte es im Timer-Thread
+                # (WinError 183), und die Mappe kam nie zurück (CI 2026-12-10).
+                threading.Timer(0.15, beiseite.replace, args=(pfad,)).start()
         sperre = echt(ziel, **kwargs)  # type: ignore[arg-type]
         versuche.append(bool(sperre and sperre.angelegt))
         return sperre

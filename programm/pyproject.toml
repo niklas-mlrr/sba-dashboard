@@ -104,7 +104,12 @@ testpaths = ["tests"]
 # ``-n0`` schaltet zurück auf einen Prozess. ``--dist loadgroup`` hält die
 # Tests mit Tk-Fenster in einem Worker beisammen (tests/conftest.py,
 # ``baut_fenster``); alle übrigen verteilt es wie die Vorgabe ``load``.
-addopts = "-q -n auto --dist loadgroup --timeout=300 --timeout-method=thread --cov --cov-report=term-missing:skip-covered"
+# ``--capture=sys`` statt der Vorgabe ``fd``: das fd-Capture biegt stdout und
+# stderr per dup2() um und schließt damit unter Windows die Handles, die Tcl
+# für seine Standardkanäle hält. Ein späteres ``Tk()`` scheiterte dann
+# gelegentlich mit 'invalid command name "tcl_findLibrary"' (CI 2026-12-10;
+# Ursache wie in jamesabel/balsa#27). Kein Test braucht ``capfd``.
+addopts = "-q -n auto --dist loadgroup --capture=sys --timeout=300 --timeout-method=thread --cov --cov-report=term-missing:skip-covered"
 markers = [
     "beide_ablagen: läuft einmal über Dateipfade und einmal über WebDAV (wsgidav, tests/conftest.py)",
     "nur_pfad: nimmt einen Test aus beide_ablagen aus, weil er die Mappe über ihren Pfad prüft",

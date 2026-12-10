@@ -207,6 +207,8 @@ def pytest_sessionstart(session: pytest.Session) -> None:
 # ``--dist loadgroup`` in addopts): mehrere Worker, die zugleich Tk starten,
 # scheiterten dort am 2026-12-10 beim Lesen der Tcl-Bibliothek ("couldn't
 # read file .../tk8.6/listbox.tcl") - seriell lief dieselbe Suite immer.
+# Gegen das gelegentliche 'invalid command name "tcl_findLibrary"' auf Windows
+# steht ``--capture=sys`` in addopts (Begründung in pyproject.toml).
 _KEIN_BILDSCHIRM = pytest.mark.skipif(
     not os.environ.get("DISPLAY") and sys.platform not in ("win32", "darwin"),
     reason="Kein Bildschirm vorhanden - das Fenster lässt sich hier nicht bauen.",
