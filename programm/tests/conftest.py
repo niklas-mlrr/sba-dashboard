@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 
@@ -175,6 +175,24 @@ def pytest_sessionstart(session: pytest.Session) -> None:
             "SBA_NODE_PFLICHT ist gesetzt, aber node ist nicht auf dem PATH - "
             "die JS-Tests würden still übersprungen."
         )
+
+
+# ── Tests mit echtem Tk-Fenster ──────────────────────────────────────────────
+# Ohne Bildschirm übersprungen (Linux ohne DISPLAY; lokal unter xvfb-run
+# laufen sie). Mit Bildschirm, also auf dem Windows-Runner, laufen alle in
+# EINEM pytest-xdist-Worker nacheinander (``xdist_group`` mit
+# ``--dist loadgroup`` in addopts): mehrere Worker, die zugleich Tk starten,
+# scheiterten dort am 2026-12-10 beim Lesen der Tcl-Bibliothek ("couldn't
+# read file .../tk8.6/listbox.tcl") - seriell lief dieselbe Suite immer.
+_KEIN_BILDSCHIRM = pytest.mark.skipif(
+    not os.environ.get("DISPLAY") and sys.platform not in ("win32", "darwin"),
+    reason="Kein Bildschirm vorhanden - das Fenster lässt sich hier nicht bauen.",
+)
+
+
+def baut_fenster(test: Callable[..., None]) -> Callable[..., None]:
+    """Markiert einen Test, der ein echtes Tk-Fenster baut (siehe oben)."""
+    return _KEIN_BILDSCHIRM(pytest.mark.xdist_group("tk")(test))
 
 
 # ── Beide Ablagen ────────────────────────────────────────────────────────────

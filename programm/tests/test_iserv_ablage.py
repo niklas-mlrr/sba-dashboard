@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import sys
 import time
 from collections.abc import Iterator
 from dataclasses import replace
@@ -44,7 +43,7 @@ from app.settings import (
 from app.sitzung import Anmeldung, NichtAngemeldet
 from app.webdav import Verbindung
 from bestand.core.testing import SHEET_NAME, FakeClient
-from conftest import TEST_BASIS_URL, TEST_BENUTZER, TEST_PASSWORT, melde_an
+from conftest import TEST_BASIS_URL, TEST_BENUTZER, TEST_PASSWORT, baut_fenster, melde_an
 from tests.webdav_server import webdav_server
 
 GRUPPE = "Groups/Ausleihe"
@@ -476,13 +475,7 @@ def test_die_steuerung_bedient_den_browser(iserv: TestClient, workbook_path: Pat
 
 # ── Mit Bildschirm (lokal unter xvfb-run, sonst übersprungen) ───────────────
 
-_KEIN_BILDSCHIRM = pytest.mark.skipif(
-    not os.environ.get("DISPLAY") and sys.platform not in ("win32", "darwin"),
-    reason="Kein Bildschirm vorhanden - das Fenster lässt sich hier nicht bauen.",
-)
-
-
-@_KEIN_BILDSCHIRM
+@baut_fenster
 def test_das_fenster_fragt_beim_ersten_start_nach_der_domain(erststart: TestClient):
     pytest.importorskip("tkinter")
     from app._fenster_tk import Hauptfenster
@@ -501,7 +494,7 @@ def test_das_fenster_fragt_beim_ersten_start_nach_der_domain(erststart: TestClie
         fenster.wurzel.destroy()
 
 
-@_KEIN_BILDSCHIRM
+@baut_fenster
 def test_der_ordnerbrowser_laesst_gruppen_nicht_waehlen(iserv: TestClient):
     pytest.importorskip("tkinter")
     import tkinter as tk

@@ -101,8 +101,10 @@ testpaths = ["tests"]
 # spawn-Kindprozess in test_lock.py startet aus dem jeweiligen Worker heraus.
 # pytest-cov führt die Messungen der Worker am Ende zusammen, die Zahl ist
 # dieselbe wie im seriellen Lauf. Für pdb oder print-Suche im Einzeltest:
-# ``-n0`` schaltet zurück auf einen Prozess.
-addopts = "-q -n auto --timeout=300 --timeout-method=thread --cov --cov-report=term-missing:skip-covered"
+# ``-n0`` schaltet zurück auf einen Prozess. ``--dist loadgroup`` hält die
+# Tests mit Tk-Fenster in einem Worker beisammen (tests/conftest.py,
+# ``baut_fenster``); alle übrigen verteilt es wie die Vorgabe ``load``.
+addopts = "-q -n auto --dist loadgroup --timeout=300 --timeout-method=thread --cov --cov-report=term-missing:skip-covered"
 markers = [
     "beide_ablagen: läuft einmal über Dateipfade und einmal über WebDAV (wsgidav, tests/conftest.py)",
     "nur_pfad: nimmt einen Test aus beide_ablagen aus, weil er die Mappe über ihren Pfad prüft",

@@ -10,7 +10,6 @@ Der eine Test, der wirklich ein ``Tk()`` baut, steht am Ende und wird überall
 """
 from __future__ import annotations
 
-import os
 import shutil
 import socket
 import sys
@@ -30,7 +29,7 @@ from app.fenster import (
 )
 from app.settings import KENNUNGSDATEI
 from bestand.core.testing import FakeClient
-from conftest import TEST_BASIS_URL, TEST_BENUTZER, TEST_PASSWORT
+from conftest import TEST_BASIS_URL, TEST_BENUTZER, TEST_PASSWORT, baut_fenster
 
 
 def _ueber_testclient(client: TestClient):
@@ -334,10 +333,7 @@ def test_tkinter_verfuegbar_nennt_einen_grund_wenn_es_nicht_geht(monkeypatch):
     assert "Bildschirm" in grund
 
 
-@pytest.mark.skipif(
-    not os.environ.get("DISPLAY") and sys.platform not in ("win32", "darwin"),
-    reason="Kein Bildschirm vorhanden - das Fenster lässt sich hier nicht bauen.",
-)
+@baut_fenster
 def test_das_fenster_baut_sich_und_zeigt_die_vorbelegten_werte(steuerung: Fenstersteuerung):
     """Der einzige Test, der Widgets anfasst: baut er sich, stimmt die Verdrahtung."""
     pytest.importorskip("tkinter")
@@ -362,10 +358,7 @@ def test_das_fenster_baut_sich_und_zeigt_die_vorbelegten_werte(steuerung: Fenste
         fenster.wurzel.destroy()
 
 
-@pytest.mark.skipif(
-    not os.environ.get("DISPLAY") and sys.platform not in ("win32", "darwin"),
-    reason="Kein Bildschirm vorhanden - das Fenster lässt sich hier nicht bauen.",
-)
+@baut_fenster
 def test_das_fenster_steht_vor_dem_server_und_wird_erst_danach_bedienbar(
         steuerung: Fenstersteuerung):
     pytest.importorskip("tkinter")
@@ -389,10 +382,7 @@ def test_das_fenster_steht_vor_dem_server_und_wird_erst_danach_bedienbar(
         fenster.wurzel.destroy()
 
 
-@pytest.mark.skipif(
-    not os.environ.get("DISPLAY") and sys.platform not in ("win32", "darwin"),
-    reason="Kein Bildschirm vorhanden - das Fenster lässt sich hier nicht bauen.",
-)
+@baut_fenster
 def test_ein_startfehler_bleibt_im_fenster_stehen():
     pytest.importorskip("tkinter")
     from app._fenster_tk import Hauptfenster
