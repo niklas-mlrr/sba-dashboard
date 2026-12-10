@@ -95,6 +95,54 @@ def _progress_printer(sy_id: str) -> Callable[[str, dict], None]:
     return emit
 
 
+def _zeige_snapshot(snapshot: Any) -> None:
+    """--verbose: Umfang des IServ-Abrufs und die ersten Anmeldezahlen."""
+    print(f"  enrolled_counts: {len(snapshot.enrolled)} Einträge, "
+          f"paid_counts: {len(snapshot.paid)} Einträge")
+    print(f"  series_data:     {len(snapshot.series_data)} Serien")
+    for key, value in list(snapshot.enrolled.items())[:5]:
+        sd = snapshot.series_data.get(key[1], {})
+        print(f"    {key}: enrolled={value}, paid={snapshot.paid.get(key, 0)}, "
+              f"bestand={sd.get('total', 0)}")
+
+
+def _zeige_mappe(ws: Any, bestellt_counts: dict[str, int]) -> None:
+    """--verbose: Bestellungen und der Anfang des Tabellenblatts."""
+    print(f"\nbestellt-Sheet: {len(bestellt_counts)} ISBNs mit Bestellungen")
+    for isbn_norm, count in bestellt_counts.items():
+        print(f"  {isbn_norm}: {count}")
+
+    print(f"\nExcel geladen: {ws.max_row} Zeilen, {ws.max_column} Spalten")
+    print("Erste Zeilen (Spalte A):")
+    for r in range(1, min(ws.max_row + 1, 20)):
+        print(f"  Zeile {r:3d}: A={ws.cell(r, 1).value!r}")
+
+
+def _melde_uebersprungene_oder_brich_ab(result: UpdateResult) -> None:
+    """Übersprungene Kombinationen nennen; bei Diagnosen ohne Speichern beenden (Exit 2)."""
+    if result.skipped:
+        print(f"\n{len(result.skipped)} Fach/Jahrgang-Kombination(en) ohne Buch übersprungen:")
+        for line in result.skipped:
+            print(f"  - {line}")
+
+    if result.diagnostics:
+        print("\nABBRUCH: Excel-Struktur oder Buch-Zuordnung ist nicht eindeutig; "
+              "keine Datei wird gespeichert.")
+        for line in result.diagnostics:
+            print(f"  - {line}")
+        raise SystemExit(2)
+
+
+def _zeige_aenderungen(result: UpdateResult, *, dry_run: bool) -> None:
+    if result.changes:
+        verb = "würden aktualisiert" if dry_run else "aktualisiert"
+        print(f"{len(result.changes)} Zelle(n) {verb}:")
+        for change in result.changes:
+            print(change.render())
+    else:
+        print("Keine Änderungen.")
+
+
 def main(argv: list[str] | None = None, *, client_factory: Any = AusleiheClient) -> None:
     parser = argparse.ArgumentParser(
         description="Auto-Befüllung der Bestandsliste anhand der Excel-Struktur"
@@ -130,13 +178,7 @@ def main(argv: list[str] | None = None, *, client_factory: Any = AusleiheClient)
     snapshot = fetch_snapshot(client, sy_id, progress=_progress_printer(sy_id))
 
     if args.verbose:
-        print(f"  enrolled_counts: {len(snapshot.enrolled)} Einträge, "
-              f"paid_counts: {len(snapshot.paid)} Einträge")
-        print(f"  series_data:     {len(snapshot.series_data)} Serien")
-        for key, value in list(snapshot.enrolled.items())[:5]:
-            sd = snapshot.series_data.get(key[1], {})
-            print(f"    {key}: enrolled={value}, paid={snapshot.paid.get(key, 0)}, "
-                  f"bestand={sd.get('total', 0)}")
+        _zeige_snapshot(snapshot)
 
     # data_only=False: 'zu bestellen' sind echte Formeln und müssen es bleiben.
     wb = load_workbook(str(config.excel_path))
@@ -148,14 +190,7 @@ def main(argv: list[str] | None = None, *, client_factory: Any = AusleiheClient)
         raise SystemExit("Sheet 'bestellt' fehlt.")
     bestellt_counts, diagnostics = load_bestellt_counts(wb["bestellt"])
     if args.verbose:
-        print(f"\nbestellt-Sheet: {len(bestellt_counts)} ISBNs mit Bestellungen")
-        for isbn_norm, count in bestellt_counts.items():
-            print(f"  {isbn_norm}: {count}")
-
-        print(f"\nExcel geladen: {ws.max_row} Zeilen, {ws.max_column} Spalten")
-        print("Erste Zeilen (Spalte A):")
-        for r in range(1, min(ws.max_row + 1, 20)):
-            print(f"  Zeile {r:3d}: A={ws.cell(r, 1).value!r}")
+        _zeige_mappe(ws, bestellt_counts)
 
     print("\nAnalysiere Excel-Struktur...\n")
 
@@ -167,17 +202,7 @@ def main(argv: list[str] | None = None, *, client_factory: Any = AusleiheClient)
         debug=dbg,
     )
 
-    if result.skipped:
-        print(f"\n{len(result.skipped)} Fach/Jahrgang-Kombination(en) ohne Buch übersprungen:")
-        for line in result.skipped:
-            print(f"  - {line}")
-
-    if result.diagnostics:
-        print("\nABBRUCH: Excel-Struktur oder Buch-Zuordnung ist nicht eindeutig; "
-              "keine Datei wird gespeichert.")
-        for line in result.diagnostics:
-            print(f"  - {line}")
-        raise SystemExit(2)
+    _melde_uebersprungene_oder_brich_ab(result)
 
     write_stand(ws, grid, result.stand, result)
 
@@ -195,13 +220,7 @@ def main(argv: list[str] | None = None, *, client_factory: Any = AusleiheClient)
     if args.dry_run:
         print("-- DRY RUN: keine Datei wird gespeichert --")
 
-    if result.changes:
-        verb = "würden aktualisiert" if args.dry_run else "aktualisiert"
-        print(f"{len(result.changes)} Zelle(n) {verb}:")
-        for change in result.changes:
-            print(change.render())
-    else:
-        print("Keine Änderungen.")
+    _zeige_aenderungen(result, dry_run=args.dry_run)
 
     if not args.dry_run:
         backup_dir = None if args.no_backup else config.excel_path.parent / "backups"

@@ -984,37 +984,14 @@ def _zelle(zeile: dict, spalte: Spalte) -> Any:
     return Paragraph(inhalt, _zellstil(spalte))
 
 
-def render_table(
-    rows: list[dict], *, with_fee: bool, spalten: tuple[Spalte, ...] | None = None,
-    erklaerungen: list[tuple[str, str]] | None = None,
-    weiter: list[tuple[str, Weiter]] | None = None,
-) -> Table:
-    """Tabelle mit ``spalten`` (Default: die der Fachliste); ohne ``with_fee``
-    entfällt die Leihgebühr.
+def _spaltenbreiten(spalten: tuple[Spalte, ...], rows: list[dict],
+                    effective_width: float) -> tuple[list[list[str]], list[float], list[str]]:
+    """Schritte 1-3 von :func:`render_table`: Inhaltsbreite und Kopf je Spalte.
 
-    ``erklaerungen`` (Sterne, Text) stehen als weitere Zeilen unter der letzten,
-    über die ganze Breite, kleiner und ohne Trennlinien (siehe _sternchen);
-    ``weiter`` ebenso, als Raster (siehe _weiter_sterne, _weiter_tabelle).
-    Die ``anmerkungen`` einer Zeile (app/planungsdruck.py) stehen als Raster
-    in ihr unter ihren Zellen, über alle Spalten; die Trennlinie kommt erst
-    darunter (siehe _anmerkungen_tabelle)."""
-    if spalten is None:
-        spalten = (KLASSE, TITEL, VERLAG, ISBN, NEUPREIS, LEIHGEBUEHR)
-    spalten = tuple(sp for sp in spalten if with_fee or sp.key != "leihgebuehr")
-    n_cols = len(spalten)
-    n_gaps = n_cols - 1
+    Gibt die Zellwerte zurück (notfalls getrennt, siehe _notfall_trennen), die
+    Inhaltsbreiten ohne Zwischenräume und die gewählten Köpfe (kurz oder lang).
+    """
     umbruch = [i for i, sp in enumerate(spalten) if sp.umbruch]
-    assert umbruch, "mindestens eine umbrechende Spalte"
-
-    # Für jeden der n_gaps Zwischenräume wird vorab MIN_GAP reserviert, bevor
-    # Spaltenbreiten überhaupt berechnet werden — sonst kann der nach Schritt 4
-    # rechnerisch übrige Platz pro Lücke gegen 0 gehen, wenn der Inhalt die
-    # Tabellenbreite fast ausfüllt (beobachtet 2026-08-18: "12Duden..." ohne
-    # sichtbaren Abstand). effective_width ist das Budget, mit dem Schritt 1-3
-    # rechnen — der danach ermittelte Gesamtinhalt passt dadurch garantiert
-    # mit mindestens MIN_GAP Luft pro Lücke in CONTENT_WIDTH.
-    effective_width = CONTENT_WIDTH - MIN_GAP * n_gaps
-
     werte = [[r.get(sp.key, "") for r in rows] for sp in spalten]
 
     # 1) Jede Spalte zuerst mit ihrem kurzen Kopf ("Jg.", "Leihgeb.",
@@ -1048,6 +1025,41 @@ def render_table(
     for i in _lange_koepfe(breiten, lang, effective_width):
         breiten[i] = lang[i]
         koepfe[i] = spalten[i].kopf
+    return werte, breiten, koepfe
+
+
+def render_table(
+    rows: list[dict], *, with_fee: bool, spalten: tuple[Spalte, ...] | None = None,
+    erklaerungen: list[tuple[str, str]] | None = None,
+    weiter: list[tuple[str, Weiter]] | None = None,
+) -> Table:
+    """Tabelle mit ``spalten`` (Default: die der Fachliste); ohne ``with_fee``
+    entfällt die Leihgebühr.
+
+    ``erklaerungen`` (Sterne, Text) stehen als weitere Zeilen unter der letzten,
+    über die ganze Breite, kleiner und ohne Trennlinien (siehe _sternchen);
+    ``weiter`` ebenso, als Raster (siehe _weiter_sterne, _weiter_tabelle).
+    Die ``anmerkungen`` einer Zeile (app/planungsdruck.py) stehen als Raster
+    in ihr unter ihren Zellen, über alle Spalten; die Trennlinie kommt erst
+    darunter (siehe _anmerkungen_tabelle)."""
+    if spalten is None:
+        spalten = (KLASSE, TITEL, VERLAG, ISBN, NEUPREIS, LEIHGEBUEHR)
+    spalten = tuple(sp for sp in spalten if with_fee or sp.key != "leihgebuehr")
+    n_cols = len(spalten)
+    n_gaps = n_cols - 1
+    umbruch = [i for i, sp in enumerate(spalten) if sp.umbruch]
+    assert umbruch, "mindestens eine umbrechende Spalte"
+
+    # Für jeden der n_gaps Zwischenräume wird vorab MIN_GAP reserviert, bevor
+    # Spaltenbreiten überhaupt berechnet werden — sonst kann der nach Schritt 4
+    # rechnerisch übrige Platz pro Lücke gegen 0 gehen, wenn der Inhalt die
+    # Tabellenbreite fast ausfüllt (beobachtet 2026-08-18: "12Duden..." ohne
+    # sichtbaren Abstand). effective_width ist das Budget, mit dem Schritt 1-3
+    # rechnen — der danach ermittelte Gesamtinhalt passt dadurch garantiert
+    # mit mindestens MIN_GAP Luft pro Lücke in CONTENT_WIDTH.
+    effective_width = CONTENT_WIDTH - MIN_GAP * n_gaps
+
+    werte, breiten, koepfe = _spaltenbreiten(spalten, rows, effective_width)
 
     # 4) Restplatz gleichmäßig auf alle Spaltenzwischenräume verteilen —
     #    jede Spalte bleibt exakt so breit wie ihr tatsächlich benötigter
@@ -1923,6 +1935,79 @@ def _seitenzahl(story: list) -> int:
     return ergebnis[0]
 
 
+def _pruefende_lehrkraft(subject: str, fkl_map: dict[str, str] | None,
+                         kollegium_map: dict[str, str] | None) -> tuple[str, str | None]:
+    """Kopfzeilenwert und Kürzel der Fachleitung für den Prüfauftrag.
+
+    Die Kopfzeile zeigt bevorzugt das Kürzel; ist das nicht auflösbar,
+    ersatzweise den Namen, sonst einen Platzhalter (nie komplett leer)."""
+    fkl_name = find_mapped_value(fkl_map or {}, subject)
+    teacher_kuerzel = find_kollegium_kuerzel(kollegium_map or {}, fkl_name)
+    return teacher_kuerzel or fkl_name or "–", teacher_kuerzel
+
+
+def _jahrgang_anzahl(tables: dict[str, list[dict]]) -> int:
+    """Bei genau einem Buch entscheidet die Anzahl seiner Jahrgänge
+    (Spalte "klasse", z.B. "5" oder "5, 6") über Singular/Plural."""
+    only_row = (tables["leih"] or tables["kauf"])[0]
+    # Mit Antragsinformationen stehen auch Kommas im Zusatz („von … bis …“).
+    return int(only_row.get("jahrgang_anzahl") or only_row["klasse"].count(",") + 1)
+
+
+def _einleitung(
+    subject: str, schoolyear_name: str, tables: dict[str, list[dict]], *, art: Listenart,
+    confirmation: bool, book_count: int, grade_count: int | None,
+    return_by: str | None, return_to: str | None, sternchen: bool, mit_ruecklagen: bool,
+) -> list:
+    """Die Texte vor den Tabellen.
+
+    Mit Prüfauftrag setzt der Blocksatz der Bestätigung den Ton, sonst der
+    Einleitungsstil; nach dem letzten Absatz steht der volle Abstand zur
+    Tabelle, dazwischen eine halbe Leerzeile."""
+    if confirmation:
+        # Singular/Plural wie im ConfirmationBlock.
+        absaetze = _pruefauftrag(
+            escape(subject), escape(schoolyear_name),
+            buchreihen_beschreibung(book_count, grade_count),
+            _rueckgabe(escape(return_by) if return_by else None,
+                       escape(return_to) if return_to else None))
+        teil_stil, letzter_stil = INTRO_PART_STYLE, INTRO_CONFIRM_STYLE
+    else:
+        vorlage = art.einleitung_leer if book_count == 0 and art.einleitung_leer \
+            else art.einleitung
+        einleitung = vorlage.format(
+            name=subject, schuljahr=schoolyear_name, **buchreihen_woerter(book_count))
+        absaetze = [einleitung]
+        if sternchen:
+            # Der Hinweis nur, wenn es Sternchen gibt; als zweiter Absatz.
+            absaetze.append(STERNCHEN_HINWEIS)
+        teil_stil, letzter_stil = INTRO_ABSATZ_STYLE, INTRO_STYLE
+    if art.planung:
+        absaetze += _hinweise(subject, tables, ruecklagen=mit_ruecklagen,
+                              anmerkung_angaben=art.anmerkung_angaben, pruefen=confirmation)
+    return [Paragraph(text, teil_stil) for text in absaetze[:-1]] + [
+        Paragraph(absaetze[-1], letzter_stil)]
+
+
+def _leih_spalten(zeilen: list[dict], art: Listenart, *, confirmation: bool) -> tuple[Spalte, ...]:
+    """Rücklagen: die Spalte steht mit Prüfauftrag immer (in den leihbaren und den
+    ausgemusterten Buchreihen, in denen eine Rücklage möglich ist), sonst nur
+    in einer Tabelle, in der mindestens eine Buchreihe eine hat."""
+    if (zeilen and art.planung and confirmation) or any(z.get("ruecklage") for z in zeilen):
+        return (*art.spalten, RUECKLAGEN)
+    return art.spalten
+
+
+def _leerer_abschnitt(ueberschrift: str, text: str, *marken: Any, zum_eintragen: bool) -> list:
+    """Ein Abschnitt ohne Buchreihe. Mit Prüfauftrag (``zum_eintragen``) steht
+    der Satz unter dem Kopf „Jahrgang | ISBN | Titel“, zum Eintragen von Hand
+    (Vorgabe vom 2026-12-08); Überschrift und Kopf bleiben zusammen."""
+    kopf = Paragraph(ueberschrift, SECTION_STYLE)
+    if zum_eintragen:
+        return [KeepTogether([kopf, *marken, leere_tabelle(text)])]
+    return [kopf, *marken, Paragraph(text, EMPTY_STYLE)]
+
+
 def _fach_story(
     subject: str, tables: dict[str, list[dict]], schoolyear_name: str, *,
     confirmation: bool, fkl_map: dict[str, str] | None,
@@ -1940,14 +2025,8 @@ def _fach_story(
     def abschnitt(name: str, *teile: Any) -> list:
         return [KeepTogether(list(teile))] if name in zusammen else list(teile)
 
-    confirm_value = None
-    teacher_kuerzel = None
-    if confirmation:
-        fkl_name = find_mapped_value(fkl_map or {}, subject)
-        teacher_kuerzel = find_kollegium_kuerzel(kollegium_map or {}, fkl_name)
-        # Kopfzeile zeigt bevorzugt das Kürzel; ist das nicht auflösbar,
-        # ersatzweise der Name, sonst ein Platzhalter (nie komplett leer).
-        confirm_value = teacher_kuerzel or fkl_name or "–"
+    confirm_value, teacher_kuerzel = (
+        _pruefende_lehrkraft(subject, fkl_map, kollegium_map) if confirmation else (None, None))
 
     start_page_holder: list = [None]
     story: list = []
@@ -1962,60 +2041,23 @@ def _fach_story(
     if art.sternchen:
         tables, erklaerungen = _sternchen(subject, tables)
     book_count = len(tables["leih"]) + len(tables["kauf"])
-    # Bei genau einem Buch entscheidet die Anzahl seiner Jahrgänge
-    # (Spalte "klasse", z.B. "5" oder "5, 6") über Singular/Plural.
-    grade_count = None
-    if book_count == 1:
-        only_row = (tables["leih"] or tables["kauf"])[0]
-        # Mit Antragsinformationen stehen auch Kommas im Zusatz („von … bis …“).
-        grade_count = only_row.get("jahrgang_anzahl") or only_row["klasse"].count(",") + 1
+    grade_count = _jahrgang_anzahl(tables) if book_count == 1 else None
 
-    # Rücklagen: die Spalte steht mit Prüfauftrag immer (in den leihbaren und den
-    # ausgemusterten Buchreihen, in denen eine Rücklage möglich ist), sonst nur
-    # in einer Tabelle, in der mindestens eine Buchreihe eine hat.
     def leih_spalten(zeilen: list[dict]) -> tuple[Spalte, ...]:
-        if (zeilen and art.planung and confirmation) or any(z.get("ruecklage") for z in zeilen):
-            return (*art.spalten, RUECKLAGEN)
-        return art.spalten
+        return _leih_spalten(zeilen, art, confirmation=confirmation)
 
     mit_ruecklagen = any(
         RUECKLAGEN in leih_spalten(tables.get(name, [])) for name in ("leih", "ausgemustert"))
 
-    # Die Texte vor den Tabellen. Mit Prüfauftrag setzt der Blocksatz der
-    # Bestätigung den Ton, sonst der Einleitungsstil; nach dem letzten Absatz
-    # steht der volle Abstand zur Tabelle, dazwischen eine halbe Leerzeile.
-    schuljahr = escape(schoolyear_name)
-    if confirmation:
-        # Singular/Plural wie im ConfirmationBlock.
-        absaetze = _pruefauftrag(
-            escape(subject), schuljahr, buchreihen_beschreibung(book_count, grade_count),
-            _rueckgabe(escape(return_by) if return_by else None,
-                       escape(return_to) if return_to else None))
-        teil_stil, letzter_stil = INTRO_PART_STYLE, INTRO_CONFIRM_STYLE
-    else:
-        vorlage = art.einleitung_leer if book_count == 0 and art.einleitung_leer \
-            else art.einleitung
-        einleitung = vorlage.format(
-            name=subject, schuljahr=schoolyear_name, **buchreihen_woerter(book_count))
-        absaetze = [einleitung]
-        if any(erklaerungen.values()):
-            # Der Hinweis nur, wenn es Sternchen gibt; als zweiter Absatz.
-            absaetze.append(STERNCHEN_HINWEIS)
-        teil_stil, letzter_stil = INTRO_ABSATZ_STYLE, INTRO_STYLE
-    if art.planung:
-        absaetze += _hinweise(subject, tables, ruecklagen=mit_ruecklagen,
-                              anmerkung_angaben=art.anmerkung_angaben, pruefen=confirmation)
-    story += [Paragraph(text, teil_stil) for text in absaetze[:-1]]
-    story.append(Paragraph(absaetze[-1], letzter_stil))
+    story += _einleitung(
+        subject, schoolyear_name, tables, art=art, confirmation=confirmation,
+        book_count=book_count, grade_count=grade_count, return_by=return_by,
+        return_to=return_to, sternchen=any(erklaerungen.values()),
+        mit_ruecklagen=mit_ruecklagen)
 
     def leer(ueberschrift: str, text: str, *marken: Any) -> list:
-        """Ein Abschnitt ohne Buchreihe. Mit Prüfauftrag steht der Satz unter
-        dem Kopf „Jahrgang | ISBN | Titel“, zum Eintragen von Hand (Vorgabe vom
-        2026-12-08); Überschrift und Kopf bleiben zusammen."""
-        kopf = Paragraph(ueberschrift, SECTION_STYLE)
-        if confirmation and art.planung:
-            return [KeepTogether([kopf, *marken, leere_tabelle(text)])]
-        return [kopf, *marken, Paragraph(text, EMPTY_STYLE)]
+        return _leerer_abschnitt(ueberschrift, text, *marken,
+                                 zum_eintragen=confirmation and art.planung)
 
     # "Buchreihen" statt "Bücher" in den Überschriften (Vorgabe vom 2026-11-10).
     if tables["leih"]:

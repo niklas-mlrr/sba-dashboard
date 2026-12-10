@@ -138,6 +138,30 @@ def _bestaetigungs_zuordnungen(
     return fkl, kollegium
 
 
+def _pruefe_kombination(ansicht: Ansicht, *, modus: Modus, bestaetigung: bool,
+                        iserv_stand: bool, antraege: bool) -> None:
+    """Wirft ``ValueError`` für Angaben, die zusammen keinen Sinn ergeben."""
+    if ansicht != "fach" and (bestaetigung or modus == "aufgabenfeld" or iserv_stand):
+        raise ValueError(
+            "Bestätigung, Sortierung nach Aufgabenfeld und IServ-Stand gibt es nur für Fächer.")
+    if iserv_stand and bestaetigung:
+        raise ValueError("Mit IServ-Stand gibt es keine Bestätigung.")
+    if antraege and (ansicht != "fach" or iserv_stand):
+        raise ValueError("Antragsinformationen gibt es nur für Fächer ohne IServ-Stand.")
+
+
+def _gruppen_in_reihenfolge(daten: Buecherdaten, ansicht: Ansicht,
+                            faecher: list[str] | None) -> list[str]:
+    """Alle Gruppen der Ansicht oder die gewählten: Fächer alphabetisch, sonst
+    in der Reihenfolge der Ansicht (Verlage, Jahrgänge)."""
+    reihenfolge = daten.gruppen(ansicht)
+    if faecher is None:
+        return reihenfolge
+    if ansicht == "fach":
+        return sorted(faecher, key=str.casefold)
+    return sorted(faecher, key=reihenfolge.index)
+
+
 def erzeuge_buecherlisten_pdfs(
     daten: Buecherdaten,
     *,
@@ -181,13 +205,8 @@ def erzeuge_buecherlisten_pdfs(
     („Bearbeitungsdatum“, „Bearbeitender“, „Begründung“); der Absatz vor den
     Tabellen führt sie auf.
     """
-    if ansicht != "fach" and (bestaetigung or modus == "aufgabenfeld" or iserv_stand):
-        raise ValueError(
-            "Bestätigung, Sortierung nach Aufgabenfeld und IServ-Stand gibt es nur für Fächer.")
-    if iserv_stand and bestaetigung:
-        raise ValueError("Mit IServ-Stand gibt es keine Bestätigung.")
-    if antraege and (ansicht != "fach" or iserv_stand):
-        raise ValueError("Antragsinformationen gibt es nur für Fächer ohne IServ-Stand.")
+    _pruefe_kombination(ansicht, modus=modus, bestaetigung=bestaetigung,
+                        iserv_stand=iserv_stand, antraege=antraege)
     art, sammel_label = _ARTEN[ansicht]
     # Die Fußzeile nennt immer die Quelle, "Erstellt: <Datum>" steht darüber.
     quelle = PLANUNG_QUELLE
@@ -206,13 +225,7 @@ def erzeuge_buecherlisten_pdfs(
             "Warnung: Schulname/Ort konnten nicht aus der Ausleihe-API geladen werden "
             "— die Fußzeile nennt ersatzweise die hinterlegten Vorgabewerte."
         )
-    reihenfolge = daten.gruppen(ansicht)
-    if faecher is None:
-        subjects = reihenfolge
-    elif ansicht == "fach":
-        subjects = sorted(faecher, key=str.casefold)
-    else:
-        subjects = sorted(faecher, key=reihenfolge.index)
+    subjects = _gruppen_in_reihenfolge(daten, ansicht, faecher)
     if not bestaetigung:
         rueckgabe_bis = rueckgabe_an = None
     rueckgabe_bis = rueckgabe_bis or None

@@ -478,6 +478,32 @@ def compute_zu_bestellen_rows(
     return rows
 
 
+def _bestellnummern_nach_isbn(ws: Any, erste: int, letzte: int,
+                              bestellnr_col: int) -> dict[str, object]:
+    """Die vorhandenen 'Bestell Nr.' (Spalte A) je ISBN (Spalte G)."""
+    isbn_col = 7  # Spalte G
+    ergebnis: dict[str, object] = {}
+    for row in range(erste, letzte + 1):
+        isbn_key = _norm_isbn(ws.cell(row, isbn_col).value)
+        a_val = ws.cell(row, bestellnr_col).value
+        if isbn_key and a_val is not None:
+            ergebnis[isbn_key] = a_val
+    return ergebnis
+
+
+def _schreibe_summenzeile(ws: Any, table: Any, table_name: str, zeile: int,
+                          t_min_col: int) -> None:
+    """Die Summenzeile der Tabelle: Beschriftung oder SUBTOTAL je Spalte."""
+    for offset, tc in enumerate(table.tableColumns):
+        cell = ws.cell(zeile, t_min_col + offset)
+        if tc.totalsRowLabel:
+            cell.value = tc.totalsRowLabel
+        elif tc.totalsRowFunction and tc.totalsRowFunction in _SUBTOTAL_FUNC:
+            cell.value = f"=SUBTOTAL({_SUBTOTAL_FUNC[tc.totalsRowFunction]},{table_name}[{tc.name}])"
+        else:
+            cell.value = None
+
+
 def rebuild_zu_bestellen(
     wb: Mappe, result: UpdateResult, snapshot: Snapshot, safety_stock: int
 ) -> list[ZuBestellenRow]:
@@ -515,13 +541,8 @@ def rebuild_zu_bestellen(
             f'{table_name}[[#This Row],[{price_col_name}]])'
         )
 
-    isbn_col = 7  # Spalte G
-    bestellnr_by_isbn: dict[str, object] = {}
-    for row in range(first_data_row, old_data_last + 1):
-        isbn_key = _norm_isbn(ws_zu.cell(row, isbn_col).value)
-        a_val = ws_zu.cell(row, bestellnr_col).value
-        if isbn_key and a_val is not None:
-            bestellnr_by_isbn[isbn_key] = a_val
+    bestellnr_by_isbn = _bestellnummern_nach_isbn(ws_zu, first_data_row, old_data_last,
+                                                  bestellnr_col)
 
     rows = compute_zu_bestellen_rows(
         result.zu_bestellen_data, snapshot.series_data, safety_stock
@@ -554,15 +575,7 @@ def rebuild_zu_bestellen(
         ws_zu.cell(row, gesamtpreis_col).value = gesamtpreis_formula()
 
     if totals_count:
-        totals_row = new_last_row
-        for offset, tc in enumerate(table.tableColumns):
-            cell = ws_zu.cell(totals_row, t_min_col + offset)
-            if tc.totalsRowLabel:
-                cell.value = tc.totalsRowLabel
-            elif tc.totalsRowFunction and tc.totalsRowFunction in _SUBTOTAL_FUNC:
-                cell.value = f"=SUBTOTAL({_SUBTOTAL_FUNC[tc.totalsRowFunction]},{table_name}[{tc.name}])"
-            else:
-                cell.value = None
+        _schreibe_summenzeile(ws_zu, table, table_name, new_last_row, t_min_col)
 
     def _ref(last_row: int) -> str:
         return (
