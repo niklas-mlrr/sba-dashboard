@@ -37,6 +37,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 
+from ausleihe.exceptions import AusleiheError
+
 from ..core.daten import (
     OHNE_VERLAG,
     hole_jahrgangslisten,
@@ -174,7 +176,7 @@ def jahresstand(client: AusleiheClient, kennung: str) -> Jahresstand | None:
     """
     try:
         listen = hole_jahrgangslisten(client, kennung)
-    except Exception:  # noqa: BLE001 - jedes Scheitern heißt: weiter zurück geht es nicht
+    except AusleiheError:  # IServ liefert das Schuljahr nicht: weiter zurück geht es nicht
         return None
     leihbar: dict[Stelle, bool] = {}
     faecher: dict[str, set[str]] = {}

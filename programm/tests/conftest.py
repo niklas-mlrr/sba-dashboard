@@ -170,9 +170,12 @@ def client(einstellungen: Einstellungen) -> TestClient:
 
 
 class OhneVerwalterrechte:
-    """``client.admin`` eines Helfer-Kontos: ``GET /schoolyears`` ist 403."""
+    """``client.admin`` eines Helfer-Kontos: jeder Verwalter-Endpunkt ist 403."""
 
     def get_schoolyears(self) -> list[dict]:
+        raise ForbiddenError("Zugriff verweigert (403). Verwalter-Rolle benötigt.")
+
+    def get_school_address(self) -> dict:
         raise ForbiddenError("Zugriff verweigert (403). Verwalter-Rolle benötigt.")
 
 

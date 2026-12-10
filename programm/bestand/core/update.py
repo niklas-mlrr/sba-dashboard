@@ -33,7 +33,7 @@ try:
         try:
             masked = _isbnlib.mask(isbn)
             return masked if masked else isbn
-        except Exception:
+        except _isbnlib.ISBNLibException:  # keine gültige ISBN: so lassen, wie sie ist
             return isbn
 except ImportError:  # pragma: no cover - isbnlib ist eine harte Abhaengigkeit
     def format_isbn(isbn: str) -> str:

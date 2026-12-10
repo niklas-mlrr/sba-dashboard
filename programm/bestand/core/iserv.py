@@ -15,7 +15,7 @@ from typing import Any
 
 try:  # ausleihe ist beim reinen Offline-Test nicht noetig
     from ausleihe import NotFoundError
-except Exception:  # pragma: no cover - nur ohne installierte Bibliothek
+except ImportError:  # pragma: no cover - nur ohne installierte Bibliothek
     class NotFoundError(Exception):  # type: ignore[no-redef]
         pass
 

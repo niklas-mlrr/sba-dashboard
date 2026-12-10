@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from ausleihe.exceptions import NotFoundError
 
 from buecherlisten.planung import (
     ANTRAG_ABGELEHNT,
@@ -318,7 +319,7 @@ class _Schuljahre:
 
     def get_booklists(self, kennung):
         if kennung not in self._listen:
-            raise LookupError(kennung)
+            raise NotFoundError(f"Nicht gefunden: /schoolyears/{kennung}/booklists/")
         return [{"id": jahrgang, "grade": jahrgang} for jahrgang in self._listen[kennung]]
 
     def get_booklist(self, kennung, listen_id):
@@ -342,3 +343,15 @@ def test_jahresstand_liest_leihbar_je_jahrgang_und_die_faecher():
     assert dict(jahr.leihbar) == {("A", 5): True, ("A", 6): False}
     assert jahr.faecher["A"] == frozenset({"Mathe", "Physik"})
     assert jahresstand(client, "2020/2021") is None
+
+
+def test_jahresstand_verschluckt_keinen_programmfehler():
+    """Nur ein Fehler des IServ-Clients beendet den Rückblick (seit 2026-12-10)."""
+    class _Kaputt:
+        def get_booklists(self, kennung):
+            raise TypeError("Programmfehler")
+
+    client = _Client({})
+    client.schoolyears = _Kaputt()
+    with pytest.raises(TypeError):
+        jahresstand(client, "2026/2027")

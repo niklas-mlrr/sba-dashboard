@@ -111,7 +111,8 @@ def atomic_save_workbook(
             os.fsync(handle.fileno())
         shutil.copymode(destination, tmp_name)
         replace_with_retry(tmp_name, destination)
-    except Exception:
+    except BaseException:
+        # Auch bei Strg+C keine halbe Nachbardatei liegen lassen; geworfen wird weiter.
         try:
             os.unlink(tmp_name)
         except FileNotFoundError:

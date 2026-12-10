@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
 import isbnlib
+from ausleihe.exceptions import AusleiheError
 
 
 class _Schuljahre(Protocol):
@@ -61,7 +62,7 @@ def format_isbn(isbn: str) -> str:
     try:
         masked = isbnlib.mask(isbn)
         return masked if masked else isbn
-    except Exception:
+    except isbnlib.ISBNLibException:  # keine gültige ISBN: so lassen, wie sie ist
         return isbn
 
 
@@ -384,7 +385,7 @@ def hole_schulanschrift(client: BuecherlistenClient) -> tuple[str | None, str | 
     bei einem Netzfehler entstehen — die Fußzeile nimmt dann ihren Rückfall."""
     try:
         anschrift = client.admin.get_school_address() or {}
-    except Exception:
+    except AusleiheError:  # ohne Verwalter-Rechte (403) oder IServ nicht erreichbar
         return None, None
     name = (anschrift.get("name") or "").strip() or None
     ort = (anschrift.get("city") or "").strip() or None

@@ -89,11 +89,14 @@ def test_schulanschrift_kommt_aus_der_api(daten):
 
 
 def test_fehlende_schulanschrift_wird_warnung_statt_abbruch(daten, monkeypatch):
+    from ausleihe.exceptions import TransportError
+
     from buecherlisten.core.layout import SCHOOL_CITY, SCHOOL_NAME, footer_context
 
     class KaputterAdmin:
         def get_school_address(self) -> dict[str, str]:
-            raise OSError("kein Netz")
+            # So meldet der echte Client einen Netzfehler (requests -> TransportError).
+            raise TransportError("kein Netz")
 
     kaputt = FakeClient()
     kaputt.admin = KaputterAdmin()
@@ -104,6 +107,19 @@ def test_fehlende_schulanschrift_wird_warnung_statt_abbruch(daten, monkeypatch):
     (pdf,) = erzeuge_buecherlisten_pdfs(ohne_anschrift, zuordnungen=OHNE_NETZ)
     assert pdf.inhalt.startswith(b"%PDF")
     assert [w for w in pdf.warnungen if "Schulname/Ort" in w]
+
+
+def test_ein_programmfehler_beim_holen_der_schulanschrift_bleibt_sichtbar():
+    from buecherlisten.core.daten import hole_schulanschrift
+
+    class KaputterAdmin:
+        def get_school_address(self) -> dict[str, str]:
+            raise KeyError("name")
+
+    kaputt = FakeClient()
+    kaputt.admin = KaputterAdmin()
+    with pytest.raises(KeyError):
+        hole_schulanschrift(kaputt)
 
 
 def test_fehlende_website_wird_warnung_statt_abbruch(daten, monkeypatch):

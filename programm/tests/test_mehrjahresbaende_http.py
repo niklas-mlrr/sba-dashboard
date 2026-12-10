@@ -49,6 +49,8 @@ class _Schuljahre:
         return {"id": schoolyear_id, "name": schoolyear_id}
 
     def get_booklists(self, schoolyear_id: str) -> list[dict]:
+        if schoolyear_id not in _BUECHER:
+            raise nicht_gefunden(schoolyear_id)
         return [{"id": 100 + grade, "grade": grade, "package": _PAKET[grade]}
                 for grade in sorted(_BUECHER[schoolyear_id])]
 
