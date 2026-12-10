@@ -64,19 +64,19 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Die Zeitgrenze ist bewusst weit weg von der echten Laufzeit: gemessen auf
-# Linux (2026-09-04) 227 Tests in 9,6s, langsamster Einzeltest 0,57s. 300s je
-# Test können also nur bei einem Test anschlagen, der *unbegrenzt* wartet -
+# Die Zeitgrenze ist bewusst weit weg von der echten Laufzeit: kein gesunder
+# Einzeltest braucht mehr als ein paar Sekunden (``pytest --durations=10``
+# zeigt die langsamsten). 300s je Test können also nur bei einem Test anschlagen, der *unbegrenzt* wartet -
 # auf ein Schloss, einen Kindprozess, ein Event, das nie gesetzt wird - und
 # den Lauf sonst ohne eine Zeile Ausgabe stehenließe. Sie sind eine Notbremse,
 # keine Leistungsvorgabe, und dürfen auch auf einem viel langsameren
 # Windows-Runner nicht fälschlich zuschlagen.
 #
-# Die Grenze stand kurzzeitig auf 60s, als die Suite noch 74s brauchte. Das
-# war kein langsamer Runner, sondern ein Fehler: bestand.core.grid fragte den
-# Zellenverbund je Zelle über openpyxls CellRange.__contains__ ab, was rund
-# drei Sekunden je parse_grid kostete (Faktor 92, siehe
-# bestand.core.grid.merge_deckt_ab). Die Zahlen oben sind die danach.
+# Wird die Suite spürbar langsamer, ist das zuerst ein Befund und keine Frage
+# des Runners. Bisher war es zweimal ein echter Grund: bestand.core.grid fragte
+# den Zellenverbund je Zelle ab (siehe bestand.core.grid.merge_deckt_ab), und
+# jedes Speichern über WebDAV wartete eine Sekunde auf eine neue
+# Änderungszeit (siehe ``fortlaufende_zeit`` in tests/webdav_server.py).
 #
 # --timeout-method=thread ist hier Pflicht, nicht Geschmack: die Vorgabe
 # "signal" braucht SIGALRM, das es unter Windows nicht gibt - und die Suite
@@ -84,14 +84,14 @@ testpaths = ["tests"]
 # genau die Konstrukte, die hängen können. Die thread-Methode gibt beim
 # Zuschlagen zusätzlich den Stack **jedes** Threads aus; bei einem
 # verklemmten Schloss ist das der Befund, nach dem man sonst raten müsste.
-# --cov steht hier und nicht nur in der CI, weil "237 Tests, und niemand weiß,
-# was sie abdecken" genau der Zustand war, den die Messung beheben soll - eine
-# Zahl, die nur ein Server sieht, ändert daran nichts. Der Preis ist ehrlich
-# gemessen: 18s ohne, 33s mit Abdeckung (Linux, 2026-09-05). Das ist die
-# Tracing-Last von coverage.py, nicht ein langsamer Test.
+# --cov steht hier und nicht nur in der CI, weil "viele Tests, und niemand
+# weiß, was sie abdecken" genau der Zustand war, den die Messung beheben soll -
+# eine Zahl, die nur ein Server sieht, ändert daran nichts. Der Preis ist die
+# Tracing-Last von coverage.py; für schnelle Läufe während der Arbeit gibt es
+# ``--no-cov``.
 #
-# skip-covered kürzt die Tabelle auf die Dateien mit Lücken; bei 20 Modulen ist
-# eine Liste voller "100%" nur Rauschen über dem, worauf es ankommt.
+# skip-covered kürzt die Tabelle auf die Dateien mit Lücken; eine Liste voller
+# "100%" ist nur Rauschen über dem, worauf es ankommt.
 addopts = "-q --timeout=300 --timeout-method=thread --cov --cov-report=term-missing:skip-covered"
 markers = [
     "beide_ablagen: läuft einmal über Dateipfade und einmal über WebDAV (wsgidav, tests/conftest.py)",
@@ -123,18 +123,18 @@ omit = [
 ]
 
 [tool.coverage.report]
-# Bewusst KEIN fail_under hier. Die Schwelle steht als --cov-fail-under=85 im
+# Bewusst KEIN fail_under hier. Die Schwelle steht als --cov-fail-under=90 im
 # CI-Schritt, und der Unterschied ist praktisch: fail_under gilt für jeden
 # Lauf, auch für "pytest tests/test_cache.py" während der Arbeit an einer
-# einzigen Datei. Ein solcher Teillauf deckt naturgemäß 56 % ab und wäre damit
-# rot, obwohl jeder Test grün ist - eine Schwelle, die bei richtiger Arbeit
-# anschlägt, wird binnen einer Woche abgeschaltet. In der CI läuft immer die
-# ganze Suite, dort ist die Zahl aussagekräftig.
+# einzigen Datei. Ein solcher Teillauf deckt naturgemäß nur einen Bruchteil ab
+# und wäre damit rot, obwohl jeder Test grün ist - eine Schwelle, die bei
+# richtiger Arbeit anschlägt, wird binnen einer Woche abgeschaltet. In der CI
+# läuft immer die ganze Suite, dort ist die Zahl aussagekräftig.
 #
-# Die Zahl selbst: gemessen am 2026-09-05 sind es 95 %. 85 ist eine
-# Sichtbarkeitsschwelle und kein Tor bei 100 % - auch ein ganzes neues,
-# zunächst ungetestetes Modul bleibt darüber, aber eine Testdatei, die
-# versehentlich aus der Sammlung fällt, fällt auf.
+# Die aktuelle Zahl zeigt jeder Lauf; sie steht absichtlich nicht hier. 90 ist
+# eine Sichtbarkeitsschwelle knapp unter dem Stand und kein Tor bei 100 %: ein
+# kleines neues Modul ohne Tests bleibt darüber, aber eine Testdatei, die
+# versehentlich aus der Sammlung fällt, oder ein großes ungetestetes fällt auf.
 exclude_also = [
     # Der Windows-Zweig der Dateisperre. Er läuft in der CI auf windows-latest,
     # aber die Messung hier ist die vom Linux-Lauf.

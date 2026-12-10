@@ -1,6 +1,6 @@
 # Was noch offen ist
 
-Stand: 2026-09-19. Diese Datei löst `PLAN.md` als Arbeitsliste ab; `PLAN.md`
+Diese Datei löst `PLAN.md` als Arbeitsliste ab; `PLAN.md`
 liegt als abgeschlossener v1-Plan in [`archiv/`](archiv/PLAN.md).
 
 Der **Struktur-Backlog** aus dem Review vom 2026-09-05 ist abgearbeitet (unten,
@@ -297,7 +297,10 @@ Was beim Bauen dazukam:
   `tmp_path` (wsgiref, Anfragekörper auf `Content-Length` begrenzt).
   `tests/test_webdav_ablage.py` deckt die Fälle aus Schritt 5 ab; Tests mit der
   Marke `beide_ablagen` laufen zusätzlich über WebDAV (`nur_pfad` nimmt die aus,
-  die die Mappe über ihren lokalen Pfad prüfen).
+  die die Mappe über ihren lokalen Pfad prüfen). Für sie stempelt der Server
+  jeden PUT mit einer eigenen, fortlaufenden Sekunde (`fortlaufende_zeit`):
+  sonst wartete jedes Speichern in derselben Sekunde eine Sekunde lang auf eine
+  neue Änderungszeit, und die Suite brauchte doppelt so lange.
 
 1. **Schicht „Ablage"** (`app/ablage.py`), Umsetzungen Pfad (heutiges
    Verhalten) und WebDAV (`requests`). Darüber läuft alles, was das Dashboard

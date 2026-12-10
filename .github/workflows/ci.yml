@@ -30,14 +30,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Die Vorgabe von GitHub sind 360 Minuten - sechs Stunden, in denen ein
     # steckengebliebener Lauf Runner-Zeit verbraucht, ohne dass jemand ein
-    # Ergebnis sieht; bei Windows zählen die Minuten doppelt. Im ersten Lauf
-    # (2026-09-04) stand der Windows-Pytest nach elf Minuten noch auf
-    # "in progress". Ursache war ein echter Fehler in bestand.core.grid, nicht
-    # der Runner (siehe merge_deckt_ab dort); seit dessen Behebung läuft die
-    # Suite auf Linux in 9,6s statt 74s. Die Grenze hier bleibt trotzdem, als
-    # reine Obergrenze gegen den Dauerläufer und ohne Leistungsaussage: 30
+    # Ergebnis sieht; bei Windows zählen die Minuten doppelt. Die Grenze hier ist
+    # eine reine Obergrenze gegen den Dauerläufer und ohne Leistungsaussage: 30
     # Minuten schlagen bei keinem gesunden Lauf an, auch auf einem deutlich
-    # langsameren Windows-Runner nicht.
+    # langsameren Windows-Runner nicht. Wird ein Lauf trotzdem knapp, ist das ein
+    # Befund wie in der pytest-Konfiguration in programm/pyproject.toml.
     timeout-minutes: 30
     strategy:
       # Ein Windows-Fehlschlag darf die Linux-Ergebnisse nicht verschlucken -
@@ -53,10 +50,10 @@ jobs:
             # andere - dort läuft der msvcrt-Zweig der Dateisperre und der
             # fcntl-Zweig nicht -, und eine plattformabhängige Schwelle wäre
             # eine Zahl, die niemand erklären kann. Gemessen wird auf beiden.
-            abdeckungsschwelle: "--cov-fail-under=85"
+            abdeckungsschwelle: "--cov-fail-under=90"
           - os: ubuntu-latest
             python-version: "3.11"
-            abdeckungsschwelle: "--cov-fail-under=85"
+            abdeckungsschwelle: "--cov-fail-under=90"
           # Windows ist hier Pflicht, nicht Beigabe: der Dateisperren-Pfad
           # (msvcrt.locking statt fcntl.flock, app/excel.py::_versuche_dateisperre),
           # der ~$<Name>.xlsx-Sperrdateipfad und der Schreibpfad über ein
@@ -126,7 +123,7 @@ jobs:
   abhaengigkeiten:
     name: requirements.txt entspricht uv export
     runs-on: ubuntu-latest
-    # Reiner Export plus diff, lief im ersten Lauf in 9 Sekunden.
+    # Reiner Export plus diff; zehn Minuten sind reichlich.
     timeout-minutes: 10
     defaults:
       run:
