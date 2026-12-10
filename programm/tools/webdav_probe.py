@@ -443,7 +443,6 @@ def phase_schreiben(dav: Dav, testordner: str, bericht: Bericht) -> None:
     assert TESTORDNER_PRAEFIX in testordner
     t = testordner.rstrip("/") + "/"
     datei = t + "probe.xlsx"
-    sperr_token: str | None = None
 
     antwort = dav.anfrage("MKCOL", t)
     if antwort.status_code != 201:
@@ -454,111 +453,140 @@ def phase_schreiben(dav: Dav, testordner: str, bericht: Bericht) -> None:
     bericht.notiere("Testordner", OK, f"angelegt: {t}")
 
     try:
-        # PUT + GET, Formeln überleben die Rundreise
-        inhalt_a = _test_mappe("Fassung A")
-        start = time.monotonic()
-        antwort = dav.anfrage("PUT", datei, data=inhalt_a)
-        put_etag = antwort.headers.get("ETag")
-        stand = OK if antwort.status_code in (200, 201, 204) else FEHLER
-        bericht.notiere("PUT", stand, f"HTTP {antwort.status_code} ({_ms(start)}), "
-                        f"ETag in der Antwort: {'ja' if put_etag else 'nein'}")
-        if stand == FEHLER:
+        if not _pruefe_put_get(dav, datei, bericht):
             return
-        start = time.monotonic()
-        antwort = dav.anfrage("GET", datei)
-        gleich = antwort.content == inhalt_a
-        bericht.notiere("GET", OK if gleich else FEHLER,
-                        f"HTTP {antwort.status_code} ({_ms(start)}), Inhalt "
-                        f"{'unverändert' if gleich else 'WEICHT AB'}")
-        from openpyxl import load_workbook
-        wb = load_workbook(io.BytesIO(antwort.content), data_only=False)
-        ws = wb.active
-        formel = ws["A2"].value if ws is not None else None
-        bericht.notiere("openpyxl aus dem Speicher", OK if formel == "=1+1" else FEHLER,
-                        f"Formel nach Rundreise: {formel!r}")
-
-        # ETag und bedingte Anfragen. Manche Server nennen das ETag nur im
-        # Kopf von GET/HEAD, nicht per PROPFIND - beides zählt.
-        etag_a, quelle, _ = _versionsmerkmale(dav, datei)
-        bericht.notiere("ETag", OK if etag_a else WARNUNG,
-                        f"{quelle}: {etag_a!r}" if etag_a else
-                        "weder per PROPFIND noch im GET/HEAD-Kopf - fremde Änderungen nur "
-                        "über die Änderungszeit erkennbar (siehe If-Unmodified-Since)")
-        if not etag_a:
-            bericht.notiere("If-Match", UEBERSPRUNGEN, "ohne ETag nicht prüfbar")
-        if etag_a:
-            antwort = dav.anfrage("GET", datei, headers={"If-None-Match": etag_a})
-            bericht.notiere("If-None-Match", OK if antwort.status_code == 304 else WARNUNG,
-                            f"HTTP {antwort.status_code} (304 = Neuladen lässt sich sparen)")
-            # Viele Server bilden das ETag aus Änderungszeit (sekundengenau) und
-            # Größe. Ohne Pause und mit gleich langem Inhalt bliebe es gleich -
-            # ein Messfehler, kein Befund. Daher: andere Länge, > 1 s Abstand.
-            time.sleep(1.1)
-            inhalt_b = _test_mappe("Fassung B, absichtlich länger als A")
-            antwort = dav.anfrage("PUT", datei, data=inhalt_b, headers={"If-Match": etag_a})
-            ok_b = antwort.status_code in (200, 201, 204)
-            etag_b, _, _ = _versionsmerkmale(dav, datei)
-            bericht.notiere("If-Match passend", OK if ok_b and etag_b != etag_a else FEHLER,
-                            f"HTTP {antwort.status_code}, ETag danach "
-                            f"{'neu' if etag_b != etag_a else 'UNVERÄNDERT'}")
-            time.sleep(1.1)
-            antwort = dav.anfrage("PUT", datei, data=_test_mappe("Fassung C, noch einmal länger"),
-                                  headers={"If-Match": etag_a})
-            if antwort.status_code == 412:
-                bericht.notiere("If-Match veraltet", OK,
-                                "HTTP 412 - fremde Änderung wird nicht überschrieben")
-            else:
-                bericht.notiere("If-Match veraltet", FEHLER,
-                                f"HTTP {antwort.status_code} statt 412 - der Server ignoriert "
-                                "If-Match und würde eine fremde Änderung überschreiben")
-                dav.anfrage("PUT", datei, data=inhalt_b)
-
-        # Rückfall ohne ETag: die Änderungszeit als Versionsmerkmal, wie heute
-        # beim Netzlaufwerk. Trägt nur, wenn der Server If-Unmodified-Since
-        # beim PUT auswertet.
-        _, _, stand_zeit = _versionsmerkmale(dav, datei)
-        if not stand_zeit:
-            bericht.notiere("If-Unmodified-Since", UEBERSPRUNGEN,
-                            "Server nennt keine Änderungszeit")
-        else:
-            time.sleep(1.1)
-            antwort = dav.anfrage("PUT", datei, data=_test_mappe("Fassung E, Zeitprobe eins"),
-                                  headers={"If-Unmodified-Since": stand_zeit})
-            passend = antwort.status_code
-            time.sleep(1.1)
-            antwort = dav.anfrage("PUT", datei,
-                                  data=_test_mappe("Fassung F, Zeitprobe zwei, länger"),
-                                  headers={"If-Unmodified-Since": stand_zeit})
-            veraltet = antwort.status_code
-            if passend in (200, 201, 204) and veraltet == 412:
-                bericht.notiere("If-Unmodified-Since", OK,
-                                f"passend HTTP {passend}, veraltet HTTP 412 - Änderungszeit "
-                                "taugt als Schutz vor dem Überschreiben")
-            else:
-                bericht.notiere("If-Unmodified-Since", FEHLER if veraltet != 412 else WARNUNG,
-                                f"passend HTTP {passend}, veraltet HTTP {veraltet} (erwartet 2xx "
-                                "und 412) - der Server prüft die Änderungszeit beim PUT nicht")
-
-        # Atomar ersetzen: Nachbardatei + MOVE
-        tmp = t + ".probe.xlsx.tmp"
+        _pruefe_etag(dav, datei, bericht)
+        _pruefe_aenderungszeit(dav, datei, bericht)
         inhalt_d = _test_mappe("Fassung D")
-        dav.anfrage("PUT", tmp, data=inhalt_d)
-        antwort = dav.anfrage("MOVE", tmp, headers={"Destination": dav.url(datei),
-                                                    "Overwrite": "T"})
-        weg = dav.anfrage("PROPFIND", tmp, headers={"Depth": "0"}).status_code == 404
-        gleich = dav.anfrage("GET", datei).content == inhalt_d
-        bericht.notiere("MOVE überschreibt", OK if antwort.status_code in (201, 204) and weg
-                        and gleich else FEHLER,
-                        f"HTTP {antwort.status_code}, Ziel {'neu' if gleich else 'ALT'}, "
-                        f"Nachbardatei {'weg' if weg else 'NOCH DA'}")
+        _pruefe_ersetzen(dav, t, datei, inhalt_d, bericht)
+        _pruefe_sperren(dav, datei, inhalt_d, bericht)
+        _pruefe_lock_auf_fehlende(dav, t, bericht)
+        _pruefe_umlaute(dav, t, inhalt_d, bericht)
+    except requests.RequestException as exc:
+        bericht.notiere("Schreibtest", FEHLER, f"abgebrochen: {exc}")
+    finally:
+        _aufraeumen(dav, t, bericht)
 
-        # Backup per COPY in einen Unterordner
-        dav.anfrage("MKCOL", t + "backups/")
-        antwort = dav.anfrage("COPY", datei, headers={
-            "Destination": dav.url(t + "backups/probe-sicherung.xlsx"), "Overwrite": "F"})
-        bericht.notiere("COPY (Backup)", OK if antwort.status_code in (201, 204) else FEHLER,
-                        f"HTTP {antwort.status_code}")
 
+def _pruefe_put_get(dav: Dav, datei: str, bericht: Bericht) -> bool:
+    """PUT und GET einer Testmappe; ``False``, wenn schon das PUT scheitert."""
+    # PUT + GET, Formeln überleben die Rundreise
+    inhalt_a = _test_mappe("Fassung A")
+    start = time.monotonic()
+    antwort = dav.anfrage("PUT", datei, data=inhalt_a)
+    put_etag = antwort.headers.get("ETag")
+    stand = OK if antwort.status_code in (200, 201, 204) else FEHLER
+    bericht.notiere("PUT", stand, f"HTTP {antwort.status_code} ({_ms(start)}), "
+                    f"ETag in der Antwort: {'ja' if put_etag else 'nein'}")
+    if stand == FEHLER:
+        return False
+    start = time.monotonic()
+    antwort = dav.anfrage("GET", datei)
+    gleich = antwort.content == inhalt_a
+    bericht.notiere("GET", OK if gleich else FEHLER,
+                    f"HTTP {antwort.status_code} ({_ms(start)}), Inhalt "
+                    f"{'unverändert' if gleich else 'WEICHT AB'}")
+    from openpyxl import load_workbook
+    wb = load_workbook(io.BytesIO(antwort.content), data_only=False)
+    ws = wb.active
+    formel = ws["A2"].value if ws is not None else None
+    bericht.notiere("openpyxl aus dem Speicher", OK if formel == "=1+1" else FEHLER,
+                    f"Formel nach Rundreise: {formel!r}")
+    return True
+
+
+def _pruefe_etag(dav: Dav, datei: str, bericht: Bericht) -> None:
+    # ETag und bedingte Anfragen. Manche Server nennen das ETag nur im
+    # Kopf von GET/HEAD, nicht per PROPFIND - beides zählt.
+    etag_a, quelle, _ = _versionsmerkmale(dav, datei)
+    bericht.notiere("ETag", OK if etag_a else WARNUNG,
+                    f"{quelle}: {etag_a!r}" if etag_a else
+                    "weder per PROPFIND noch im GET/HEAD-Kopf - fremde Änderungen nur "
+                    "über die Änderungszeit erkennbar (siehe If-Unmodified-Since)")
+    if not etag_a:
+        bericht.notiere("If-Match", UEBERSPRUNGEN, "ohne ETag nicht prüfbar")
+    if etag_a:
+        antwort = dav.anfrage("GET", datei, headers={"If-None-Match": etag_a})
+        bericht.notiere("If-None-Match", OK if antwort.status_code == 304 else WARNUNG,
+                        f"HTTP {antwort.status_code} (304 = Neuladen lässt sich sparen)")
+        # Viele Server bilden das ETag aus Änderungszeit (sekundengenau) und
+        # Größe. Ohne Pause und mit gleich langem Inhalt bliebe es gleich -
+        # ein Messfehler, kein Befund. Daher: andere Länge, > 1 s Abstand.
+        time.sleep(1.1)
+        inhalt_b = _test_mappe("Fassung B, absichtlich länger als A")
+        antwort = dav.anfrage("PUT", datei, data=inhalt_b, headers={"If-Match": etag_a})
+        ok_b = antwort.status_code in (200, 201, 204)
+        etag_b, _, _ = _versionsmerkmale(dav, datei)
+        bericht.notiere("If-Match passend", OK if ok_b and etag_b != etag_a else FEHLER,
+                        f"HTTP {antwort.status_code}, ETag danach "
+                        f"{'neu' if etag_b != etag_a else 'UNVERÄNDERT'}")
+        time.sleep(1.1)
+        antwort = dav.anfrage("PUT", datei, data=_test_mappe("Fassung C, noch einmal länger"),
+                              headers={"If-Match": etag_a})
+        if antwort.status_code == 412:
+            bericht.notiere("If-Match veraltet", OK,
+                            "HTTP 412 - fremde Änderung wird nicht überschrieben")
+        else:
+            bericht.notiere("If-Match veraltet", FEHLER,
+                            f"HTTP {antwort.status_code} statt 412 - der Server ignoriert "
+                            "If-Match und würde eine fremde Änderung überschreiben")
+            dav.anfrage("PUT", datei, data=inhalt_b)
+
+
+def _pruefe_aenderungszeit(dav: Dav, datei: str, bericht: Bericht) -> None:
+    # Rückfall ohne ETag: die Änderungszeit als Versionsmerkmal, wie heute
+    # beim Netzlaufwerk. Trägt nur, wenn der Server If-Unmodified-Since
+    # beim PUT auswertet.
+    _, _, stand_zeit = _versionsmerkmale(dav, datei)
+    if not stand_zeit:
+        bericht.notiere("If-Unmodified-Since", UEBERSPRUNGEN,
+                        "Server nennt keine Änderungszeit")
+    else:
+        time.sleep(1.1)
+        antwort = dav.anfrage("PUT", datei, data=_test_mappe("Fassung E, Zeitprobe eins"),
+                              headers={"If-Unmodified-Since": stand_zeit})
+        passend = antwort.status_code
+        time.sleep(1.1)
+        antwort = dav.anfrage("PUT", datei,
+                              data=_test_mappe("Fassung F, Zeitprobe zwei, länger"),
+                              headers={"If-Unmodified-Since": stand_zeit})
+        veraltet = antwort.status_code
+        if passend in (200, 201, 204) and veraltet == 412:
+            bericht.notiere("If-Unmodified-Since", OK,
+                            f"passend HTTP {passend}, veraltet HTTP 412 - Änderungszeit "
+                            "taugt als Schutz vor dem Überschreiben")
+        else:
+            bericht.notiere("If-Unmodified-Since", FEHLER if veraltet != 412 else WARNUNG,
+                            f"passend HTTP {passend}, veraltet HTTP {veraltet} (erwartet 2xx "
+                            "und 412) - der Server prüft die Änderungszeit beim PUT nicht")
+
+
+def _pruefe_ersetzen(dav: Dav, t: str, datei: str, inhalt_d: bytes, bericht: Bericht) -> None:
+    # Atomar ersetzen: Nachbardatei + MOVE
+    tmp = t + ".probe.xlsx.tmp"
+    dav.anfrage("PUT", tmp, data=inhalt_d)
+    antwort = dav.anfrage("MOVE", tmp, headers={"Destination": dav.url(datei),
+                                                "Overwrite": "T"})
+    weg = dav.anfrage("PROPFIND", tmp, headers={"Depth": "0"}).status_code == 404
+    gleich = dav.anfrage("GET", datei).content == inhalt_d
+    bericht.notiere("MOVE überschreibt", OK if antwort.status_code in (201, 204) and weg
+                    and gleich else FEHLER,
+                    f"HTTP {antwort.status_code}, Ziel {'neu' if gleich else 'ALT'}, "
+                    f"Nachbardatei {'weg' if weg else 'NOCH DA'}")
+
+    # Backup per COPY in einen Unterordner
+    dav.anfrage("MKCOL", t + "backups/")
+    antwort = dav.anfrage("COPY", datei, headers={
+        "Destination": dav.url(t + "backups/probe-sicherung.xlsx"), "Overwrite": "F"})
+    bericht.notiere("COPY (Backup)", OK if antwort.status_code in (201, 204) else FEHLER,
+                    f"HTTP {antwort.status_code}")
+
+
+def _pruefe_sperren(dav: Dav, datei: str, inhalt_d: bytes, bericht: Bericht) -> None:
+    """LOCK, Durchsetzung und UNLOCK; eine gehaltene Sperre wird auch nach einem
+    Abbruch wieder freigegeben."""
+    sperr_token: str | None = None
+    try:
         # Sperren
         antwort = dav.anfrage("LOCK", datei, data=_LOCKINFO.encode(), headers={
             "Timeout": "Second-120", "Content-Type": "application/xml; charset=utf-8"})
@@ -596,48 +624,49 @@ def phase_schreiben(dav: Dav, testordner: str, bericht: Bericht) -> None:
                 sperr_token = None
             bericht.notiere("UNLOCK", OK if sperr_token is None else FEHLER,
                             f"HTTP {antwort.status_code}")
-
-        # LOCK auf eine Datei, die es nicht gibt. RFC 4918 erlaubt dem Server,
-        # dabei eine leere Datei anzulegen. Speichert Excel am Mac über Finder,
-        # fehlt die Mappe ein paar Sekunden (gemessen 2026-12-08); ein LOCK in
-        # diesem Fenster dürfte dann keine 0-Byte-Mappe hinterlassen.
-        fehlt = t + "gibt-es-nicht.xlsx"
-        antwort = dav.anfrage("LOCK", fehlt, data=_LOCKINFO.encode(), headers={
-            "Timeout": "Second-60", "Content-Type": "application/xml; charset=utf-8"})
-        token = antwort.headers.get("Lock-Token", "").strip()
-        _, e = dav.propfind(fehlt, "0")
-        if e:
-            groesse = e[0].groesse
-            bericht.notiere("LOCK auf fehlende Datei", WARNUNG,
-                            f"HTTP {antwort.status_code} - legt eine Datei an ({groesse} Byte); "
-                            "das Dashboard darf nie eine fehlende Mappe sperren")
-        else:
-            bericht.notiere("LOCK auf fehlende Datei", OK,
-                            f"HTTP {antwort.status_code} - es entsteht keine Datei")
-        if token:
-            dav.anfrage("UNLOCK", fehlt, headers={"Lock-Token": token})
-        if e:
-            dav.anfrage("DELETE", fehlt)
-
-        # Umlaute im Dateinamen
-        name = "Bücherlisten Prüfung äöüß.xlsx"
-        antwort = dav.anfrage("PUT", t + name, data=inhalt_d)
-        _, e = dav.propfind(t, "1")
-        namen = [x.name for x in e[1:]]
-        if name in namen:
-            bericht.notiere("Umlaute", OK, "Name kommt unverändert (NFC) zurück")
-        elif unicodedata.normalize("NFD", name) in namen:
-            bericht.notiere("Umlaute", WARNUNG, "Name kommt als NFD zurück - beim Vergleich "
-                            "normalisieren")
-        else:
-            bericht.notiere("Umlaute", FEHLER,
-                            f"PUT HTTP {antwort.status_code}, Name nicht wiedergefunden: {namen!r}")
-    except requests.RequestException as exc:
-        bericht.notiere("Schreibtest", FEHLER, f"abgebrochen: {exc}")
     finally:
         if sperr_token:
             dav.anfrage("UNLOCK", datei, headers={"Lock-Token": sperr_token})
-        _aufraeumen(dav, t, bericht)
+
+
+def _pruefe_lock_auf_fehlende(dav: Dav, t: str, bericht: Bericht) -> None:
+    # LOCK auf eine Datei, die es nicht gibt. RFC 4918 erlaubt dem Server,
+    # dabei eine leere Datei anzulegen. Speichert Excel am Mac über Finder,
+    # fehlt die Mappe ein paar Sekunden (gemessen 2026-12-08); ein LOCK in
+    # diesem Fenster dürfte dann keine 0-Byte-Mappe hinterlassen.
+    fehlt = t + "gibt-es-nicht.xlsx"
+    antwort = dav.anfrage("LOCK", fehlt, data=_LOCKINFO.encode(), headers={
+        "Timeout": "Second-60", "Content-Type": "application/xml; charset=utf-8"})
+    token = antwort.headers.get("Lock-Token", "").strip()
+    _, e = dav.propfind(fehlt, "0")
+    if e:
+        groesse = e[0].groesse
+        bericht.notiere("LOCK auf fehlende Datei", WARNUNG,
+                        f"HTTP {antwort.status_code} - legt eine Datei an ({groesse} Byte); "
+                        "das Dashboard darf nie eine fehlende Mappe sperren")
+    else:
+        bericht.notiere("LOCK auf fehlende Datei", OK,
+                        f"HTTP {antwort.status_code} - es entsteht keine Datei")
+    if token:
+        dav.anfrage("UNLOCK", fehlt, headers={"Lock-Token": token})
+    if e:
+        dav.anfrage("DELETE", fehlt)
+
+
+def _pruefe_umlaute(dav: Dav, t: str, inhalt_d: bytes, bericht: Bericht) -> None:
+    # Umlaute im Dateinamen
+    name = "Bücherlisten Prüfung äöüß.xlsx"
+    antwort = dav.anfrage("PUT", t + name, data=inhalt_d)
+    _, e = dav.propfind(t, "1")
+    namen = [x.name for x in e[1:]]
+    if name in namen:
+        bericht.notiere("Umlaute", OK, "Name kommt unverändert (NFC) zurück")
+    elif unicodedata.normalize("NFD", name) in namen:
+        bericht.notiere("Umlaute", WARNUNG, "Name kommt als NFD zurück - beim Vergleich "
+                        "normalisieren")
+    else:
+        bericht.notiere("Umlaute", FEHLER,
+                        f"PUT HTTP {antwort.status_code}, Name nicht wiedergefunden: {namen!r}")
 
 
 def _aufraeumen(dav: Dav, testordner: str, bericht: Bericht) -> None:
@@ -709,60 +738,14 @@ def phase_excel(dav: Dav, ordner: str, name: str, bericht: Bericht) -> None:
         # Mensch beobachten - deshalb eine Anleitung, keine Messzeile. Vor dem
         # MOVE, denn der kann die Sperre aufheben.
         if sperr_token:
-            vorher = namen[name].geaendert
-            print("\n  Die WebDAV-Sperre wird jetzt gehalten. Bitte in Excel eine Zelle der\n"
-                  "  Testkopie ändern und speichern (Excel offen lassen).")
-            beobachtung = input("  Was hat Excel gemacht? (z. B. 'gespeichert ohne Meldung' "
-                                "oder den Text der Meldung): ").strip()
-            bericht.notiere("Excel bei Skript-Sperre", INFO, beobachtung or "(keine Angabe)")
-            _, danach = dav.propfind(pfad, "0")
-            nachher = danach[0].geaendert if danach else None
-            if nachher and nachher != vorher:
-                bericht.notiere("Excel speichert trotz Sperre?", WARNUNG,
-                                f"ja - Änderungszeit {vorher} -> {nachher}")
-            else:
-                bericht.notiere("Excel speichert trotz Sperre?", INFO,
-                                f"Änderungszeit unverändert ({nachher or '?'}) - nicht gespeichert "
-                                "oder nicht über diesen Server")
-            antwort = dav.anfrage("GET", pfad)
-            if antwort.status_code == 200:
-                inhalt = antwort.content  # falls Excel gespeichert hat: dessen Fassung behalten
+            inhalt = _excel_bei_skript_sperre(dav, pfad, namen[name].geaendert, inhalt, bericht)
         else:
             bericht.notiere("Excel speichert trotz Sperre?", UEBERSPRUNGEN,
                             "keine Frage an dich: das Skript bekam keine Sperre (siehe LOCK), "
                             "meist weil Excel oder Finder die Datei schon sperrt")
 
-        # 5. Überschreiben (gleiche Bytes), direkt und über Nachbardatei + MOVE
-        # Getaggte If-Liste: das Token gilt nur für die Zieldatei. Ungetaggt
-        # ("(<token>)") prüfte der Server es beim MOVE auch an der Nachbardatei
-        # und lehnte mit 412 ab - ein Messfehler, keine Blockade durch Excel.
-        kopf = {"If": f"<{dav.url(pfad)}> ({sperr_token})"} if sperr_token else {}
-        antwort = dav.anfrage("PUT", pfad, data=inhalt, headers=kopf)
-        if antwort.status_code in (200, 201, 204):
-            bericht.notiere("PUT bei offener Datei", WARNUNG,
-                            f"HTTP {antwort.status_code} - Schreiben wird NICHT blockiert; das "
-                            "Dashboard muss vorher selbst auf die ~$-Datei prüfen")
-        else:
-            bericht.notiere("PUT bei offener Datei", OK,
-                            f"HTTP {antwort.status_code} - Schreiben wird blockiert")
-        dav.anfrage("PUT", tmp, data=inhalt)
-        antwort = dav.anfrage("MOVE", tmp, headers={**kopf, "Destination": dav.url(pfad),
-                                                    "Overwrite": "T"})
-        if antwort.status_code in (201, 204):
-            bericht.notiere("MOVE bei offener Datei", WARNUNG,
-                            f"HTTP {antwort.status_code} - Ersetzen wird NICHT blockiert")
-        else:
-            bericht.notiere("MOVE bei offener Datei", OK,
-                            f"HTTP {antwort.status_code} - Ersetzen wird blockiert")
-        if sperr_token:
-            _, e = dav.propfind(pfad, "0")
-            if e and not e[0].sperr_besitzer:
-                bericht.notiere("Sperre nach MOVE", WARNUNG,
-                                "aufgehoben - das Ersetzen per MOVE löscht die eigene Sperre; "
-                                "das Dashboard muss danach neu sperren")
-                sperr_token = None
-            elif e:
-                bericht.notiere("Sperre nach MOVE", OK, "besteht weiter")
+        sperr_token = _ueberschreiben_bei_offener_datei(dav, pfad, tmp, inhalt, sperr_token,
+                                                        bericht)
     except requests.RequestException as exc:
         bericht.notiere("Excel-Test", FEHLER, f"abgebrochen: {exc}")
     finally:
@@ -772,6 +755,69 @@ def phase_excel(dav: Dav, ordner: str, name: str, bericht: Bericht) -> None:
                             f"HTTP {antwort.status_code}")
         if dav.anfrage("PROPFIND", tmp, headers={"Depth": "0"}).status_code != 404:
             dav.anfrage("DELETE", tmp)
+
+
+def _excel_bei_skript_sperre(dav: Dav, pfad: str, vorher: str | None, inhalt: bytes,
+                             bericht: Bericht) -> bytes:
+    """Schritt 4 von :func:`phase_excel`: Hält eine WebDAV-Sperre Excel vom
+    Speichern ab? Gibt den Inhalt zurück, mit dem weitergeschrieben wird."""
+    print("\n  Die WebDAV-Sperre wird jetzt gehalten. Bitte in Excel eine Zelle der\n"
+          "  Testkopie ändern und speichern (Excel offen lassen).")
+    beobachtung = input("  Was hat Excel gemacht? (z. B. 'gespeichert ohne Meldung' "
+                        "oder den Text der Meldung): ").strip()
+    bericht.notiere("Excel bei Skript-Sperre", INFO, beobachtung or "(keine Angabe)")
+    _, danach = dav.propfind(pfad, "0")
+    nachher = danach[0].geaendert if danach else None
+    if nachher and nachher != vorher:
+        bericht.notiere("Excel speichert trotz Sperre?", WARNUNG,
+                        f"ja - Änderungszeit {vorher} -> {nachher}")
+    else:
+        bericht.notiere("Excel speichert trotz Sperre?", INFO,
+                        f"Änderungszeit unverändert ({nachher or '?'}) - nicht gespeichert "
+                        "oder nicht über diesen Server")
+    antwort = dav.anfrage("GET", pfad)
+    if antwort.status_code == 200:
+        inhalt = antwort.content  # falls Excel gespeichert hat: dessen Fassung behalten
+    return inhalt
+
+
+def _ueberschreiben_bei_offener_datei(dav: Dav, pfad: str, tmp: str, inhalt: bytes,
+                                      sperr_token: str | None,
+                                      bericht: Bericht) -> str | None:
+    """Schritt 5 von :func:`phase_excel`. Gibt das Sperr-Token zurück, solange
+    die Sperre noch besteht (das Ersetzen per MOVE kann sie aufheben)."""
+    # 5. Überschreiben (gleiche Bytes), direkt und über Nachbardatei + MOVE
+    # Getaggte If-Liste: das Token gilt nur für die Zieldatei. Ungetaggt
+    # ("(<token>)") prüfte der Server es beim MOVE auch an der Nachbardatei
+    # und lehnte mit 412 ab - ein Messfehler, keine Blockade durch Excel.
+    kopf = {"If": f"<{dav.url(pfad)}> ({sperr_token})"} if sperr_token else {}
+    antwort = dav.anfrage("PUT", pfad, data=inhalt, headers=kopf)
+    if antwort.status_code in (200, 201, 204):
+        bericht.notiere("PUT bei offener Datei", WARNUNG,
+                        f"HTTP {antwort.status_code} - Schreiben wird NICHT blockiert; das "
+                        "Dashboard muss vorher selbst auf die ~$-Datei prüfen")
+    else:
+        bericht.notiere("PUT bei offener Datei", OK,
+                        f"HTTP {antwort.status_code} - Schreiben wird blockiert")
+    dav.anfrage("PUT", tmp, data=inhalt)
+    antwort = dav.anfrage("MOVE", tmp, headers={**kopf, "Destination": dav.url(pfad),
+                                                "Overwrite": "T"})
+    if antwort.status_code in (201, 204):
+        bericht.notiere("MOVE bei offener Datei", WARNUNG,
+                        f"HTTP {antwort.status_code} - Ersetzen wird NICHT blockiert")
+    else:
+        bericht.notiere("MOVE bei offener Datei", OK,
+                        f"HTTP {antwort.status_code} - Ersetzen wird blockiert")
+    if sperr_token:
+        _, e = dav.propfind(pfad, "0")
+        if e and not e[0].sperr_besitzer:
+            bericht.notiere("Sperre nach MOVE", WARNUNG,
+                            "aufgehoben - das Ersetzen per MOVE löscht die eigene Sperre; "
+                            "das Dashboard muss danach neu sperren")
+            sperr_token = None
+        elif e:
+            bericht.notiere("Sperre nach MOVE", OK, "besteht weiter")
+    return sperr_token
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -795,6 +841,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--notiz", help="steht im Bericht, z. B. 'Schulrechner, Excel über SMB'")
     parser.add_argument("--datei", type=Path, help="Bericht zusätzlich in diese Datei")
     args = parser.parse_args(argv)
+    basis, ordner = _pruefe_aufruf(parser, args)
+
+    benutzer = args.benutzer or input("IServ-Benutzername: ").strip()
+    passwort = getpass.getpass("Passwort (wird nicht angezeigt, nicht gespeichert): ")
+    dav = Dav(basis, benutzer, passwort)
+    del passwort
+
+    bericht = Bericht(args.notiz)
+    if not ordner:
+        print("\nOrdnerübersicht - nur lesen")
+        uebersicht(dav, bericht)
+        return _schluss(bericht, args.datei)
+
+    print("\nPhase 1 - nur lesen")
+    if phase_lesen(dav, ordner, bericht):
+        _nach_phase_eins(dav, ordner, args, bericht)
+    elif args.nur_lesen:
+        bericht.notiere("Schreibtest", UEBERSPRUNGEN, "--nur-lesen")
+    return _schluss(bericht, args.datei)
+
+
+def _pruefe_aufruf(parser: argparse.ArgumentParser,
+                   args: argparse.Namespace) -> tuple[str, str]:
+    """Weist gefährliche oder unvollständige Aufrufe ab; gibt Basis-URL und Ordner zurück."""
     if args.beobachten is not None and args.excel_test:
         parser.error("--beobachten und --excel-test nicht zusammen")
     if args.beobachten is not None and args.beobachten < 1:
@@ -817,28 +887,14 @@ def main(argv: list[str] | None = None) -> int:
     ordner = args.ordner.strip().strip("/")
     if not ordner and (args.excel_test or args.beobachten is not None):
         parser.error("--excel-test und --beobachten brauchen --ordner")
+    return basis, ordner
 
-    benutzer = args.benutzer or input("IServ-Benutzername: ").strip()
-    passwort = getpass.getpass("Passwort (wird nicht angezeigt, nicht gespeichert): ")
-    dav = Dav(basis, benutzer, passwort)
-    del passwort
 
-    bericht = Bericht(args.notiz)
-    if not ordner:
-        print("\nOrdnerübersicht - nur lesen")
-        uebersicht(dav, bericht)
-        print("\n" + bericht.als_text())
-        if args.datei:
-            args.datei.write_text(bericht.als_text(), encoding="utf-8")
-            print(f"Bericht gespeichert: {args.datei}")
-        return 1 if bericht.hat_fehler else 0
-
-    print("\nPhase 1 - nur lesen")
-    weiter = phase_lesen(dav, ordner, bericht)
-
-    if weiter and args.beobachten is not None:
+def _nach_phase_eins(dav: Dav, ordner: str, args: argparse.Namespace, bericht: Bericht) -> None:
+    """Beobachten, Excel-Test oder Phase 2 - die beiden letzten nur nach Bestätigung."""
+    if args.beobachten is not None:
         beobachten(dav, ordner, args.beobachten, bericht)
-    elif weiter and args.excel_test and not args.nur_lesen:
+    elif args.excel_test and not args.nur_lesen:
         print(f"\nExcel-Test: liest, sperrt und überschreibt (mit identischem Inhalt) NUR\n"
               f"  {dav.url(ordner + '/' + args.excel_test)}\n"
               f"Die Datei muss jetzt über das Netzlaufwerk in Excel geöffnet sein.")
@@ -847,7 +903,7 @@ def main(argv: list[str] | None = None) -> int:
             phase_excel(dav, ordner, args.excel_test, bericht)
         else:
             bericht.notiere("Excel-Test", UEBERSPRUNGEN, "nicht bestätigt")
-    elif weiter and not args.nur_lesen:
+    elif not args.nur_lesen:
         testordner = f"{ordner}/{TESTORDNER_PRAEFIX}{datetime.now():%Y%m%d-%H%M%S}/"
         print(f"\nPhase 2 würde NUR diesen neuen Ordner anlegen und am Ende löschen:\n"
               f"  {dav.url(testordner)}\n"
@@ -857,13 +913,16 @@ def main(argv: list[str] | None = None) -> int:
             phase_schreiben(dav, testordner, bericht)
         else:
             bericht.notiere("Schreibtest", UEBERSPRUNGEN, "nicht bestätigt")
-    elif args.nur_lesen:
+    else:
         bericht.notiere("Schreibtest", UEBERSPRUNGEN, "--nur-lesen")
 
+
+def _schluss(bericht: Bericht, datei: Path | None) -> int:
+    """Bericht ausgeben, auf Wunsch speichern; Exit-Code 1 bei einem Fehler."""
     print("\n" + bericht.als_text())
-    if args.datei:
-        args.datei.write_text(bericht.als_text(), encoding="utf-8")
-        print(f"Bericht gespeichert: {args.datei}")
+    if datei:
+        datei.write_text(bericht.als_text(), encoding="utf-8")
+        print(f"Bericht gespeichert: {datei}")
     return 1 if bericht.hat_fehler else 0
 
 
