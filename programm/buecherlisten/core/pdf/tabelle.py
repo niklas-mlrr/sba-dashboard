@@ -45,8 +45,10 @@ from .masse import (
     RULE_COLOR,
     STIL_DURCH,
     STIL_GRAU,
+    TABELLE_LUFT_UNTEN,
     VPAD_SHIFT,
     WIDTH_EPSILON,
+    luft_unten,
 )
 from .texte import (
     WEITER_TEXT,
@@ -459,6 +461,15 @@ def render_table(
         ]
     table = Table(data, colWidths=col_widths, repeatRows=1, hAlign="LEFT")
     table.setStyle(TableStyle(style))
+    # Von der Grundlinie der letzten Zeile bis zur Unterkante (siehe
+    # masse.TABELLE_LUFT_UNTEN): Erklär- und Anmerkungszeilen stehen kleiner,
+    # Erklärzeilen ohne Polster darunter.
+    if erklaerungen or weiter:
+        table.luft_unten = luft_unten(ERKLAER_STYLE)
+    elif rows and rows[-1].get("anmerkungen"):
+        table.luft_unten = CELL_VPAD + VPAD_SHIFT + luft_unten(ERKLAER_STYLE)
+    else:
+        table.luft_unten = TABELLE_LUFT_UNTEN
     return table
 
 
@@ -499,4 +510,5 @@ def leere_tabelle(text: str) -> Table:
     ]
     table = Table(data, colWidths=col_widths, hAlign="LEFT")
     table.setStyle(TableStyle(style))
+    table.luft_unten = CELL_VPAD + VPAD_SHIFT + luft_unten(EMPTY_STYLE)
     return table

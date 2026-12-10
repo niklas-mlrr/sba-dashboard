@@ -90,7 +90,43 @@ def test_eine_leere_iserv_liste_sagt_dass_iserv_keine_buchreihen_fuehrt() -> Non
 
 
 def _luecken(story: list) -> list[float]:
-    return [f.hoehe for f in story if isinstance(f, L._Luecke)]
+    """Der Leerraum zum Eintragen unter den leihbaren und den selbst
+    anzuschaffenden Buchreihen (zusätzlich zum Abschnittsabstand)."""
+    return [f.extra for f in story if isinstance(f, L._Abstand) and f.rolle]
+
+
+def _zeilen_mit_hoehe(seite: pypdf.PageObject) -> list[tuple[float, float, str]]:
+    """(Grundlinie, Schriftgröße, Text) je Textstück der Seite."""
+    stuecke: list[tuple[float, float, str]] = []
+
+    def besuch(text: str, cm: list, tm: list, font: object, size: float) -> None:
+        if text.strip():
+            stuecke.append((tm[4] * cm[1] + tm[5] * cm[3] + cm[5], size * tm[3] * cm[3],
+                            text.strip()))
+
+    seite.extract_text(visitor_text=besuch)
+    return stuecke
+
+
+def _sichtbar(story: list, *titel: str) -> list[tuple[int, str, float]]:
+    """Je Anfang (``titel``) im PDF: Seite, Anfang und der sichtbare Abstand darüber,
+    von der Grundlinie der letzten Zeile darüber bis zur Oberkante der
+    Großbuchstaben (Helvetica 718/1000). Oben auf einer Seite: kein Eintrag."""
+    puffer = io.BytesIO()
+    L.write_pdf(puffer, story, title="t", footer_center="t", blank_pages=set(), quelle=None)
+    ergebnis = []
+    for nr, seite in enumerate(pypdf.PdfReader(puffer).pages):
+        stuecke = _zeilen_mit_hoehe(seite)
+        for y, groesse, text in stuecke:
+            if text.startswith(titel):
+                darueber = [y2 for y2, _, _ in stuecke if y2 > y + 0.5]
+                if darueber:
+                    ergebnis.append((nr, text, min(darueber) - (y + 0.718 * groesse)))
+    return ergebnis
+
+
+ANFAENGE = ("Leihbare Buchreihen", "Selbst anzuschaffende Buchreihen",
+            "Leihbare nach vorigem", "Hiermit erkläre ich")
 
 
 def _fach_story(tabellen: dict, luecken: tuple[float, float] | None) -> list:
@@ -105,10 +141,15 @@ def test_luecke_unter_beiden_tabellen_so_gross_wie_ohne_neue_seite():
     anzuschaffenden Buchreihen, so viel, wie ohne weitere Seite geht."""
     tabellen = _tabellen(3, 3)
     leih, kauf = _luecken(_story(tabellen))
-    # Die zweite Lücke gleicht aus, dass vor dem Bestätigungstext der Abstand vor
-    # einer Überschrift fehlt: sichtbar sind beide gleich groß.
     assert leih > 30
-    assert kauf - L.LUECKE_VOR_BESTAETIGUNG == pytest.approx(leih, abs=0.01)
+    assert kauf == pytest.approx(leih, abs=0.01)
+    # Sichtbar gleich, obwohl nach den selbst anzuschaffenden die Bestätigung
+    # statt einer Überschrift folgt (Vorgabe vom 2026-12-10).
+    (_, _, ueber_leih), (_, _, unter_leih), (_, _, unter_kauf) = _sichtbar(
+        _story(tabellen), *ANFAENGE)
+    assert ueber_leih == pytest.approx(L.ABSCHNITT_ABSTAND, abs=0.05)
+    assert unter_kauf == pytest.approx(unter_leih, abs=0.05)
+    assert unter_leih == pytest.approx(L.ABSCHNITT_ABSTAND + leih, abs=0.05)
     # Mit Ausmusterung: Die selbst anzuschaffenden stehen mittig zwischen den
     # leihbaren und der Ausmusterung, die unten über der Unterschrift hängt.
     tabellen["ausgemustert"] = [_zeile(200)]
@@ -117,6 +158,30 @@ def test_luecke_unter_beiden_tabellen_so_gross_wie_ohne_neue_seite():
     assert len(_seiten(_story(tabellen))) == 1
     # Etwas mehr, und die Bestätigung rutscht auf eine zweite Seite.
     assert L._seitenzahl(_fach_story(tabellen, (leih + 1, kauf + 1))) == 2
+
+
+def test_alle_abschnittsabstaende_sichtbar_gleich():
+    """Vorgabe vom 2026-12-10: Ohne Bestätigung steht über jeder Überschrift nach
+    der Einleitung oder einer Tabelle derselbe sichtbare Abstand, auch wenn die
+    Tabelle mit Erklärzeilen endet oder leer ist."""
+    for tabellen in (_tabellen(3, 3), _mit_ausmusterung(3, 3, 2), _tabellen(0, 2)):
+        story = L.subject_story("Deutsch", tabellen, "2026/2027")
+        for _, titel, abstand in _sichtbar(story, *ANFAENGE):
+            assert abstand == pytest.approx(L.ABSCHNITT_ABSTAND, abs=0.05), titel
+
+
+def test_enge_seite_macht_alle_abschnittsabstaende_gleich_enger():
+    """Passt die Unterschrift knapp nicht mehr auf die Seite, werden alle
+    Abschnittsabstände gleich viel enger statt einer Seite mehr (Vorgabe vom
+    2026-12-10); vorher stand nur über der Unterschrift weniger Abstand."""
+    tabellen = _mit_ausmusterung(3, 3, 2)
+    assert L._seitenzahl(_fach_story(tabellen, None)) == 2
+    story = _story(tabellen)
+    assert len(_seiten(_story(tabellen))) == 1
+    abstaende = [abstand for _, _, abstand in _sichtbar(story, *ANFAENGE)]
+    assert len(abstaende) == 4
+    assert max(abstaende) - min(abstaende) < 0.05
+    assert L.MIN_ABSCHNITT_ABSTAND <= abstaende[0] < L.ABSCHNITT_ABSTAND
 
 
 def _mit_ausmusterung(leih: int, kauf: int, ausgemustert: int = 1) -> dict:
@@ -138,7 +203,7 @@ def test_ausmusterung_bleibt_oben_wenn_sie_ohnehin_die_dritte_seite_beginnt():
     """Leihbare bis fast ans Ende von Seite 1, selbst anzuschaffende bis Seite 2,
     Ausmusterung und Unterschrift auf Seite 3 (Vorgabe vom 2026-12-05): Keine
     Lücke schiebt etwas weg, jede endet spätestens mit ihrer Seite."""
-    tabellen = _mit_ausmusterung(25, 30)
+    tabellen = _mit_ausmusterung(25, 44)
     assert L._seitenzahl(_fach_story(tabellen, None)) == 3
     seiten = _seiten(_story(tabellen))
     assert len(seiten) == 3
@@ -158,6 +223,10 @@ def test_selbst_anzuschaffende_oben_auf_der_seite_fuellen_den_platz_bis_zur_ausm
     # reicht bis zur Ausmusterung, die unten über der Unterschrift hängt.
     assert leih == L.FRAME_TOP - L.BOTTOM_MARGIN
     assert 200 < kauf < leih
+    (_, _, ueber_ausmusterung), (_, _, ueber_unterschrift) = [
+        eintrag for eintrag in _sichtbar(_story(tabellen), *ANFAENGE) if eintrag[0] == 1]
+    assert ueber_ausmusterung == pytest.approx(L.ABSCHNITT_ABSTAND + kauf, abs=0.05)
+    assert ueber_unterschrift >= L.ABSCHNITT_ABSTAND - 0.05
 
 
 def test_selbst_anzuschaffende_stehen_mittig_zwischen_leihbaren_und_ausmusterung():
@@ -186,9 +255,11 @@ def test_tabelle_wandert_auch_wenn_sie_noch_passt_fuer_mehr_leerraum():
     """Passt die Ausmusterung noch auf Seite 2, die Unterschrift aber nicht mehr,
     beginnt sie oben auf Seite 3: Gleich viele Seiten und Umbrüche, aber die Lücke
     unter den selbst anzuschaffenden bekommt den Rest von Seite 2."""
-    tabellen = _mit_ausmusterung(25, 30)
+    tabellen = _mit_ausmusterung(25, 32)
     story = _story(tabellen)
-    luecken = [f for f in story if isinstance(f, L._Luecke)]
+    assert isinstance(story[[getattr(f, "text", "") for f in story].index(
+        "Leihbare nach vorigem Schuljahr ausgemusterte Buchreihen") - 1], L._NeueSeite)
+    luecken = [f for f in story if isinstance(f, L._Abstand) and f.rolle]
     seiten = _seiten(story)
     assert _ort(seiten, "Leihbare nach vorigem") == (2, 0)
     assert luecken[1].height > 100
@@ -211,7 +282,7 @@ def test_tabelle_bleibt_wenn_unter_ihr_weniger_platz_zum_eintragen_bliebe():
     aber weniger Platz als jetzt: Sie bleiben auf Seite 2."""
     tabellen = _tabellen(29, 29)
     story = _story(tabellen)
-    luecken = [f for f in story if isinstance(f, L._Luecke)]
+    luecken = [f for f in story if isinstance(f, L._Abstand) and f.rolle]
     seiten = _seiten(story)
     assert len(seiten) == 3
     assert _ort(seiten, "Selbst anzuschaffende Buchreihen") == (1, 25)
@@ -236,7 +307,7 @@ def test_seitenzahl_bleibt_mit_und_ohne_luecken_gleich():
 
 def test_ohne_bestaetigung_keine_luecke():
     """Eintragungen gibt es nur bei der Bestätigung (Vorgabe vom 2026-12-05)."""
-    assert _luecken(L.subject_story("Deutsch", _tabellen(3, 3), "2026/2027")) == []
+    assert not any(_luecken(L.subject_story("Deutsch", _tabellen(3, 3), "2026/2027")))
 
 
 def _koepfe(zeilen: list[str]) -> list[int]:

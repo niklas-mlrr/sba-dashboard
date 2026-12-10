@@ -115,16 +115,16 @@ VPAD_SHIFT = 0.66
 ISBN_VSHIFT = 1.278
 
 STYLES = getSampleStyleSheet()
+# Abstände bringen die Stile nicht mit: Zwischen zwei Blöcken steht ein eigener
+# Abstand (ABSATZ, UEBERSCHRIFT_ABSTAND, ABSCHNITT_ABSTAND unten; Vorgabe vom
+# 2026-12-10).
 INTRO_STYLE = ParagraphStyle(
     "Intro", parent=STYLES["Normal"], fontName=BODY_FONT, fontSize=10, leading=12.5,
-    textColor=colors.black, spaceAfter=6 * mm,
+    textColor=colors.black,
 )
-# spaceAfter: Wie in der IServ-Liste ("Jahrgang 10", Seite 2, 2026-12-01 mit pdftotext
-# ausgemessen) liegt die Oberkante des Tabellenkopfs 21,8 pt unter der der
-# Überschrift. Mit 3 mm waren es 27,2 pt, also 5,4 pt zu viel.
 SECTION_STYLE = ParagraphStyle(
     "Abschnitt", parent=STYLES["Heading2"], fontName="Helvetica-Bold", fontSize=16,
-    textColor=ACCENT_COLOR, spaceBefore=6 * mm, spaceAfter=3 * mm - 5.4, leading=19,
+    textColor=ACCENT_COLOR, spaceBefore=0, spaceAfter=0, leading=19,
 )
 EMPTY_STYLE = ParagraphStyle("Leer", parent=STYLES["Normal"], fontSize=9, textColor=GREY)
 # Schriftgröße wie die Fließtexte ("Die folgenden Bücher können …") in den
@@ -138,22 +138,13 @@ CONFIRM_STYLE = ParagraphStyle(
     "Bestaetigung", parent=STYLES["Normal"], fontName=BODY_FONT, fontSize=10, leading=12.2,
     alignment=TA_JUSTIFY,
 )
-# Prüfauftrag im Bestätigungs-Lauf: gesetzt wie der Bestätigungstext
-# (Schriftgröße, Zeilenabstand, Blocksatz), nach dem letzten Absatz aber mit
-# dem vollen INTRO_STYLE-Abstand zur Tabelle. Absätze innerhalb dieser
-# mehrteiligen Einleitung haben nur eine halbe Leerzeile Abstand.
-INTRO_CONFIRM_STYLE = ParagraphStyle(
-    "IntroBestaetigung", parent=CONFIRM_STYLE, spaceAfter=INTRO_STYLE.spaceAfter,
-)
-INTRO_PART_STYLE = ParagraphStyle(
-    "IntroTeil", parent=INTRO_CONFIRM_STYLE, spaceAfter=CONFIRM_STYLE.leading / 2,
-)
 SIGNATURE_LABEL_STYLE = ParagraphStyle(
     "SignaturLabel", parent=STYLES["Normal"], fontName=BODY_FONT, fontSize=8, leading=10,
 )
-# Cap-Height (Höhe eines Großbuchstabens) des Bestätigungstexts — Helvetica
-# laut AFM: 718/1000 der Schriftgröße.
-CONFIRM_CAP_HEIGHT = CONFIRM_STYLE.fontSize * 0.718
+# Cap-Height (Höhe eines Großbuchstabens) — Helvetica laut AFM: 718/1000 der
+# Schriftgröße.
+VERSALHOEHE = 0.718
+CONFIRM_CAP_HEIGHT = CONFIRM_STYLE.fontSize * VERSALHOEHE
 # Kantenlänge des quadratischen Ankreuzkästchens vor dem Bestätigungstext:
 # etwa halb so hoch wie der zweizeilige Text daneben, auf einen glatten Wert
 # gerundet. Es sitzt mittig in diesen zwei Zeilen (siehe ConfirmationBlock).
@@ -173,11 +164,42 @@ CELL_STYLE = ParagraphStyle(
     "Zelle", parent=STYLES["Normal"], fontName=BODY_FONT, fontSize=CELL_FONT_SIZE, leading=11.5,
     splitLongWords=0,
 )
-# Einleitung, auf die noch ein Absatz folgt (Sternchen-Hinweis): eine halbe
-# Leerzeile Abstand statt des vollen Abstands zur Tabelle.
-INTRO_ABSATZ_STYLE = ParagraphStyle(
-    "IntroAbsatz", parent=INTRO_STYLE, spaceAfter=INTRO_STYLE.leading / 2,
-)
+
+
+# Sichtbare Abstände (Vorgabe vom 2026-12-10): gemessen von der Grundlinie der
+# letzten Zeile eines Blocks bis zur Oberkante der Großbuchstaben des nächsten.
+# Was ein Block über und unter seiner Schrift an Luft mitbringt, ziehen die
+# Abstände ab, damit gleiche Übergänge gleich aussehen, egal welche Schrift folgt.
+def luft_oben(stil: ParagraphStyle) -> float:
+    """Von der Oberkante eines Absatzes bis zu der seiner Großbuchstaben:
+    reportlab setzt die erste Grundlinie eine Schriftgröße tief."""
+    return stil.fontSize * (1 - VERSALHOEHE)
+
+
+def luft_unten(stil: ParagraphStyle) -> float:
+    """Von der Grundlinie der letzten Zeile eines Absatzes bis zu seiner Unterkante."""
+    return stil.leading - stil.fontSize
+
+
+# Dasselbe für Tabellen: Kopfschrift unter der Oberkante, Grundlinie der letzten
+# Zeile über der Unterkante (beide 4,16 pt, siehe VPAD_SHIFT in render_table).
+TABELLE_LUFT_OBEN = CELL_VPAD - VPAD_SHIFT + CELL_FONT_SIZE * (1 - VERSALHOEHE)
+TABELLE_LUFT_UNTEN = CELL_VPAD + VPAD_SHIFT + luft_unten(CELL_STYLE)
+
+# Die drei Abstände, sichtbar gemessen; die Werte sind die bisherigen.
+# Absätze eines Texts: eine halbe Leerzeile (ABSATZ, je Stil leading / 2).
+# Überschrift bis Kopf ihrer Tabelle: wie in der IServ-Liste ("Jahrgang 10",
+# Seite 2, 2026-12-01 ausgemessen: Oberkante Tabellenkopf 21,8 pt unter der
+# der Überschrift).
+UEBERSCHRIFT_ABSTAND = luft_unten(SECTION_STYLE) + 3 * mm - 5.4 + TABELLE_LUFT_OBEN
+# Nach der Einleitung und nach jeder Tabelle bis zum Nächsten (Überschrift,
+# Bestätigung): 6 mm zwischen den Blöcken.
+ABSCHNITT_ABSTAND = TABELLE_LUFT_UNTEN + 6 * mm + luft_oben(SECTION_STYLE)
+# So weit werden die Abschnittsabstände gleichmäßig enger, bevor ein Fach eine
+# Seite mehr braucht: 12 pt von der Trennlinie unter einer Tabelle bis zur
+# Oberkante der Schrift darunter. Kleiner hinge die Überschrift an der Tabelle
+# über ihr statt an ihrer eigenen.
+MIN_ABSCHNITT_ABSTAND = TABELLE_LUFT_UNTEN + 12.0
 # Erklärzeilen der Sternchen unter einer Tabelle ("* auch für Chemie"): in der
 # Schriftgröße der ISBN, eng untereinander, ohne Linien (Vorgabe 2026-11-10).
 ERKLAER_STYLE = ParagraphStyle(

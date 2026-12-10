@@ -31,11 +31,9 @@ from .masse import (
     HEADER_VALUE_FONT,
     HEADER_VALUE_SIZE,
     HEADING_BLOCK_HEIGHT,
-    INTRO_PART_STYLE,
     LEFT_MARGIN,
     MIN_HEADER_BLOCK_GAP,
     RIGHT_EDGE,
-    SECTION_STYLE,
     SIGNATUR_SPALT,
     SIGNATURE_LABEL_STYLE,
     SIGNATURE_LINE_HEIGHT,
@@ -230,8 +228,8 @@ class ConfirmationBlock(Flowable):
 
     # Abstände zwischen einleitendem Satz, den beiden Ankreuzzeilen und dem
     # Unterschriftsfeld: überall der Absatzabstand des Prüfauftrags (halbe
-    # Leerzeile, siehe INTRO_PART_STYLE).
-    INTRO_GAP = CHECKBOX_ROW_GAP = SIGNATURE_GAP = INTRO_PART_STYLE.spaceAfter
+    # Leerzeile).
+    INTRO_GAP = CHECKBOX_ROW_GAP = SIGNATURE_GAP = CONFIRM_STYLE.leading / 2
 
     def __init__(
         self, subject: str, schoolyear_name: str, book_count: int, grade_count: int | None = None, *,
@@ -475,25 +473,33 @@ class _RecordEndPage(Flowable):
         pass
 
 
-class _Luecke(Flowable):
-    """Leerraum unter einer Buchreihen-Tabelle, Platz für handschriftliche
-    Ergänzungen (Vorgabe vom 2026-12-05). Reicht die Seite nicht mehr, endet er
-    mit ihr: Der Rest beginnt keine neue Seite mit Leere oben. ``gekappt`` sagt,
-    dass sie dabei kleiner geworden ist, als verlangt."""
+class _Abstand(Flowable):
+    """Ein Abstand zwischen zwei Blöcken (Vorgabe vom 2026-12-10). Oben auf einer
+    Seite fällt er weg, wie der Abstand vor einer Überschrift; reicht die Seite
+    nicht mehr, endet er mit ihr. ``gekappt`` sagt, dass er dabei kleiner
+    geworden ist, als verlangt. ``rolle``: ``"leih"`` bzw. ``"kauf"`` für den
+    Abstand unter diesen Tabellen, zu dem mit Bestätigung der Leerraum für
+    handschriftliche Ergänzungen kommt (``extra``, Vorgabe vom 2026-12-05).
+
+    Nicht in ein KeepTogether: Das misst mit unbegrenzter Höhe, der Abstand hielte
+    sich dort immer für oben auf einer Seite."""
 
     # Auch bei Resthöhe 0 wrap() aufrufen (siehe _RecordPage); sonst schöbe
-    # reportlab die Lücke auf die nächste Seite.
+    # reportlab den Abstand auf die nächste Seite.
     _ZEROSIZE = 1
 
-    def __init__(self, hoehe: float) -> None:
+    def __init__(self, hoehe: float, rolle: str | None = None, extra: float = 0.0) -> None:
         super().__init__()
         self.width = 0
-        self.hoehe = hoehe
+        self.hoehe = hoehe + extra
+        self.rolle = rolle
+        self.extra = extra
         self.gekappt = False
 
     def wrap(self, availWidth: float, availHeight: float) -> tuple[float, float]:
-        self.gekappt = self.hoehe > availHeight
-        self.height = max(0.0, min(self.hoehe, availHeight))
+        oben = availHeight >= FRAME_TOP - BOTTOM_MARGIN - 0.01
+        self.gekappt = not oben and self.hoehe > availHeight
+        self.height = 0.0 if oben else max(0.0, min(self.hoehe, availHeight))
         return 0, self.height
 
     def draw(self) -> None:
@@ -559,24 +565,6 @@ class _RecordFree(Flowable):
 
     def draw(self) -> None:
         pass
-
-
-# Folgt auf die selbst anzuschaffenden Buchreihen gleich der Bestätigungstext
-# statt einer Überschrift (ausgemusterte Buchreihen), fehlt deren Abstand davor
-# und deren größere Luft über den Versalien (Helvetica: 718/1000 der
-# Schriftgröße, die erste Grundlinie eine Schriftgröße unter der Oberkante).
-# Um so viel ist die Lücke dort größer, damit beide gleich groß aussehen
-# (Vorgabe vom 2026-12-05; gerendert nachgemessen).
-LUECKE_VOR_BESTAETIGUNG = (
-    SECTION_STYLE.spaceBefore
-    + SECTION_STYLE.fontSize * (1 - 0.718)
-    - CONFIRM_STYLE.fontSize * (1 - 0.718)
-)
-
-
-def _luecke_zusatz(tables: dict[str, list[dict]]) -> float:
-    """Was die Lücke unter den selbst anzuschaffenden Buchreihen mehr hat."""
-    return 0.0 if tables.get("ausgemustert") else LUECKE_VOR_BESTAETIGUNG
 
 
 # Genauigkeit, mit der die Lücke unter den Tabellen gesucht wird, wenn sie sich

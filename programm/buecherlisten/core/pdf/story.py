@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -20,6 +21,7 @@ from reportlab.platypus import (
     PageBreak,
     PageTemplate,
     Paragraph,
+    Spacer,
 )
 
 from buecherlisten.trg_web import find_kollegium_kuerzel, find_mapped_value
@@ -29,9 +31,8 @@ from .bausteine import (
     BottomAnchor,
     ConfirmationBlock,
     SubjectHeading,
+    _Abstand,
     _groesste_luecke,
-    _Luecke,
-    _luecke_zusatz,
     _Marke,
     _NeueSeite,
     _PadToEvenPages,
@@ -47,18 +48,22 @@ from .listen import (
     Spalte,
 )
 from .masse import (
+    ABSCHNITT_ABSTAND,
     BOTTOM_MARGIN,
+    CONFIRM_STYLE,
     CONTENT_WIDTH,
     EMPTY_STYLE,
     FRAME_TOP,
-    INTRO_ABSATZ_STYLE,
-    INTRO_CONFIRM_STYLE,
-    INTRO_PART_STYLE,
     INTRO_STYLE,
     LEFT_MARGIN,
+    MIN_ABSCHNITT_ABSTAND,
     PAGE_H,
     RIGHT_MARGIN,
     SECTION_STYLE,
+    TABELLE_LUFT_OBEN,
+    UEBERSCHRIFT_ABSTAND,
+    luft_oben,
+    luft_unten,
 )
 from .tabelle import (
     leere_tabelle,
@@ -91,6 +96,12 @@ def subject_story(
     Verschieben heißt: Die Tabelle beginnt samt Überschrift oben auf der
     nächsten Seite.
 
+    Abstände bringen die Blöcke nicht mit, sie stehen eigens dazwischen und sind
+    sichtbar gemessen (masse.ABSCHNITT_ABSTAND, UEBERSCHRIFT_ABSTAND). Braucht
+    das Fach dadurch eine Seite weniger, werden zuerst alle Abschnittsabstände
+    gleichmäßig enger, so wenig wie möglich und höchstens bis
+    MIN_ABSCHNITT_ABSTAND.
+
     A1. Alles läuft hintereinander; die Seitenzahl ist die Obergrenze.
     A2. Der Reihe nach: Bricht eine Tabelle öfter um als nötig (oben auf der
         nächsten Seite bräche sie seltener um), wird sie verschoben, wenn die
@@ -114,6 +125,9 @@ def subject_story(
         vorige Seite und die darunter den Platz bis zur Ausmusterung bzw. zur
         Unterschrift.
     B4. Was sich nicht gleich teilen lässt, steht direkt über der Unterschrift.
+        Gleich heißt sichtbar gleich: Der Leerraum kommt zum Abschnittsabstand
+        dazu, der schon ausgleicht, ob eine Überschrift oder die Bestätigung
+        folgt.
     B5. Eine Lücke endet spätestens mit ihrer Seite: Oben auf einer Seite ist nie
         Leerraum (außer über einer Unterschrift allein auf ihrer Seite).
     B6. Lücken verschieben nichts: Jede Tabelle beginnt und endet auf denselben
@@ -129,20 +143,40 @@ def subject_story(
             kollegium_map=kollegium_map, duplex=doppelseitig, blank_pages=leer,
             confirmation_page_count=confirmation_page_count, return_by=return_by,
             return_to=return_to, art=art, neue_seite=neue_seite, luecken=abstaende,
-            frei=frei, orte=orte)
+            enger=enger, frei=frei, orte=orte)
 
     def messen(neue_seite: frozenset[str],
                abstaende: tuple[float, float] | None = None) -> _Messung:
         orte: dict[str, int] = {}
         frei = [0.0]
         story = bauen(neue_seite, abstaende, frei=frei, orte=orte)
-        luecken_ = [teil for teil in story if isinstance(teil, _Luecke)]
+        luecken_ = [teil for teil in story if isinstance(teil, _Abstand) and teil.rolle]
         seiten = _seitenzahl(story)
         return _Messung(seiten, orte, frei[0], [teil.height for teil in luecken_],
                         [teil.gekappt for teil in luecken_])
 
+    # Enge Seiten: Die Abschnittsabstände werden gleichmäßig kleiner, so wenig
+    # wie möglich, wenn das Fach dadurch eine Seite weniger braucht.
+    enger = 0.0
+    voll = messen(frozenset())
+    enger = ABSCHNITT_ABSTAND - MIN_ABSCHNITT_ABSTAND
+    knapp = messen(frozenset())
+    if knapp.seiten < voll.seiten:
+        unten, oben = 0.0, enger
+        while oben - unten > ENGER_GENAUIGKEIT:
+            enger = (unten + oben) / 2
+            if messen(frozenset()).seiten <= knapp.seiten:
+                oben = enger
+            else:
+                unten = enger
+        enger = oben
+        voll = messen(frozenset())
+    else:
+        enger = 0.0
+
     # A1 und A2.
-    neue_seite, messung = _platzieren([name for name in TABELLEN if tables.get(name)], messen)
+    neue_seite, messung = _platzieren(
+        [name for name in TABELLEN if tables.get(name)], messen, voll)
     if not (confirmation and luecken):
         return bauen(neue_seite, doppelseitig=duplex, leer=blank_pages)
 
@@ -159,7 +193,7 @@ def subject_story(
         # Ein Hundertstelpunkt Luft: Genau die Hälfte ließe durch Rundung 1e-13 pt
         # zu wenig für den Bestätigungsblock, der dann auf eine neue Seite rutscht.
         luecke = _groesste_luecke(lambda x: passt(x, x, mittig=True),
-                                  (basis.frei - _luecke_zusatz(tables)) / 2 - 0.01,
+                                  basis.frei / 2 - 0.01,
                                   eine_seite=basis.seiten == 1)
         if luecke <= 0:
             return None
@@ -179,7 +213,7 @@ def subject_story(
 
     def lueckenhoehen(auswahl: frozenset[str],
                       abstaende: tuple[float, float] | None) -> list[float]:
-        return messen(auswahl, abstaende).luecken if abstaende else [0.0, 0.0]
+        return messen(auswahl, abstaende).luecken
 
     abstaende = verteilen(neue_seite, messung)
 
@@ -203,6 +237,9 @@ def subject_story(
 # Die Tabellen in ihrer Reihenfolge.
 TABELLEN = ("leih", "kauf", "ausgemustert")
 
+# Genauigkeit, mit der gesucht wird, wie eng die Abschnittsabstände werden.
+ENGER_GENAUIGKEIT = 0.25
+
 # Die Höhe einer ganzen Seite: So groß verlangt, endet eine Lücke mit ihrer Seite.
 SEITE = FRAME_TOP - BOTTOM_MARGIN
 
@@ -223,11 +260,11 @@ class _Messung:
         return self.orte[f"{name}_ende"] - self.orte[name]
 
 
-def _platzieren(namen: list[str], messen: Callable[[frozenset[str]], _Messung]
-                ) -> tuple[frozenset[str], _Messung]:
-    """A1 und A2 (siehe subject_story) für die Tabellen ``namen`` mit Buchreihen:
-    die verschobenen Tabellen und die Messung dazu."""
-    messung = messen(frozenset())
+def _platzieren(namen: list[str], messen: Callable[[frozenset[str]], _Messung],
+                messung: _Messung) -> tuple[frozenset[str], _Messung]:
+    """A1 und A2 (siehe subject_story) für die Tabellen ``namen`` mit Buchreihen,
+    ausgehend von ``messung`` (alles hintereinander): die verschobenen Tabellen
+    und die Messung dazu."""
     grenze = messung.seiten
     neue_seite: frozenset[str] = frozenset()
     for i, name in enumerate(namen):
@@ -279,12 +316,11 @@ def _einleitung(
     subject: str, schoolyear_name: str, tables: dict[str, list[dict]], *, art: Listenart,
     confirmation: bool, book_count: int, grade_count: int | None,
     return_by: str | None, return_to: str | None, sternchen: bool, mit_ruecklagen: bool,
-) -> list:
-    """Die Texte vor den Tabellen.
+) -> tuple[list, float]:
+    """Die Texte vor den Tabellen und ihre Luft unter der letzten Grundlinie.
 
     Mit Prüfauftrag setzt der Blocksatz der Bestätigung den Ton, sonst der
-    Einleitungsstil; nach dem letzten Absatz steht der volle Abstand zur
-    Tabelle, dazwischen eine halbe Leerzeile."""
+    Einleitungsstil; zwischen den Absätzen eine halbe Leerzeile."""
     if confirmation:
         # Singular/Plural wie im ConfirmationBlock.
         absaetze = _pruefauftrag(
@@ -292,7 +328,7 @@ def _einleitung(
             buchreihen_beschreibung(book_count, grade_count),
             _rueckgabe(escape(return_by) if return_by else None,
                        escape(return_to) if return_to else None))
-        teil_stil, letzter_stil = INTRO_PART_STYLE, INTRO_CONFIRM_STYLE
+        stil = CONFIRM_STYLE
     else:
         vorlage = art.einleitung_leer if book_count == 0 and art.einleitung_leer \
             else art.einleitung
@@ -302,12 +338,16 @@ def _einleitung(
         if sternchen:
             # Der Hinweis nur, wenn es Sternchen gibt; als zweiter Absatz.
             absaetze.append(STERNCHEN_HINWEIS)
-        teil_stil, letzter_stil = INTRO_ABSATZ_STYLE, INTRO_STYLE
+        stil = INTRO_STYLE
     if art.planung:
         absaetze += _hinweise(subject, tables, ruecklagen=mit_ruecklagen,
                               anmerkung_angaben=art.anmerkung_angaben, pruefen=confirmation)
-    return [Paragraph(text, teil_stil) for text in absaetze[:-1]] + [
-        Paragraph(absaetze[-1], letzter_stil)]
+    teile: list = []
+    for text in absaetze:
+        if teile:
+            teile.append(_Abstand(stil.leading / 2))
+        teile.append(Paragraph(text, stil))
+    return teile, luft_unten(stil)
 
 
 def _leih_spalten(zeilen: list[dict], art: Listenart, *, confirmation: bool) -> tuple[Spalte, ...]:
@@ -319,14 +359,42 @@ def _leih_spalten(zeilen: list[dict], art: Listenart, *, confirmation: bool) -> 
     return art.spalten
 
 
-def _leerer_abschnitt(ueberschrift: str, text: str, *marken: Any, zum_eintragen: bool) -> list:
-    """Ein Abschnitt ohne Buchreihe. Mit Prüfauftrag (``zum_eintragen``) steht
-    der Satz unter dem Kopf „Jahrgang | ISBN | Titel“, zum Eintragen von Hand
-    (Vorgabe vom 2026-12-08); Überschrift und Kopf bleiben zusammen."""
+def _leerer_abschnitt(ueberschrift: str, text: str, *marken: Any,
+                      zum_eintragen: bool) -> tuple[list, float]:
+    """Ein Abschnitt ohne Buchreihe und seine Luft unter der letzten Grundlinie.
+    Mit Prüfauftrag (``zum_eintragen``) steht der Satz unter dem Kopf
+    „Jahrgang | ISBN | Titel“, zum Eintragen von Hand (Vorgabe vom 2026-12-08);
+    Überschrift und Kopf bleiben zusammen."""
     kopf = Paragraph(ueberschrift, SECTION_STYLE)
     if zum_eintragen:
-        return [KeepTogether([kopf, *marken, leere_tabelle(text)])]
-    return [kopf, *marken, Paragraph(text, EMPTY_STYLE)]
+        tabelle = leere_tabelle(text)
+        return [KeepTogether([kopf, _unter_ueberschrift(TABELLE_LUFT_OBEN), *marken,
+                              tabelle])], tabelle.luft_unten
+    return [kopf, _unter_ueberschrift(luft_oben(EMPTY_STYLE)), *marken,
+            Paragraph(text, EMPTY_STYLE)], luft_unten(EMPTY_STYLE)
+
+
+def _kopf(subject: str, schoolyear_name: str, *, confirmation: bool,
+          fkl_map: dict[str, str] | None, kollegium_map: dict[str, str] | None,
+          return_by: str | None, return_to: str | None) -> tuple[SubjectHeading, str | None]:
+    """Der Seitenkopf eines Fachs und mit Bestätigung das Kürzel der Fachleitung."""
+    if not confirmation:
+        return SubjectHeading(schoolyear_name, subject), None
+    confirm_value, teacher_kuerzel = _pruefende_lehrkraft(subject, fkl_map, kollegium_map)
+    return SubjectHeading(schoolyear_name, subject, confirm_value=confirm_value,
+                          return_by=return_by, return_to=return_to), teacher_kuerzel
+
+
+def _neue_seite(name: str, neue_seite: frozenset[str]) -> list:
+    """Vor einer Tabelle, die oben auf der nächsten Seite beginnt, der Umbruch."""
+    return [_NeueSeite()] if name in neue_seite else []
+
+
+def _unter_ueberschrift(oben: float) -> Spacer:
+    """Der Abstand von einer Überschrift zu dem, was unter ihr steht (``oben``:
+    dessen Luft über den Großbuchstaben). Ein fester Spacer: Er steht nie oben auf
+    einer Seite und auch in einem KeepTogether (siehe _Abstand)."""
+    return Spacer(0, UEBERSCHRIFT_ABSTAND - luft_unten(SECTION_STYLE) - oben)
 
 
 def _fach_story(
@@ -336,96 +404,111 @@ def _fach_story(
     blank_pages: set[int] | None, confirmation_page_count: int | None,
     return_by: str | None, return_to: str | None, art: Listenart,
     neue_seite: frozenset[str] = frozenset(),
-    luecken: tuple[float, float] | None = None,
+    luecken: tuple[float, float] | None = None, enger: float = 0.0,
     frei: list | None = None, orte: dict | None = None,
 ) -> list:
     """``neue_seite``: die Tabellen ("leih", "kauf", "ausgemustert"), die samt
     Überschrift oben auf der nächsten Seite beginnen. ``luecken``: der Leerraum
-    unter den leihbaren und unter den selbst anzuschaffenden Buchreihen.
+    unter den leihbaren und unter den selbst anzuschaffenden Buchreihen, der zum
+    Abschnittsabstand dazukommt; ``enger``: um so viel sind alle
+    Abschnittsabstände kleiner (siehe subject_story).
     ``frei``: nimmt den am Ende noch freien Platz auf, ``orte`` die Seite, auf
     der jede Tabelle beginnt (``"kauf"``) und endet (``"kauf_ende"``) und die
     der Unterschrift (``"unterschrift"``; beides für subject_story)."""
-    def abschnitt(name: str, *teile: Any) -> list:
-        return ([_NeueSeite()] if name in neue_seite else []) + list(teile)
+    def abschnitt(name: str, ueberschrift: str, tabelle: Any) -> list:
+        return [*_neue_seite(name, neue_seite), Paragraph(ueberschrift, SECTION_STYLE),
+                _unter_ueberschrift(TABELLE_LUFT_OBEN), *marke(name), tabelle]
 
-    confirm_value, teacher_kuerzel = (
-        _pruefende_lehrkraft(subject, fkl_map, kollegium_map) if confirmation else (None, None))
+    def abstand(unten: float, oben: float, extra: float = 0.0,
+                rolle: str | None = None) -> _Abstand:
+        """Der Abschnittsabstand zwischen einem Block mit ``unten`` Luft unter
+        seiner letzten Grundlinie und einem mit ``oben`` über den Großbuchstaben."""
+        return _Abstand(ABSCHNITT_ABSTAND - enger - unten - oben, rolle, extra)
 
+    extra = luecken or (0.0, 0.0)
+
+    kopf, teacher_kuerzel = _kopf(subject, schoolyear_name, confirmation=confirmation,
+                                  fkl_map=fkl_map, kollegium_map=kollegium_map,
+                                  return_by=return_by, return_to=return_to)
     start_page_holder: list = [None]
     story: list = []
     if duplex:
         story.append(_RecordPage(start_page_holder))
-    story.append(SubjectHeading(
-        schoolyear_name, subject, confirm_value=confirm_value,
-        return_by=return_by if confirmation else None,
-        return_to=return_to if confirmation else None,
-    ))
+    story.append(kopf)
     erklaerungen: dict[str, list[tuple[str, str]]] = {"leih": [], "kauf": []}
     if art.sternchen:
         tables, erklaerungen = _sternchen(subject, tables)
     book_count = len(tables["leih"]) + len(tables["kauf"])
     grade_count = _jahrgang_anzahl(tables) if book_count == 1 else None
 
-    def leih_spalten(zeilen: list[dict]) -> tuple[Spalte, ...]:
-        return _leih_spalten(zeilen, art, confirmation=confirmation)
+    leih_spalten = partial(_leih_spalten, art=art, confirmation=confirmation)
+    mit_ruecklagen = RUECKLAGEN in leih_spalten(tables["leih"]) \
+        or RUECKLAGEN in leih_spalten(tables.get("ausgemustert", []))
 
-    mit_ruecklagen = any(
-        RUECKLAGEN in leih_spalten(tables.get(name, [])) for name in ("leih", "ausgemustert"))
-
-    story += _einleitung(
+    einleitung, unten = _einleitung(
         subject, schoolyear_name, tables, art=art, confirmation=confirmation,
         book_count=book_count, grade_count=grade_count, return_by=return_by,
         return_to=return_to, sternchen=any(erklaerungen.values()),
         mit_ruecklagen=mit_ruecklagen)
+    story += einleitung
+    ueberschrift_oben = luft_oben(SECTION_STYLE)
+    story.append(abstand(unten, ueberschrift_oben))
 
     def marke(name: str) -> list:
         return [_Marke(orte, name)] if orte is not None else []
 
-    def leer(name: str, ueberschrift: str, text: str) -> list:
-        davor = [_NeueSeite()] if name in neue_seite else []
-        return davor + _leerer_abschnitt(ueberschrift, text, *marke(name),
+    def leer(name: str, ueberschrift: str, text: str) -> tuple[list, float]:
+        teile, unten = _leerer_abschnitt(ueberschrift, text, *marke(name),
                                          zum_eintragen=confirmation and art.planung)
-
-    # "Buchreihen" statt "Bücher" in den Überschriften (Vorgabe vom 2026-11-10).
-    if tables["leih"]:
-        story += abschnitt("leih", Paragraph("Leihbare Buchreihen", SECTION_STYLE),
-                           *marke("leih"),
-                           render_table(tables["leih"], with_fee=True,
-                                        spalten=leih_spalten(tables["leih"]),
-                                        erklaerungen=erklaerungen["leih"]))
-    else:
-        story += leer("leih", "Leihbare Buchreihen", art.leer_leih)
-    story += marke("leih_ende")
-    if luecken:
-        story.append(_Luecke(luecken[0]))
-
-    if tables["kauf"]:
-        story += abschnitt("kauf", Paragraph("Selbst anzuschaffende Buchreihen", SECTION_STYLE),
-                           *marke("kauf"),
-                           render_table(tables["kauf"], with_fee=False, spalten=art.spalten,
-                                        erklaerungen=erklaerungen["kauf"]))
-    else:
-        story += leer("kauf", "Selbst anzuschaffende Buchreihen", art.leer_kauf)
-    story += marke("kauf_ende")
-    if luecken:
-        story.append(_Luecke(luecken[1] + _luecke_zusatz(tables)))
-
-    # Nur aus der Planungsdatei (app/planungsdruck.py) und nur, wenn es welche
-    # gibt; Spalten wie die leihbaren (Vorgabe vom 2026-11-10).
-    if tables.get("ausgemustert"):
-        ausgemustert, weiter = _weiter_sterne(tables["ausgemustert"])
-        story += abschnitt(
-            "ausgemustert",
-            Paragraph("Leihbare nach vorigem Schuljahr ausgemusterte Buchreihen", SECTION_STYLE),
-            *marke("ausgemustert"),
-            render_table(ausgemustert, with_fee=True,
-                         spalten=leih_spalten(ausgemustert), weiter=weiter))
-        story += marke("ausgemustert_ende")
+        return [*_neue_seite(name, neue_seite), *teile], unten
 
     bestaetigung = ConfirmationBlock(
         subject, schoolyear_name, book_count, grade_count,
         teacher_kuerzel=teacher_kuerzel, confirm_page=confirmation_page_count,
     ) if confirmation else None
+    # Luft über den Großbuchstaben des Bestätigungstexts, mit dem der Block beginnt.
+    bestaetigung_oben = luft_oben(CONFIRM_STYLE)
+
+    def tabelle_oder_leer(name: str, ueberschrift: str, tabelle: Callable[[], Any],
+                          leer_text: str) -> float:
+        """Hängt den Abschnitt an; gibt die Luft unter seiner letzten Grundlinie."""
+        if tables[name]:
+            gesetzt = tabelle()
+            story.extend(abschnitt(name, ueberschrift, gesetzt))
+            unten = gesetzt.luft_unten
+        else:
+            teile, unten = leer(name, ueberschrift, leer_text)
+            story.extend(teile)
+        story.extend(marke(f"{name}_ende"))
+        return unten
+
+    # "Buchreihen" statt "Bücher" in den Überschriften (Vorgabe vom 2026-11-10).
+    unten = tabelle_oder_leer(
+        "leih", "Leihbare Buchreihen",
+        lambda: render_table(tables["leih"], with_fee=True, spalten=leih_spalten(tables["leih"]),
+                             erklaerungen=erklaerungen["leih"]),
+        art.leer_leih)
+    story.append(abstand(unten, ueberschrift_oben, extra[0], "leih"))
+    unten = tabelle_oder_leer(
+        "kauf", "Selbst anzuschaffende Buchreihen",
+        lambda: render_table(tables["kauf"], with_fee=False, spalten=art.spalten,
+                             erklaerungen=erklaerungen["kauf"]),
+        art.leer_kauf)
+
+    # Nur aus der Planungsdatei (app/planungsdruck.py) und nur, wenn es welche
+    # gibt; Spalten wie die leihbaren (Vorgabe vom 2026-11-10).
+    if tables.get("ausgemustert"):
+        story.append(abstand(unten, ueberschrift_oben, extra[1], "kauf"))
+        ausgemustert, weiter = _weiter_sterne(tables["ausgemustert"])
+        tabelle = render_table(ausgemustert, with_fee=True,
+                               spalten=leih_spalten(ausgemustert), weiter=weiter)
+        story += abschnitt(
+            "ausgemustert", "Leihbare nach vorigem Schuljahr ausgemusterte Buchreihen", tabelle)
+        story += marke("ausgemustert_ende")
+        if bestaetigung:
+            story.append(abstand(tabelle.luft_unten, bestaetigung_oben))
+    elif bestaetigung:
+        story.append(abstand(unten, bestaetigung_oben, extra[1], "kauf"))
     if frei is not None:
         story.append(_RecordFree(frei, bestaetigung.height if bestaetigung else 0.0))
     if bestaetigung:
