@@ -45,7 +45,9 @@ def schreibe_atomar(pfad: Path, inhalt: str) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         replace_with_retry(tmp_name, pfad)
-    except Exception:
+    except BaseException:
+        # BaseException, nicht Exception: auch ein Strg+C mitten im Schreiben
+        # soll keine halbe Nachbardatei liegen lassen. Geworfen wird weiter.
         try:
             os.unlink(tmp_name)
         except FileNotFoundError:

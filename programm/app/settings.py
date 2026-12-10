@@ -194,6 +194,12 @@ def _schreibe_json_atomar(pfad: Path, daten: dict) -> None:
     _atomar_schreiben(pfad, json.dumps(daten, ensure_ascii=False, indent=2) + "\n")
 
 
+def _ist_textabbildung(wert: object) -> bool:
+    """Ein JSON-Objekt, dessen Schlüssel und Werte alle Text sind."""
+    return isinstance(wert, dict) and all(
+        isinstance(k, str) and isinstance(v, str) for k, v in wert.items())
+
+
 def _gemeinsame_werte(roh: dict, quelle: str) -> dict[str, object]:
     """Prüft die :data:`GEMEINSAME_SCHLUESSEL`, die in ``roh`` stehen.
 
@@ -220,9 +226,7 @@ def _gemeinsame_werte(roh: dict, quelle: str) -> dict[str, object]:
 
     if "match_overrides" in roh:
         overrides = roh["match_overrides"]
-        if not isinstance(overrides, dict) or not all(
-            isinstance(k, str) and isinstance(v, str) for k, v in overrides.items()
-        ):
+        if not _ist_textabbildung(overrides):
             raise EinstellungsFehler(
                 f"{quelle}: 'match_overrides' muss ein Objekt aus Text-Schlüsseln und ISBNs sein."
             )
@@ -236,6 +240,25 @@ def _gemeinsame_werte(roh: dict, quelle: str) -> dict[str, object]:
             )
         werte["backups_behalten"] = backups
 
+    if "mehrjahresbaende_fach_aliase" in roh:
+        aliase = roh["mehrjahresbaende_fach_aliase"]
+        if not _ist_textabbildung(aliase):
+            raise EinstellungsFehler(
+                f"{quelle}: 'mehrjahresbaende_fach_aliase' muss ein Objekt aus "
+                "IServ-Fachnamen und Spaltennamen sein."
+            )
+        werte["mehrjahresbaende_fach_aliase"] = dict(aliase)
+
+    werte.update(_dateinamen(roh, quelle))
+
+    return werte
+
+
+def _dateinamen(roh: dict, quelle: str) -> dict[str, object]:
+    """Die beiden Dateinamen unter den :data:`GEMEINSAME_SCHLUESSEL` - ohne
+    Pfad, der Ordner ergibt sich aus dem eingestellten Ordner."""
+    werte: dict[str, object] = {}
+
     if "mehrjahresbaende_datei" in roh:
         datei = roh["mehrjahresbaende_datei"]
         if not isinstance(datei, str) or not datei.strip() or "/" in datei or "\\" in datei:
@@ -244,17 +267,6 @@ def _gemeinsame_werte(roh: dict, quelle: str) -> dict[str, object]:
                 "der Ordner ergibt sich aus dem eingestellten Ordner."
             )
         werte["mehrjahresbaende_datei"] = datei.strip()
-
-    if "mehrjahresbaende_fach_aliase" in roh:
-        aliase = roh["mehrjahresbaende_fach_aliase"]
-        if not isinstance(aliase, dict) or not all(
-            isinstance(k, str) and isinstance(v, str) for k, v in aliase.items()
-        ):
-            raise EinstellungsFehler(
-                f"{quelle}: 'mehrjahresbaende_fach_aliase' muss ein Objekt aus "
-                "IServ-Fachnamen und Spaltennamen sein."
-            )
-        werte["mehrjahresbaende_fach_aliase"] = dict(aliase)
 
     if "buchplanung_datei" in roh:
         planung = roh["buchplanung_datei"]

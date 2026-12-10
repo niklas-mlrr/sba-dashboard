@@ -167,9 +167,13 @@ def _zerlege(teile: list[_Teil], eintrag: Callable[[Aenderung], Any]) -> None:
                     gestreckt=bis > eigenes_bis,
                 )))
             teil.zellen[art] = eigene
+    _verbinde_abschnitte(teile)
+    _stufen_nur_wo_getrennt(teile)
 
-    # Zusammenhang über Abschnitte hinweg: steht auf derselben Seite unten im
-    # einen und oben im nächsten Abschnitt dasselbe Buch, hängen die Kästen.
+
+def _verbinde_abschnitte(teile: list[_Teil]) -> None:
+    """Zusammenhang über Abschnitte hinweg: steht auf derselben Seite unten im
+    einen und oben im nächsten Abschnitt dasselbe Buch, hängen die Kästen."""
     for vorher, nachher in pairwise(teile):
         for art in SEITEN:
             oben, unten = vorher.abschnitt.seite(art), nachher.abschnitt.seite(art)
@@ -177,7 +181,9 @@ def _zerlege(teile: list[_Teil], eintrag: Callable[[Aenderung], Any]) -> None:
                 vorher.zellen[art][-1][1].ende = False
                 nachher.zellen[art][0][1].anfang = False
 
-    # Eingerückt wird nur eine Seite des Fachs, in der ein Buch getrennt steht.
+
+def _stufen_nur_wo_getrennt(teile: list[_Teil]) -> None:
+    """Eingerückt wird nur eine Seite des Fachs, in der ein Buch getrennt steht."""
     for art in SEITEN:
         getrennt = any(not z.leer and not z.titel and z.anfang
                        for teil in teile for _, z in teil.zellen[art])

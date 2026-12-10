@@ -187,28 +187,13 @@ def api_einstellungen(request: Request, anfrage: EinstellungenAnfrage) -> JSONRe
 
     einstellungen = lokale_einstellungen(request)
     if anfrage.server is not None:
-        domain_fehler = pruefe_domain(anfrage.server)
-        if domain_fehler:
-            return _fehler(domain_fehler, 400)
-        if (anfrage.server != einstellungen.iserv_domain
-                and zustand(request).anmeldung.status()["angemeldet"]):
-            # Der gehaltene IServ-Client und die WebDAV-Verbindung sind an die
-            # alte Domain gebunden (app/sitzung.py). Die Domain unter ihnen zu
-            # wechseln ergäbe eine Anmeldung, die zu keiner Einstellung mehr
-            # passt - deshalb erst abmelden, dann umstellen.
-            return _fehler("Die IServ-Domain lässt sich nur im abgemeldeten Zustand "
-                           "ändern. Bitte zuerst abmelden.", 409)
+        abgelehnt = _domain_abgelehnt(request, anfrage.server, einstellungen)
+        if abgelehnt is not None:
+            return abgelehnt
 
-    gewaehlt: Hauptordner | None = None
-    if anfrage.ordner is not None:
-        gewaehlt = PfadHauptordner(Path(anfrage.ordner))
-    if anfrage.webdav_ordner is not None:
-        webdav_ordner = anfrage.webdav_ordner.strip().strip("/")
-        ordner_fehler = pruefe_webdav_ordner(webdav_ordner)
-        if ordner_fehler:
-            return _fehler(ordner_fehler, 400)
-        # Ohne Anmeldung: NichtAngemeldet -> 401 (app/fehler.py).
-        gewaehlt = WebdavHauptordner(zustand(request).anmeldung.verbindung(), webdav_ordner)
+    gewaehlt = _angefragter_ordner(request, anfrage)
+    if isinstance(gewaehlt, JSONResponse):
+        return gewaehlt
 
     hinweis: str | None = None
     ordner: Path | None = None
@@ -238,16 +223,54 @@ def api_einstellungen(request: Request, anfrage: EinstellungenAnfrage) -> JSONRe
 
     mappe: str | None = None
     if gewaehlt is not None:
-        mappe, warnung = _pruefe_bestandsmappe(mit_kennung(neu))
-        if warnung:
-            hinweis = f"{hinweis} {warnung}" if hinweis else warnung
-        lose = lose_dateien(neu)
-        if lose:
-            satz = (f"Direkt im Ordner liegen noch Excel-Dateien, die das Dashboard nicht "
-                    f"liest: {', '.join(lose)}. Bitte in den Ordner ihres Schuljahrs "
-                    "(z. B. 2026-2027) verschieben.")
-            hinweis = f"{hinweis} {satz}" if hinweis else satz
+        mappe, hinweis = _hinweise_zum_ordner(neu, hinweis)
     return JSONResponse({"ok": True, "mappe": mappe, "hinweis": hinweis})
+
+
+def _domain_abgelehnt(request: Request, server: str,
+                      einstellungen: Einstellungen) -> JSONResponse | None:
+    """Die Antwort, wenn die neue Domain nicht gilt oder jetzt nicht wechseln darf."""
+    domain_fehler = pruefe_domain(server)
+    if domain_fehler:
+        return _fehler(domain_fehler, 400)
+    if server != einstellungen.iserv_domain and zustand(request).anmeldung.status()["angemeldet"]:
+        # Der gehaltene IServ-Client und die WebDAV-Verbindung sind an die
+        # alte Domain gebunden (app/sitzung.py). Die Domain unter ihnen zu
+        # wechseln ergäbe eine Anmeldung, die zu keiner Einstellung mehr
+        # passt - deshalb erst abmelden, dann umstellen.
+        return _fehler("Die IServ-Domain lässt sich nur im abgemeldeten Zustand "
+                       "ändern. Bitte zuerst abmelden.", 409)
+    return None
+
+
+def _angefragter_ordner(request: Request,
+                        anfrage: EinstellungenAnfrage) -> Hauptordner | JSONResponse | None:
+    """Der Ordner aus der Anfrage (höchstens einer, das prüft der Aufrufer vorher)."""
+    if anfrage.ordner is not None:
+        return PfadHauptordner(Path(anfrage.ordner))
+    if anfrage.webdav_ordner is not None:
+        webdav_ordner = anfrage.webdav_ordner.strip().strip("/")
+        ordner_fehler = pruefe_webdav_ordner(webdav_ordner)
+        if ordner_fehler:
+            return _fehler(ordner_fehler, 400)
+        # Ohne Anmeldung: NichtAngemeldet -> 401 (app/fehler.py).
+        return WebdavHauptordner(zustand(request).anmeldung.verbindung(), webdav_ordner)
+    return None
+
+
+def _hinweise_zum_ordner(neu: Einstellungen, hinweis: str | None) -> tuple[str | None, str | None]:
+    """Nach dem Speichern eines Ordners: die Bestandsmappe darin und was der
+    Lehrkraft dazu zu sagen ist (an ``hinweis`` angehängt)."""
+    mappe, warnung = _pruefe_bestandsmappe(mit_kennung(neu))
+    if warnung:
+        hinweis = f"{hinweis} {warnung}" if hinweis else warnung
+    lose = lose_dateien(neu)
+    if lose:
+        satz = (f"Direkt im Ordner liegen noch Excel-Dateien, die das Dashboard nicht "
+                f"liest: {', '.join(lose)}. Bitte in den Ordner ihres Schuljahrs "
+                "(z. B. 2026-2027) verschieben.")
+        hinweis = f"{hinweis} {satz}" if hinweis else satz
+    return mappe, hinweis
 
 
 def _kennung_bekannt(einstellungen: Einstellungen) -> bool | None:
