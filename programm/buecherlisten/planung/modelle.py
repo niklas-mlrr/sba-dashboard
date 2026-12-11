@@ -186,9 +186,9 @@ def vom_system_entschieden(zeile: Planungszeile, art: str) -> bool:
     """Hat das Programm diesen Antrag (Einführung oder Ausmusterung) beim
     Anlegen aus IServ genehmigt?
 
-    Über ihn hat niemand entschieden, IServ hatte es schon umgesetzt. Im
-    Buchmenü und in den Anmerkungen der PDFs steht dazu deshalb keine Zeile
-    „genehmigt am … durch …“ (Vorgabe vom 2026-12-04).
+    Über ihn hat niemand entschieden, IServ hatte es schon umgesetzt. In den
+    Anmerkungen der PDFs steht dazu deshalb keine Zeile „genehmigt am … durch
+    …“; im Buchmenü bleibt sie (Vorgabe vom 2026-12-04, präzisiert).
     """
     antrag = zeile.antrag(art)
     return antrag.status == ANTRAG_GENEHMIGT and antrag.signatur.strip() == SIGNATUR_SYSTEM

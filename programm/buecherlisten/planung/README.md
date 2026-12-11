@@ -406,7 +406,7 @@ Breite und nur zum Lesen: „Einführung [genehmigt] durch MÜ am 12.10.2026.
 Begründung: …“, je Antrag eine Zeile mit seiner Begründung; ein offener
 Antrag steht dort nur, wenn er begründet ist. Was das Programm beim Anlegen
 aus IServ genehmigt hat (Signatur „System“, Einführung wie Ausmusterung),
-steht dort nicht, und auch nicht in den Anmerkungen der PDFs
+steht dort auch; nur die Anmerkungen der PDFs lassen es aus
 (`vom_system_entschieden`, Vorgabe vom 2026-12-04). Die Zeile ist in zwei Hälften hinterlegt - oben nach dem
 Antrag auf Einführung, unten nach dem auf Ausmusterung: genehmigt in der Farbe
 ihres Status, offen weiß, abgelehnt grau überdeckt.
