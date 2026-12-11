@@ -169,9 +169,8 @@ class Fenstersteuerung:
         Klick auf "Anmelden" mit leeren Feldern soll nicht erst eine Anfrage
         auslösen, deren Antwort dasselbe sagt.
 
-        Mit ``seite_nach_anmeldung`` öffnet die erste erfolgreiche Anmeldung die
-        Seite im Browser: beim Start kommt zuerst nur das Fenster, damit die
-        Seite nicht vor der Anmeldung aufgeht und dort ein Abruf scheitert.
+        Die Seite öffnet erst :meth:`seite_nach_anmeldung_oeffnen`: das Fenster
+        ruft es, sobald nach der Anmeldung nichts mehr einzurichten ist.
         """
         if not benutzer.strip() or not passwort:
             raise FensterFehler("Bitte IServ-Benutzername und Passwort eingeben.")
@@ -180,8 +179,6 @@ class Fenstersteuerung:
         )
         if not antwort.ok:
             raise FensterFehler(antwort.fehlertext)
-        if self._seite_nach_anmeldung and not self.seite_geoeffnet:
-            self.seite_oeffnen()
         return self.anmeldezeile(antwort.koerper)
 
     def abmelden(self) -> str:
@@ -317,6 +314,20 @@ class Fenstersteuerung:
     def seite_oeffnen(self) -> None:
         self._browser_oeffnen(self.url)
         self.seite_geoeffnet = True
+
+    def seite_nach_anmeldung_oeffnen(self) -> bool:
+        """Öffnet die Seite nach der Anmeldung, falls gewünscht und noch nicht offen.
+
+        Mit ``seite_nach_anmeldung`` kommt beim Start zuerst nur das Fenster,
+        damit die Seite nicht vor der Anmeldung aufgeht und dort ein Abruf
+        scheitert. Öffnet sich nach der Anmeldung der Ordnerdialog, ruft das
+        Fenster dies erst nach dem Speichern des Ordners - sonst ginge die
+        Seite ohne Ordner auf. Gibt zurück, ob die Seite jetzt aufging.
+        """
+        if not self._seite_nach_anmeldung or self.seite_geoeffnet:
+            return False
+        self.seite_oeffnen()
+        return True
 
     def beenden(self) -> str:
         """Fährt den Server herunter.

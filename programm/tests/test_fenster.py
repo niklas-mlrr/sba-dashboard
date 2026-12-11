@@ -219,11 +219,14 @@ def test_die_erste_anmeldung_oeffnet_die_seite_genau_einmal(client: TestClient,
     steuerung = Fenstersteuerung(TEST_BASIS_URL, anfrage=_ueber_testclient(client),
                                  browser_oeffnen=geoeffnet.append, seite_nach_anmeldung=True)
     steuerung.anmelden(TEST_BENUTZER, TEST_PASSWORT)
+    assert geoeffnet == []          # das entscheidet das Fenster, nach dem Ordnerdialog
+    assert steuerung.seite_nach_anmeldung_oeffnen() is True
     assert geoeffnet == ["http://127.0.0.1/"]
 
     # Neuanmeldung, etwa nach dem Zeitschloss: kein zweiter Tab.
     steuerung.abmelden()
     steuerung.anmelden(TEST_BENUTZER, TEST_PASSWORT)
+    assert steuerung.seite_nach_anmeldung_oeffnen() is False
     assert geoeffnet == ["http://127.0.0.1/"]
 
 
@@ -234,6 +237,7 @@ def test_nach_dem_knopf_oeffnet_die_anmeldung_keine_zweite_seite(client: TestCli
                                  browser_oeffnen=geoeffnet.append, seite_nach_anmeldung=True)
     steuerung.seite_oeffnen()
     steuerung.anmelden(TEST_BENUTZER, TEST_PASSWORT)
+    assert steuerung.seite_nach_anmeldung_oeffnen() is False
     assert geoeffnet == ["http://127.0.0.1/"]
 
 
@@ -258,6 +262,7 @@ def test_gescheiterte_anmeldung_oeffnet_keine_seite(client: TestClient, geoeffne
 def test_ohne_schalter_oeffnet_die_anmeldung_keine_seite(steuerung: Fenstersteuerung,
                                                          geoeffnet: list[str]):
     steuerung.anmelden(TEST_BENUTZER, TEST_PASSWORT)
+    assert steuerung.seite_nach_anmeldung_oeffnen() is False
     assert geoeffnet == []
 
 
@@ -388,6 +393,73 @@ def test_das_fenster_zeigt_abgemeldet_die_anmeldeseite_und_danach_den_namen(
         fenster._abmelden()
         assert fenster._seite is fenster._anmeldeseite
         assert fenster._zeile_meldung.cget("text") == "Abgemeldet."
+    finally:
+        _schliesse(fenster)
+
+
+@pytest.fixture()
+def oeffnende_steuerung(client: TestClient, geoeffnet: list[str]) -> Fenstersteuerung:
+    """Wie beim Programmstart: die Anmeldung soll die Seite öffnen."""
+    client.app.state.client_factory = FakeClient
+    return Fenstersteuerung(TEST_BASIS_URL, anfrage=_ueber_testclient(client),
+                            browser_oeffnen=geoeffnet.append, seite_nach_anmeldung=True)
+
+
+@baut_fenster
+def test_ohne_ordnerdialog_oeffnet_die_anmeldung_die_seite_sofort(
+        oeffnende_steuerung: Fenstersteuerung, geoeffnet: list[str]):
+    pytest.importorskip("tkinter")
+    from app._fenster_tk import Hauptfenster
+
+    fenster = Hauptfenster(oeffnende_steuerung)
+    try:
+        fenster._benutzer.set(TEST_BENUTZER)
+        fenster._passwort.set(TEST_PASSWORT)
+        fenster._anmelden()
+        assert geoeffnet == ["http://127.0.0.1/"]
+        assert "im Browser geöffnet" in fenster._zeile_meldung.cget("text")
+    finally:
+        _schliesse(fenster)
+
+
+@baut_fenster
+@pytest.mark.parametrize("schritt", ["ordner", "kennung"])
+def test_mit_ordnerdialog_oeffnet_die_seite_erst_nach_dem_speichern(
+        oeffnende_steuerung: Fenstersteuerung, geoeffnet: list[str],
+        monkeypatch: pytest.MonkeyPatch, schritt: str):
+    """Fragt das Fenster nach der Anmeldung den Ordner ab, wartet die Seite darauf."""
+    pytest.importorskip("tkinter")
+    from app import _fenster_tk
+    from app._fenster_tk import Hauptfenster
+
+    dialoge: list[Any] = []
+
+    class _Dialog:
+        def __init__(self, _eltern: Any, _steuerung: Any, gewaehlt: Any, **_: Any) -> None:
+            dialoge.append(gewaehlt)
+
+    monkeypatch.setattr(_fenster_tk, "IservOrdnerDialog", _Dialog)
+    monkeypatch.setattr(oeffnende_steuerung, "einrichtungsschritt", lambda _werte: schritt)
+    fenster = Hauptfenster(oeffnende_steuerung)
+    try:
+        fenster._werte["webdav_ordner"] = "Groups/x"
+        monkeypatch.setattr(fenster, "_lade_einstellungen", lambda: None)
+        fenster._benutzer.set(TEST_BENUTZER)
+        fenster._passwort.set(TEST_PASSWORT)
+        fenster._anmelden()
+        assert len(dialoge) == 1
+        assert geoeffnet == []                  # der Dialog ist noch offen
+
+        dialoge[0]("Gespeichert.")              # der Ordner ist eingestellt
+        assert geoeffnet == ["http://127.0.0.1/"]
+        assert fenster._zeile_meldung.cget("text") == (
+            "Gespeichert. Die Seite wurde im Browser geöffnet.")
+
+        # Später über "Ordner wählen…" gewählt: kein zweiter Tab.
+        fenster._waehle_iserv_ordner()
+        dialoge[1]("Gespeichert.")
+        assert geoeffnet == ["http://127.0.0.1/"]
+        assert fenster._zeile_meldung.cget("text") == "Gespeichert."
     finally:
         _schliesse(fenster)
 

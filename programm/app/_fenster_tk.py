@@ -346,7 +346,6 @@ class Hauptfenster:
 
     def _anmelden(self) -> None:
         benutzer, passwort = self._benutzer.get(), self._passwort.get()
-        seite_war_offen = self.steuerung.seite_geoeffnet
         try:
             self.steuerung.anmelden(benutzer, passwort)
         except FensterFehler as exc:
@@ -359,25 +358,32 @@ class Hauptfenster:
             self._passwort.set("")
             self._feld_passwort.delete(0, "end")
             del passwort
-        if self.steuerung.seite_geoeffnet and not seite_war_offen:
-            self._melde("Die Seite wurde im Browser geöffnet.", fehler=False)
-        else:
-            self._melde("", fehler=False)
+        self._melde("", fehler=False)
         self._aktualisiere_status()
         self._lade_einstellungen()
         self._zeige_anmeldestand()
+        # Öffnet sich der Ordnerdialog, geht die Seite erst nach dem Speichern
+        # des Ordners auf; bricht man ihn ab, bleibt der Knopf "Seite öffnen".
         schritt = self.steuerung.einrichtungsschritt(self._werte)
         if schritt == "ordner":
             # Erste Anmeldung ohne Ordner: gleich fragen, wo gespeichert wird.
             self._waehle_iserv_ordner(
                 einleitung="Bitte den Ordner im IServ wählen, in dem die Mappen liegen "
-                           "und gespeichert werden.")
+                           "und gespeichert werden.", danach_seite=True)
         elif schritt == "kennung" and self._werte.get("webdav_ordner"):
             # Ein Ordner von vor 2026-12-09 ohne Kennungsdatei: einmal bestätigen.
             self._waehle_iserv_ordner(
                 einleitung="Der eingestellte Ordner ist noch nicht als Ordner des Dashboards "
                            "gekennzeichnet. Bitte ihn (oder einen anderen) wählen und die "
-                           "Frage mit „Ja“ beantworten.")
+                           "Frage mit „Ja“ beantworten.", danach_seite=True)
+        else:
+            self._seite_nach_anmeldung()
+
+    def _seite_nach_anmeldung(self, zeile: str = "") -> None:
+        """Öffnet die Seite, falls die Anmeldung das soll; ``zeile`` steht davor."""
+        if self.steuerung.seite_nach_anmeldung_oeffnen():
+            zeile = f"{zeile} Die Seite wurde im Browser geöffnet.".strip()
+        self._melde(zeile, fehler=False)
 
     def _abmelden(self) -> None:
         try:
@@ -531,14 +537,18 @@ class Hauptfenster:
             self._timer = None
         self.wurzel.destroy()
 
-    def _waehle_iserv_ordner(self, einleitung: str = "") -> None:
+    def _waehle_iserv_ordner(self, einleitung: str = "", *, danach_seite: bool = False) -> None:
+        """Der Ordnerdialog; ``danach_seite``: nach dem Speichern die Seite öffnen."""
         if not self._angemeldet:
             self._melde("Für die Ordner im IServ bitte zuerst anmelden.", fehler=True)
             return
 
         def gewaehlt(zeile: str) -> None:
-            self._melde(zeile, fehler=False)
             self._lade_einstellungen()
+            if danach_seite:
+                self._seite_nach_anmeldung(zeile)
+            else:
+                self._melde(zeile, fehler=False)
 
         IservOrdnerDialog(self.wurzel, self.steuerung, gewaehlt, einleitung=einleitung,
                           aktuell=str(self._werte.get("webdav_ordner") or ""),
