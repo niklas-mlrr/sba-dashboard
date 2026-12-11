@@ -205,20 +205,27 @@ if errorlevel 1 goto :installstandfehler
 :client_fertig
 
 rem ── 4. Starten ────────────────────────────────────────────────────────────
-set "PYTHONUTF8=1"
-echo.
-cd /d "%CODE%\sba-dashboard"
+rem Das Programm laeuft ohne Konsole: pythonw.exe statt python.exe, und dieses
+rem Fenster schliesst sich gleich nach dem Start. Sichtbar bleibt es nur, wenn
+rem die Einrichtung oben scheitert (jede Fehlermeldung dort endet mit pause).
+rem Was das Programm selbst ausgibt, landet in start.log in %ZIEL%; scheitert
+rem sein Start, oeffnet app\start.py ein Fenster mit genau diesem Protokoll.
+rem
+rem Weil diese Datei nicht auf das Programm wartet, liest cmd sie danach nicht
+rem mehr: der Update-Helfer kann sie austauschen, ohne dass ein Fenster
+rem Bruchstuecke der neuen Fassung ausfuehrt (app\aktualisierung.py).
+rem
 rem Ohne --config laeuft der Produktivmodus: ausgelieferte config.json plus
 rem Benutzerkonfiguration aus %LOCALAPPDATA%. Ein ausdruecklicher --config-Pfad
 rem waere der Arbeitskopie-Modus und wuerde genau diese Trennung aufheben.
-"%VENV%\Scripts\python.exe" -m app.start
-rem Code 75: das Programm hat sich fuer ein Update beendet. Der Helfer tauscht
-rem gleich auch diese Datei aus und startet sie neu; dieses Fenster muss vorher
-rem weg sein, denn cmd liest eine Batchdatei waehrend der Ausfuehrung Zeile fuer
-rem Zeile nach. Der Klammerblock wird in einem Stueck gelesen, danach liest cmd
-rem nichts mehr aus der Datei.
-if errorlevel 75 if not errorlevel 76 (popd & exit)
-goto :ende
+set "PYTHONUTF8=1"
+if not exist "%VENV%\Scripts\pythonw.exe" goto :startfehler
+cd /d "%CODE%\sba-dashboard"
+rem Das leere "" ist der Fenstertitel; ohne ihn naehme start den Pfad dafuer.
+start "" "%VENV%\Scripts\pythonw.exe" -m app.start
+if errorlevel 1 goto :startfehler
+popd
+exit /b 0
 
 rem Prueft einen Python-Kandidaten (Befehl samt Argumenten in %*). Ohne
 rem Klammerblock, weil ein Pfad wie "Program Files (x86)" ihn aufbraeche.
@@ -374,7 +381,13 @@ pause
 popd
 exit /b 1
 
-:ende
+:startfehler
+echo.
+echo   Das Programm liess sich nicht starten:
+echo     %VENV%\Scripts\pythonw.exe
+echo   Bitte es erneut versuchen und, falls es wieder passiert,
+echo   Niklas Bescheid geben.
 echo.
 pause
 popd
+exit /b 1

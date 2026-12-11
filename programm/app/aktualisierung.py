@@ -26,10 +26,11 @@ ist öffentlich, es gibt keine Zugangsdaten (``credential.helper`` ist leer,
    Scheitert alles (kein Netz, Proxy), läuft das Programm unverändert weiter.
 
 2. **Abschließen** (:func:`abschliessen`) läuft in einem eigenen Helferprozess,
-   nachdem das Programm und sein Startfenster beendet sind. Das muss so sein:
-   ``cmd.exe`` liest eine Batchdatei während der Ausführung Zeile für Zeile
-   nach, und ein ``START.bat``, das unter dem laufenden Fenster ersetzt wird,
-   führt Bruchstücke der neuen Datei aus. Der Helfer setzt den Klon hart auf
+   nachdem das Programm beendet ist. ``START.bat`` ist dann längst zu: es
+   übergibt an ``pythonw.exe`` und schließt sich (siehe ``app/start.py``).
+   Darauf kommt es an, denn ``cmd.exe`` liest eine Batchdatei während der
+   Ausführung Zeile für Zeile nach, und ein ``START.bat``, das unter einem
+   laufenden Fenster ersetzt wird, führt Bruchstücke der neuen Datei aus. Der Helfer setzt den Klon hart auf
    den geholten Stand (``checkout -f``, ``clean``), oder er tauscht die
    Einträge des Programmordners per Umbenennen gegen die neuen. Ein
    gescheiterter Tausch wird zurückgerollt. Danach startet er ``START.bat`` neu
@@ -68,8 +69,8 @@ REPO_URL = "https://github.com/niklas-mlrr/sba-dashboard.git"
 #: ``{ref}`` ist ein Commit oder ``refs/heads/main``.
 ZIP_URL = "https://codeload.github.com/niklas-mlrr/sba-dashboard/zip/{ref}"
 ZWEIG = "main"
-#: Mit diesem Code beendet sich ``app.start`` für den Neustart; ``START.bat``
-#: schließt daraufhin sein Fenster, statt auf eine Taste zu warten.
+#: Mit diesem Code beendet sich ``app.start`` für den Neustart. Er gilt dort
+#: nicht als Fehler: es öffnet sich kein Fenster mit dem Startprotokoll.
 NEUSTART_CODE = 75
 UMGEBUNG = "SBA_PROGRAMMORDNER"
 #: Push-Adresse jedes Klons, den das Update anfasst: es gibt sie nicht.
@@ -721,11 +722,14 @@ if sys.platform == "win32":  # pragma: no cover - nur Windows, geprüft in der W
         return tabelle
 
     def vorfahren() -> list[int]:
-        """Dieser Prozess, das Python des venv davor und das ``cmd.exe`` von START.bat.
+        """Dieser Prozess und das Python des venv davor.
 
-        ``venv\\Scripts\\python.exe`` ist nur ein Starter, der das eigentliche
-        Python als Kind startet; gewartet werden muss auf die ganze Kette, bis
-        zum Fenster, das START.bat ausführt.
+        ``venv\\Scripts\\pythonw.exe`` ist nur ein Starter, der das eigentliche
+        Python als Kind startet; gewartet werden muss auf beide. Bis 2026-12-11
+        gehörte auch das ``cmd.exe`` von START.bat dazu, das auf das Programm
+        wartete. Seither schließt START.bat sich gleich nach dem Start; seine
+        Prozessnummer kann dann schon einem fremden Programm gehören, das der
+        Helfer nach der Zeitgrenze beenden würde.
         """
         tabelle = _prozesstabelle()
         kette = [os.getpid()]
@@ -734,14 +738,10 @@ if sys.platform == "win32":  # pragma: no cover - nur Windows, geprüft in der W
             eltern = tabelle.get(aktuell, (0, ""))[0]
             if eltern not in tabelle:
                 break
-            name = tabelle[eltern][1]
-            if name.startswith("python"):
-                kette.append(eltern)
-                aktuell = eltern
-                continue
-            if name == "cmd.exe":
-                kette.append(eltern)
-            break
+            if not tabelle[eltern][1].startswith("python"):
+                break
+            kette.append(eltern)
+            aktuell = eltern
         return kette
 
     def _oeffne_prozesse(pids: Iterable[int]) -> list[Any]:
@@ -757,9 +757,9 @@ if sys.platform == "win32":  # pragma: no cover - nur Windows, geprüft in der W
         for griff in griffe:
             rest = max(0, int((ende - time.monotonic()) * 1000))
             if _kernel32.WaitForSingleObject(griff, rest) == _WAIT_TIMEOUT:
-                # Ein Fenster, das nicht von selbst zugeht (etwa ein START.bat
-                # von Hand aus einer offenen Konsole): es führt die alte
-                # Batchdatei aus und darf den Tausch nicht erleben.
+                # Ein Prozess, der nicht von selbst zugeht (etwa ein Programm,
+                # das beim Beenden hängt): er hält Dateien des alten Stands
+                # offen und darf den Tausch nicht erleben.
                 protokolliere("Ein Prozess endete nicht von selbst und wird beendet.")
                 _kernel32.TerminateProcess(griff, 1)
                 _kernel32.WaitForSingleObject(griff, 10_000)

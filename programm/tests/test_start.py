@@ -386,3 +386,205 @@ def test_ohne_start_bat_gibt_es_keinen_programmordner(tmp_path, monkeypatch, ser
     monkeypatch.setattr("app.fenster.starte", _fenster)
     assert main(["--config", str(_config(tmp_path)), "--kein-browser"]) == 0
     assert gesehen == [None]
+
+
+# ── Ohne Konsole (pythonw.exe aus START.bat) ─────────────────────────────────
+
+
+@pytest.fixture()
+def ohne_konsole(tmp_path, monkeypatch):
+    """Datenordner in tmp_path; gibt die Liste der geöffneten Fehlerfenster zurück.
+
+    Konsole weg nimmt erst :func:`_main_ohne_konsole`, im Testlauf selbst: die
+    Ausgabeerfassung von pytest setzt ``sys.stdout`` zwischen Aufbau und Lauf
+    eines Tests neu und überschriebe ein ``None`` aus einer Fixture.
+    """
+    import app.start as start
+
+    monkeypatch.setenv("SBA_CONFIG_DIR", str(tmp_path / "daten"))
+    monkeypatch.setattr(start, "_mit_fehlerfenster", False)
+    fenster: list[Path] = []
+    monkeypatch.setattr(start, "zeige_fehlerfenster", fenster.append)
+    return fenster
+
+
+def _main_ohne_konsole(argv: list[str]) -> int:
+    """``main`` wie unter ``pythonw``: stdout und stderr sind ``None``."""
+    vorher = sys.stdout, sys.stderr
+    sys.stdout = sys.stderr = None  # type: ignore[assignment]
+    try:
+        code = main(argv)
+        umgeleitet = sys.stdout
+    finally:
+        protokoll = sys.stdout
+        sys.stdout, sys.stderr = vorher
+        if protokoll is not None:
+            protokoll.close()
+    # uvicorn fragt sys.stdout.isatty(); mit None bräche es ab.
+    assert umgeleitet is not None
+    return code
+
+
+def _protokoll(tmp_path: Path) -> str:
+    return (tmp_path / "daten" / "start.log").read_text(encoding="utf-8")
+
+
+def test_ohne_konsole_schreibt_der_start_ins_protokoll(tmp_path, monkeypatch, server_stub,
+                                                        ohne_konsole):
+    """Ein normaler Start: Ausgaben im Protokoll, kein Fehlerfenster."""
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
+        hochfahren()
+
+    monkeypatch.setattr("app.start.tkinter_verfuegbar", lambda: (True, ""))
+    monkeypatch.setattr("app.fenster.starte", _fenster)
+
+    assert _main_ohne_konsole(["--config", str(_config(tmp_path)), "--kein-browser"]) == 0
+    protokoll = _protokoll(tmp_path)
+    assert "SBA-Dashboard" in protokoll and "http://127.0.0.1:18765/" in protokoll
+    assert ohne_konsole == []
+
+
+def test_ohne_konsole_oeffnet_ein_startfehler_das_protokoll(tmp_path, monkeypatch, server_stub,
+                                                             ohne_konsole):
+    """Das Programmfenster zeigt den Fehler; nach dem Beenden kommt das Protokoll."""
+    kaputt = tmp_path / "kaputt.json"
+    kaputt.write_text("{ kein json", encoding="utf-8")
+
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
+        with pytest.raises(Startfehler):
+            hochfahren()
+
+    monkeypatch.setattr("app.start.tkinter_verfuegbar", lambda: (True, ""))
+    monkeypatch.setattr("app.fenster.starte", _fenster)
+
+    assert _main_ohne_konsole(["--config", str(kaputt)]) == 2
+    assert ohne_konsole == [tmp_path / "daten" / "start.log"]
+    protokoll = _protokoll(tmp_path)
+    assert "Konfiguration ist unbrauchbar" in protokoll
+    assert "nicht normal starten" in protokoll
+
+
+def test_ohne_konsole_zaehlt_ein_toter_serverthread_als_fehler(tmp_path, monkeypatch,
+                                                                ohne_konsole):
+    """Bis 2026-12-11 endete dieser Fall mit Code 0 - ohne Fenster wäre er unsichtbar."""
+    import uvicorn
+
+    class _Abbruch(_ServerStub):
+        def run(self) -> None:
+            raise RuntimeError("Port weg")
+
+    meldungen: list[str] = []
+
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
+        with pytest.raises(Startfehler) as fehler:
+            hochfahren()
+        meldungen.append(str(fehler.value))
+
+    monkeypatch.setattr(uvicorn, "Server", _Abbruch)
+    monkeypatch.setattr("app.start.freier_port", lambda port: port)
+    monkeypatch.setattr("app.start.tkinter_verfuegbar", lambda: (True, ""))
+    monkeypatch.setattr("app.fenster.starte", _fenster)
+
+    assert _main_ohne_konsole(["--config", str(_config(tmp_path)), "--kein-browser"]) == 2
+    assert "öffnet sich ein Fenster mit der Ursache" in meldungen[0]
+    assert len(ohne_konsole) == 1
+
+
+def test_ohne_konsole_landet_eine_ausnahme_im_protokoll(tmp_path, monkeypatch, server_stub,
+                                                         ohne_konsole):
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
+        raise RuntimeError("Tk kaputt")
+
+    monkeypatch.setattr("app.start.tkinter_verfuegbar", lambda: (True, ""))
+    monkeypatch.setattr("app.fenster.starte", _fenster)
+
+    assert _main_ohne_konsole(["--config", str(_config(tmp_path)), "--kein-browser"]) == 1
+    protokoll = _protokoll(tmp_path)
+    assert "Traceback" in protokoll and "RuntimeError: Tk kaputt" in protokoll
+    assert len(ohne_konsole) == 1
+
+
+def test_ohne_konsole_und_ohne_tkinter_startet_kein_server(tmp_path, monkeypatch, server_stub,
+                                                           ohne_konsole):
+    """Ein Server ohne Fenster und ohne Konsole ließe sich weder bedienen noch beenden."""
+    monkeypatch.setattr("app.start.tkinter_verfuegbar",
+                        lambda: (False, "tkinter ist in diesem Python nicht verfügbar (x)."))
+
+    assert _main_ohne_konsole(["--config", str(_config(tmp_path))]) == 3
+    assert server_stub.letzte is None
+    assert "tkinter ist in diesem Python nicht" in _protokoll(tmp_path)
+    assert len(ohne_konsole) == 1
+
+
+def test_ohne_konsole_ist_der_update_neustart_kein_fehler(tmp_path, monkeypatch, server_stub,
+                                                          ohne_konsole):
+    from app import aktualisierung
+
+    def _fenster(hochfahren, version="", seite_nach_anmeldung=True, programmordner=None):
+        hochfahren()
+        return aktualisierung.Auftrag("git", str(tmp_path), None, str(tmp_path))
+
+    monkeypatch.setattr("app.start.tkinter_verfuegbar", lambda: (True, ""))
+    monkeypatch.setattr("app.fenster.starte", _fenster)
+    monkeypatch.setattr(aktualisierung, "starte_abschluss", lambda _auftrag: None)
+
+    assert _main_ohne_konsole(["--config", str(_config(tmp_path)), "--kein-browser"]) == 75
+    assert ohne_konsole == []
+
+
+def test_mit_konsole_bleibt_alles_auf_der_konsole(tmp_path, monkeypatch, server_stub, capsys):
+    """START.sh und der Handtest: kein Protokoll, kein Fehlerfenster."""
+    import app.start as start
+
+    fenster: list[Path] = []
+    monkeypatch.setenv("SBA_CONFIG_DIR", str(tmp_path / "daten"))
+    monkeypatch.setattr(start, "zeige_fehlerfenster", fenster.append)
+    kaputt = tmp_path / "kaputt.json"
+    kaputt.write_text("{ kein json", encoding="utf-8")
+
+    assert main(["--config", str(kaputt), "--kein-fenster"]) == 2
+    assert "Konfiguration ist unbrauchbar" in capsys.readouterr().out
+    assert fenster == []
+    assert not (tmp_path / "daten" / "start.log").exists()
+
+
+def test_protokoll_ohne_schreibrecht_geht_ins_leere(tmp_path, monkeypatch):
+    """Hauptsache, stdout ist nicht mehr ``None``."""
+    from app.start import leite_in_protokoll
+
+    datei = tmp_path / "datei"
+    datei.write_text("", encoding="utf-8")
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    ziel = leite_in_protokoll(datei / "start.log")  # Elternteil ist eine Datei
+    try:
+        assert sys.stdout is ziel and ziel.name == os.devnull
+        print("verschluckt")
+    finally:
+        ziel.close()
+
+
+def test_fehlerfenster_zeigt_das_protokoll_in_einer_neuen_konsole(tmp_path, monkeypatch):
+    import app.start as start
+
+    aufrufe: list[tuple[object, dict]] = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(subprocess, "CREATE_NEW_CONSOLE", 0x10, raising=False)
+    monkeypatch.setattr(subprocess, "Popen", lambda befehl, **kw: aufrufe.append((befehl, kw)))
+
+    pfad = Path("C:/Users/Frau Muster/AppData/Local/sba-dashboard/start.log")
+    start.zeige_fehlerfenster(pfad)
+
+    (befehl, kw), = aufrufe
+    # Eine Zeichenkette, keine Liste: cmd /c versteht list2cmdline nicht.
+    assert isinstance(befehl, str) and befehl.startswith('cmd.exe /c "')
+    assert f'type "{pfad}"' in befehl and befehl.endswith('pause"')
+    assert kw["creationflags"] == 0x10
+
+
+def test_fehlerfenster_gibt_es_nur_unter_windows(monkeypatch):
+    import app.start as start
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: pytest.fail("kein Fenster"))
+    start.zeige_fehlerfenster(Path("start.log"))

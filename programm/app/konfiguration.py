@@ -3,8 +3,8 @@
 Getrennt von ``app/settings.py``, weil dort das Laden bewusst seiteneffektfrei
 bleibt: ``Einstellungen.laden_mit_benutzerkonfiguration`` *gibt* einen Hinweis
 zurück, statt ihn auszugeben. Wohin dieser Hinweis geht, entscheidet der
-Aufrufer - und für den Start des Dashboards ist das die Konsole, also das
-schwarze Fenster, das ohnehin offen bleiben muss.
+Aufrufer - und für den Start des Dashboards ist das die Konsole bzw. unter
+``pythonw`` das Startprotokoll ``start.log`` (siehe ``app/start.py``).
 
 Getrennt von ``app/main.py``, weil sowohl ``app/start.py`` (beim Start) als
 auch die Routen (beim Nachladen einer Anwendung ohne injizierte Einstellungen)
@@ -31,7 +31,7 @@ def lade_einstellungen(pfad: Path | None = None) -> Einstellungen:
     ``config.json`` wird geladen und die Benutzerkonfiguration im
     plattformabhängigen Ordner (``app.paths.benutzer_konfigurationspfad``)
     darübergelegt. Ein fehlendes oder kaputtes Overlay verhindert den Start
-    nicht; ein Klartext-Grund landet dann auf der Konsole.
+    nicht; ein Klartext-Grund landet dann auf der Konsole bzw. im Startprotokoll.
     """
     if pfad is not None:
         return Einstellungen.laden(pfad)

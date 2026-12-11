@@ -5,9 +5,9 @@
 Bis 2026-09-10 bestand die Bedienung aus einem Konsolenfenster und einem
 Browser-Tab. Wer den Tab versehentlich schloss, hatte keinen bedienbaren Weg
 mehr, den Server zu beenden - nur noch "das schwarze Fenster zuklappen", was auf
-dem Schul-Laptop niemand als Beenden erkennt. Und sobald die Konsole gar nicht
-mehr aufgeht (ein späterer Schritt, siehe ``docs/roadmap.md``), wäre überhaupt
-kein Bedienelement übrig.
+dem Schul-Laptop niemand als Beenden erkennt. Seit 2026-12-11 geht die Konsole
+gar nicht mehr auf (``pythonw.exe``, siehe ``app/start.py``); das Fenster ist
+damit das einzige Bedienelement.
 
 ## Wie es mit dem Server redet: über HTTP, wie der Browser
 

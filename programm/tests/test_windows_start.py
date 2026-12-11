@@ -130,7 +130,7 @@ def test_start_schreibt_die_ausgelieferte_konfiguration_nicht_fort():
     assert "copy /y \"%CODE%\\sba-dashboard\\config.json\"" not in inhalt
     assert "%KONFIG%" not in inhalt
     assert '-m app.start --config' not in inhalt
-    assert '"%VENV%\\Scripts\\python.exe" -m app.start' in inhalt
+    assert 'start "" "%VENV%\\Scripts\\pythonw.exe" -m app.start\n' in inhalt
 
 
 def test_start_spiegelt_nur_den_programmordner():
@@ -309,13 +309,32 @@ def test_start_nennt_der_anwendung_seinen_ordner_fuer_updates():
     assert 'set "SBA_PROGRAMMORDNER=%~dp0"' in inhalt
 
 
-def test_start_schliesst_sein_fenster_fuer_den_update_neustart():
-    """Direkt nach dem Programm, in einer Zeile: danach liest cmd die Datei nicht mehr,
-    die der Update-Helfer gleich austauscht."""
-    from app.aktualisierung import NEUSTART_CODE
+def test_start_uebergibt_an_pythonw_und_schliesst_sein_fenster():
+    """Die Konsole bleibt nur offen, wenn die Einrichtung scheitert.
 
+    Das Programm laeuft unter ``pythonw.exe`` (Ausgaben nach start.log, bei
+    einem Fehler ein eigenes Fenster, siehe app/start.py). START.bat wartet
+    nicht darauf: danach liest cmd die Datei nicht mehr, die der Update-Helfer
+    austauscht, und es gibt kein ``pause`` am Ende eines normalen Starts.
+    """
     zeilen = [z.strip() for z in START.read_text(encoding="utf-8").splitlines()]
-    start = zeilen.index('"%VENV%\\Scripts\\python.exe" -m app.start')
-    folgende = [z for z in zeilen[start + 1:] if z and not z.lower().startswith("rem ")]
-    assert folgende[0] == (
-        f"if errorlevel {NEUSTART_CODE} if not errorlevel {NEUSTART_CODE + 1} (popd & exit)")
+    befehle = [z for z in zeilen if z and not z.lower().startswith("rem ")]
+
+    assert '"%VENV%\\Scripts\\python.exe" -m app.start' not in befehle
+    start = befehle.index('start "" "%VENV%\\Scripts\\pythonw.exe" -m app.start')
+    assert befehle[start + 1:start + 4] == ["if errorlevel 1 goto :startfehler", "popd",
+                                            "exit /b 0"]
+    # Fehlt pythonw.exe, meldet das START.bat selbst, statt dass Windows einen
+    # Dialog ohne Zusammenhang zeigt.
+    pruefung = 'if not exist "%VENV%\\Scripts\\pythonw.exe" goto :startfehler'
+    assert befehle.index(pruefung) < start
+    # Jede Fehlermeldung von START.bat haelt das Fenster offen.
+    for nummer, zeile in enumerate(befehle):
+        if zeile.startswith(":") and zeile not in (":pruefe_python", ":pruefe_python_ohne_venv",
+                                                    ":pip_install", ":pip_install_online",
+                                                    ":proxy_ermitteln", ":python_da",
+                                                    ":pakete_fertig", ":client_installieren",
+                                                    ":client_fertig"):
+            rest = befehle[nummer + 1:]
+            ende = next(i for i, z in enumerate(rest) if z.startswith("exit"))
+            assert "pause" in rest[:ende], zeile

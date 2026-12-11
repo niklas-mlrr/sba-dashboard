@@ -610,7 +610,17 @@ hat, steht in [`architektur.md`](architektur.md#das-programmfenster-warum-der-se
   fehleranfälligste Stelle der ganzen Ersteinrichtung.
 - Der **Server läuft im Nebenthread**, weil Tk den Hauptthread braucht.
 
-**Nachfolgepunkt: die Konsole verstecken.** Das schwarze Fenster hat seinen
+**Nachfolgepunkt: die Konsole verstecken — erledigt 2026-12-11.** `START.bat`
+richtet sichtbar ein und übergibt dann mit `start ""` an `pythonw.exe`; das
+schwarze Fenster schließt sich gleich danach. `app/start.py` leitet ohne Konsole
+alles nach `%LOCALAPPDATA%\sba-dashboard\start.log` und öffnet bei einem
+gescheiterten Start (Code außer 0 und 75, Ausnahme, kein tkinter) ein Terminal
+mit diesem Protokoll. Ein toter Serverthread zählt seither als Fehler (vorher
+Code 0). Der Update-Helfer wartet nur noch auf die Python-Prozesse, nicht mehr
+auf ein `cmd.exe`. Ein kurzes Aufblitzen bleibt: eine .bat öffnet beim
+Doppelklick immer ein Fenster. Die Überlegungen von damals:
+
+Das schwarze Fenster hat seinen
 Zweck verloren — alles, was darin stand, steht jetzt im Programmfenster, und der
 Satz „dieses Fenster nicht schließen" war schon immer eine Zumutung. Der Weg
 dorthin ist `pythonw.exe` statt `python.exe` in `START.bat` (plus eine
@@ -627,8 +637,6 @@ nicht einfach eine Zeile ist:
 - `tools/diagnose.py` und der Handtest leben von der Konsolenausgabe; sie müssen
   weiter an sie herankommen (`--kein-fenster` plus `python.exe` bleibt der Weg).
 
-Solange das nicht gebaut ist, bleibt es bei zwei Fenstern — und das schwarze ist
-immerhin nicht mehr das einzige Bedienelement.
 
 ## Sieben Punkte aus dem ersten Blick auf die Oberfläche (2026-09-05)
 

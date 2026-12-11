@@ -225,11 +225,11 @@ in `app/_fenster_tk.py`.
   Ein ZIP-Rechner mit Git wird dabei zum Klon.
 * **Nie pushen:** nur fetch, clone und Download. Kein Credential-Helper, keine
   Abfrage, und die Push-Adresse jedes Klons ist `kein-push-erlaubt`.
-* **Austauschen** erst, wenn Programm und Startfenster weg sind: `cmd.exe` liest
-  eine Batchdatei während der Ausführung nach. Das Programm endet mit Code 75,
-  `START.bat` schließt darauf sein Fenster in einer Zeile, und ein Helfer
-  (`python -m app.aktualisierung abschliessen`, ohne Konsole) wartet auf die
-  ganze Prozesskette bis zu diesem `cmd.exe`. Dann `git checkout -f` + `clean`
+* **Austauschen** erst, wenn das Programm weg ist. `START.bat` ist dann längst
+  zu: es übergibt an `pythonw.exe` und wartet nicht (wichtig, weil `cmd.exe`
+  eine Batchdatei während der Ausführung nachliest). Das Programm endet mit
+  Code 75, und ein Helfer (`python -m app.aktualisierung abschliessen`, ohne
+  Konsole) wartet auf die Prozesskette aus Programm und venv-Starter. Dann `git checkout -f` + `clean`
   oder ein Tausch per Umbenennen im Programmordner, mit Zurückrollen. Scheitert
   `checkout`, baut er einen Klon aus den schon geholten Objekten, ohne Netz.
   Ein portables `programm/python` bleibt in jedem Fall.

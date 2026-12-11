@@ -29,6 +29,25 @@ gestartet wird der Server derweil im Nebenthread (:func:`fenster.starte`).
 Ohne Bildschirm (Entwicklungs-VPS, CI) oder mit ``--kein-fenster`` bleibt es beim
 alten Ablauf: der Server läuft auf dem Hauptthread bis Strg+C.
 
+## Ohne Konsole
+
+``START.bat`` startet das Programm mit ``pythonw.exe``: es gibt kein schwarzes
+Fenster mehr, nur das Programmfenster. ``pythonw`` hat aber weder stdout noch
+stderr (beide sind ``None``), und daran hängen drei Dinge:
+
+- Jedes ``print`` und jeder Traceback ginge spurlos verloren. Ohne Konsole
+  schreibt der Start deshalb alles nach ``start.log`` im Datenordner
+  (``%LOCALAPPDATA%\sba-dashboard``), bei jedem Start neu.
+- uvicorn fragt beim Aufbau seiner Protokollierung ``sys.stdout.isatty()`` und
+  bräche mit ``None`` ab. Die Umleitung steht darum vor allem anderen.
+- Scheitert der Start (Rückgabecode außer 0 und dem Neustartcode, oder eine
+  unerwartete Ausnahme), öffnet sich ein Terminal mit diesem Protokoll - das
+  einzige schwarze Fenster, das die Lehrkraft noch zu sehen bekommt.
+
+Ohne Konsole muss es das Programmfenster geben: ein Server ohne Fenster und
+ohne Konsole wäre unsichtbar und ließe sich nicht beenden. Fehlt tkinter, ist
+das deshalb ein Startfehler und kein Hinweis.
+
 ## Die Adresse im Tailnet
 
 Auf dem Entwicklungs-VPS reicht Tailscale Serve den Port unter den Namen aus
@@ -41,12 +60,16 @@ erreichbar ist.
 from __future__ import annotations
 
 import argparse
+import os
 import socket
+import subprocess
+import sys
 import threading
 import time
+import traceback
 import webbrowser
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 from urllib.parse import urlsplit
 
 from .fenster import tkinter_verfuegbar
@@ -55,6 +78,16 @@ from .zustand import zustand_von
 HOST = "127.0.0.1"
 VERSUCHE = 11  # config.port bis config.port + 10
 SERVER_ZEITGRENZE = 30.0  # Sekunden, bis uvicorn lauschen muss
+#: Hierhin geht ohne Konsole alles, was der Start ausgibt (im Datenordner).
+STARTPROTOKOLL = "start.log"
+#: Ohne Konsole und ohne Programmfenster gibt es nichts, womit man das Programm
+#: bedienen oder beenden könnte.
+KEIN_FENSTER_CODE = 3
+
+#: Ob ein gescheiterter Start im Fehlerfenster endet; setzt :func:`main`.
+#: Nach der Umleitung ist ``sys.stdout`` nicht mehr ``None``, daran lässt es
+#: sich dann nicht mehr ablesen.
+_mit_fehlerfenster = False
 
 
 class Startfehler(RuntimeError):
@@ -140,14 +173,71 @@ def warte_auf_server(server: Any, lauf: threading.Thread,
     while not getattr(server, "started", False):
         if not lauf.is_alive():
             raise Startfehler(
-                "Der Server ließ sich nicht starten. Die Ursache steht im "
-                "schwarzen Fenster; bitte das Programm neu starten."
+                "Der Server ließ sich nicht starten. " + _wo_die_ursache_steht()
+                + " Bitte das Programm danach neu starten."
             )
         if time.monotonic() > ende:
             raise Startfehler(
                 "Der Server startet nicht. Bitte das Programm beenden und neu starten."
             )
         time.sleep(0.05)
+
+
+def ohne_konsole() -> bool:
+    """Läuft das Programm ohne Konsole, also unter ``pythonw.exe`` aus START.bat?
+
+    Gilt auch nach der Umleitung ins Startprotokoll, wenn ``sys.stdout`` schon
+    nicht mehr ``None`` ist.
+    """
+    return _mit_fehlerfenster or sys.stdout is None or sys.stderr is None
+
+
+def _wo_die_ursache_steht() -> str:
+    if ohne_konsole():
+        return "Nach dem Beenden öffnet sich ein Fenster mit der Ursache."
+    return "Die Ursache steht im schwarzen Fenster."
+
+
+def startprotokoll() -> Path:
+    """``start.log`` im Datenordner, neben ``update.log`` und ``config.json``."""
+    from .paths import benutzer_konfigurationsordner
+
+    return benutzer_konfigurationsordner() / STARTPROTOKOLL
+
+
+def leite_in_protokoll(pfad: Path) -> TextIO:
+    """Setzt stdout und stderr auf ``pfad`` (zeilenweise geschrieben).
+
+    Lässt sich die Datei nicht anlegen, geht die Ausgabe nach ``os.devnull`` -
+    Hauptsache, ``sys.stdout`` ist nicht mehr ``None`` (siehe Modulkopf).
+    """
+    try:
+        pfad.parent.mkdir(parents=True, exist_ok=True)
+        ziel = open(pfad, "w", encoding="utf-8", errors="replace", buffering=1)  # noqa: SIM115
+    except OSError:
+        ziel = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+    sys.stdout = sys.stderr = ziel
+    return ziel
+
+
+def zeige_fehlerfenster(pfad: Path) -> None:
+    """Öffnet ein Terminal, das das Startprotokoll zeigt und auf eine Taste wartet.
+
+    Nur unter Windows; anderswo gibt es START.bat und ``pythonw`` nicht. Als
+    Zeichenkette und nicht als Liste: ``cmd /c`` versteht die Maskierung von
+    ``subprocess.list2cmdline`` nicht. Die äußeren Anführungszeichen entfernt
+    cmd, die um den Pfad bleiben stehen. ``chcp 65001``, weil das Protokoll
+    UTF-8 ist und ``type`` sonst die Umlaute verdirbt.
+    """
+    if sys.platform != "win32":
+        return
+    befehl = (f'cmd.exe /c "title SBA-Dashboard - Fehler beim Start & chcp 65001 >nul'
+              f' & type "{pfad}" & echo. & pause"')
+    try:
+        subprocess.Popen(befehl, creationflags=subprocess.CREATE_NEW_CONSOLE,
+                         close_fds=True)
+    except OSError:
+        pass  # Mehr als das Protokoll auf der Platte gibt es dann nicht.
 
 
 def _drucke_kopf(version: str) -> None:
@@ -191,6 +281,39 @@ def _drucke_hinweis(url: str, *, wunschport: int, mit_fenster: bool, grund: str)
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Einstieg. Ohne Konsole mit Startprotokoll und Fehlerfenster (Modulkopf)."""
+    if not ohne_konsole():
+        return _starte(argv)
+
+    global _mit_fehlerfenster
+    from .aktualisierung import NEUSTART_CODE
+
+    pfad = startprotokoll()
+    ziel = leite_in_protokoll(pfad)
+    _mit_fehlerfenster = True
+    try:
+        code = _starte(argv)
+    except SystemExit as exc:  # argparse, freier_port ohne Fenster
+        if exc.code is None or isinstance(exc.code, int):
+            code = exc.code or 0
+        else:
+            print(exc.code)
+            code = 1
+    except BaseException:  # noqa: BLE001 - alles, was hier ankommt, ist ein Startfehler
+        traceback.print_exc()
+        code = 1
+    if code not in (0, NEUSTART_CODE):
+        print()
+        print("  Das SBA-Dashboard konnte nicht normal starten oder laufen.")
+        print("  Bitte diesen Text an Niklas weitergeben. Er steht auch in:")
+        print(f"    {pfad}")
+        print()
+        ziel.flush()
+        zeige_fehlerfenster(pfad)
+    return code
+
+
+def _starte(argv: list[str] | None) -> int:
     from . import __version__
 
     parser = argparse.ArgumentParser(
@@ -220,6 +343,12 @@ def main(argv: list[str] | None = None) -> int:
 
     _drucke_kopf(__version__)
 
+    if not mit_fenster and ohne_konsole():
+        print("  Das Programmfenster laesst sich nicht oeffnen, und ohne Konsole")
+        print("  gaebe es nichts, womit man das Dashboard bedienen oder beenden kann.")
+        print(f"  Grund: {grund or '--kein-fenster'}")
+        return KEIN_FENSTER_CODE
+
     if not mit_fenster:
         try:
             server, url, wunschport = baue_server(argumente.config)
@@ -246,17 +375,24 @@ def main(argv: list[str] | None = None) -> int:
     def hochfahren() -> str:
         try:
             server, url, wunschport = baue_server(argumente.config)
+            if abgebrochen.is_set():
+                raise Startfehler("Der Start wurde abgebrochen.")
+            _drucke_hinweis(url, wunschport=wunschport, mit_fenster=True, grund="")
+            lauf = threading.Thread(target=server.run, name="sba-server", daemon=True)
+            gestartet.update(server=server, lauf=lauf)
+            lauf.start()
+            warte_auf_server(server, lauf)
         except Startfehler as exc:
-            gestartet["fehler"] = True
+            # Das Fenster zeigt den Text; der Rückgabecode sorgt dafür, dass
+            # ohne Konsole nach dem Beenden das Protokoll aufgeht.
+            if not abgebrochen.is_set():
+                gestartet["fehler"] = True
             print(exc)
             raise
-        if abgebrochen.is_set():
-            raise Startfehler("Der Start wurde abgebrochen.")
-        _drucke_hinweis(url, wunschport=wunschport, mit_fenster=True, grund="")
-        lauf = threading.Thread(target=server.run, name="sba-server", daemon=True)
-        gestartet.update(server=server, lauf=lauf)
-        lauf.start()
-        warte_auf_server(server, lauf)
+        except BaseException:
+            gestartet["fehler"] = True
+            traceback.print_exc()
+            raise
         return url
 
     auftrag = None
@@ -275,8 +411,9 @@ def main(argv: list[str] | None = None) -> int:
             gestartet["lauf"].join(timeout=10.0)
     if auftrag is not None:
         # Das Fenster ging für ein Update zu. Der Helfer wartet, bis dieses
-        # Programm und das Fenster von START.bat weg sind; START.bat schließt
-        # sich auf NEUSTART_CODE hin selbst (app/aktualisierung.py).
+        # Programm beendet ist, tauscht aus und startet START.bat neu
+        # (app/aktualisierung.py). NEUSTART_CODE sagt ``main``, dass das kein
+        # Fehler ist.
         try:
             aktualisierung.starte_abschluss(auftrag)
         except aktualisierung.AktualisierungsFehler as exc:

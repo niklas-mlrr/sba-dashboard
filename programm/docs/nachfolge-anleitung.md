@@ -45,13 +45,16 @@ anfassen. (Windows blendet die Endung oft aus, dann heißt die Datei nur
 Rechtsklick auf die ZIP-Datei, **Alle extrahieren…**, dann im entpackten Ordner
 `START.bat` doppelklicken.
 
-Es öffnen sich ein schwarzes Fenster mit Text und das **Programmfenster**.
+Kurz blitzt ein schwarzes Fenster auf und schließt sich von selbst. Beim ersten
+Start und nach einem Update mit neuen Paketen bleibt es einige Minuten offen,
+weil es das Programm einrichtet; auch dann bitte warten, nicht schließen und
+nicht noch einmal doppelklicken. Danach erscheint das **Programmfenster**.
 Das zeigt zuerst ein paar Sekunden „Das Programm startet …“; solange sind die
 Knöpfe grau. Danach melden Sie sich dort mit Ihrem IServ-Konto an; dann öffnet sich der Browser
 mit der Liste von selbst. Ohne Anmeldung öffnet **Seite öffnen** die Liste.
 
-> **Weder das schwarze noch das Programmfenster schließen, solange Sie
-> arbeiten.** Darin läuft das Programm. Wenn Sie es schließen, ist die Seite im
+> **Das Programmfenster nicht schließen, solange Sie arbeiten.** Darin läuft
+> das Programm. Wenn Sie es schließen, ist die Seite im
 > Browser tot.
 
 Das Programmfenster ist die Schaltzentrale. Darin:
@@ -426,7 +429,6 @@ Zwei Dinge, die dabei zu wissen sind:
 ## 9. Beenden
 
 Knopf **„Beenden"** im Programmfenster. Die Seite selbst hat keinen eigenen Beenden-Knopf.
-Danach kann auch das schwarze Fenster geschlossen werden.
 
 Der Knopf im Programmfenster ist der Weg, der immer funktioniert: Er ist auch
 dann noch da, wenn Sie den Browser-Tab schon zugemacht haben. Und wenn Sie das
@@ -444,13 +446,16 @@ Der Reihe nach:
    das ist kein Fehler des Programms.
 2. **Alle Fenster des Programms schließen und neu starten.** Das löst
    erstaunlich viel, besonders nach einem Verbindungsabbruch.
-3. **Sagt das schwarze Fenster etwas?** Wenn dort eine Meldung im Klartext
-   steht, ist sie für Sie geschrieben und meist die Antwort.
+3. **Ist ein schwarzes Fenster mit einer Meldung aufgegangen?** Das passiert
+   nur, wenn das Programm nicht normal starten kann. Steht dort eine Meldung im
+   Klartext, ist sie für Sie geschrieben und meist die Antwort. Derselbe Text
+   steht danach in `%LOCALAPPDATA%\sba-dashboard\start.log`.
 4. **`tools/diagnose.py` laufen lassen.** Das Werkzeug prüft die üblichen
    Ursachen der Reihe nach und schreibt einen Bericht, den man weitergeben kann.
    Wie: siehe [`schul-laptop-test.md`](schul-laptop-test.md).
 5. **Bericht weitergeben.** Zuständig ist derzeit Niklas. Am hilfreichsten sind
-   der Bericht aus Schritt 4 und der Text aus dem schwarzen Fenster.
+   der Bericht aus Schritt 4 und der Text aus dem schwarzen Fenster (oder die
+   Datei `start.log` aus Schritt 3).
 
 Was Sie **nicht** tun müssen: nichts neu installieren, nichts in der
 Excel-Datei reparieren, nichts löschen. Die Excel-Datei ist durch die Backups

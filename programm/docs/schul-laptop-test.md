@@ -114,7 +114,7 @@ Menschen — die frühere Fehlmeldung des Testskripts kam genau daher.
 
 | # | Schritt | Erwartet | Notieren |
 |---|---------|----------|----------|
-| A1 | `START.bat` doppelklicken | Fenster öffnet sich, keine Admin-Abfrage, keine Firewall-Abfrage | Uhrzeit Start |
+| A1 | `START.bat` doppelklicken | Schwarzes Fenster richtet ein (erster Start: Minuten) und schließt sich von selbst; danach nur das Programmfenster. Keine Admin-Abfrage, keine Firewall-Abfrage | Uhrzeit Start; ob das schwarze Fenster offen blieb |
 | A2 | Warten, bis der Browser aufgeht | Liste ist sichtbar oder die Einrichtungsseite | **Dauer in Sekunden** |
 | A2b | Das **Programmfenster** ansehen | Es ist da; abgemeldet: „IServ: …" mit „Ändern…", Benutzername, Passwort, „Anmelden" und unten „Beenden". Angemeldet: „Angemeldet als …" statt der Felder, darunter der Ordner mit „Ordner wählen…", „Seite öffnen" und unten „Beenden" | ob es lesbar ist, Schriftgröße |
 | A2a | Erster Start ohne Benutzerkonfiguration | Fenster fragt zuerst nach der IServ-Domain; nach „Weiter" die Anmeldeseite mit „IServ: …" | ob der Hinweis „ohne https://" verstanden wird |
@@ -134,7 +134,9 @@ Menschen — die frühere Fehlmeldung des Testskripts kam genau daher.
 | A6 | Im Bericht: Zeile „Raster" | `ok`, 72 Zeilen, 16 Sperrflächen | Zahlen |
 
 Bricht A2 mit einer Meldung ab: der Text im schwarzen Fenster ist der Befund,
-nicht der Traceback.
+nicht der Traceback. Scheitert der Start des Programms selbst, öffnet sich
+dieses Fenster von allein; derselbe Text steht in
+`%LOCALAPPDATA%\sba-dashboard\start.log`.
 
 ### B. Zweiter Start (der wichtige)
 
@@ -327,7 +329,7 @@ Nicht reparieren, sondern **messen und mitschicken**:
 
 1. Den Bericht aus `tools/diagnose.py --datei …`.
 2. Den vollständigen Text aus dem schwarzen Fenster (Rechtsklick → Markieren →
-   Enter kopiert ihn).
+   Enter kopiert ihn) oder die Datei `%LOCALAPPDATA%\sba-dashboard\start.log`.
 3. Die Nummer der Zeile aus dieser Liste, an der es passiert ist.
 
 Ein Fehlschlag in einer Zeile macht die vorherigen Zeilen nicht ungültig. Ein
