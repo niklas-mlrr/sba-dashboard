@@ -427,7 +427,7 @@ den Jahrgängen ein „*". Jede weitere Kombination der anderen Fächer einen St
 mehr, gezählt je Fach über beide Tabellen. Direkt unter der Tabelle steht je
 Stern eine kleine Zeile ohne Trennlinie: „* auch für Chemie, Physik". Nur wenn
 es Sternchen gibt, folgt auf den ersten Satz ein zweiter Absatz: „Da IServ
-Fächer nicht Jahrgängen, sondern Buchreihen zuordnet, … Betroffene Buchreihen
+Fächer und Jahrgänge nicht zusammen Buchreihen zuordnet, … Betroffene Buchreihen
 sind mit einem * markiert. Unter der Tabelle sind die jeweils anderen Fächer
 aufgeführt."
 

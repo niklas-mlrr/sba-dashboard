@@ -10,11 +10,11 @@ from xml.sax.saxutils import escape
 # Steht nach der Einleitung, wenn mindestens eine Buchreihe ein Sternchen hat
 # (Vorgabe vom 2026-11-10).
 STERNCHEN_HINWEIS = (
-    "Da IServ Fächer nicht Jahrgängen, sondern Buchreihen zuordnet, werden bei "
-    "Buchreihen mit mehreren Fächern und Jahrgängen alle Jahrgänge allen Fächern "
-    "zugeschrieben, auch wenn einzelne Fächer die Buchreihe nicht für alle Jahrgänge "
-    "möchten. Betroffene Buchreihen sind mit einem * markiert. Unter der Tabelle "
-    "sind die jeweils anderen Fächer aufgeführt."
+    "Da IServ Fächer und Jahrgänge nicht zusammen Buchreihen zuordnet, sondern einer "
+    "Buchreihe allein, werden bei Buchreihen mit mehreren Fächern und Jahrgängen alle "
+    "Jahrgänge mit allen Fächern zugeordnet, auch wenn einzelne Fächer die Buchreihe "
+    "nicht für alle Jahrgänge möchten. Betroffene Buchreihen sind mit einem * markiert. "
+    "Unter der Tabelle sind die jeweils anderen Fächer aufgeführt."
 )
 
 

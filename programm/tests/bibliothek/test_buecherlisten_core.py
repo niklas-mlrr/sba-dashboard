@@ -394,7 +394,7 @@ def test_iserv_stand_zeigt_hinweis_und_erklaerzeilen(mehrfach_daten):
     (pdf,) = erzeuge_buecherlisten_pdfs(mehrfach_daten, faecher=["Mathematik"],
                                        iserv_stand=True, zuordnungen=OHNE_NETZ)
     text = " ".join(_seitentexte(pdf.inhalt)[0].split())
-    assert "Da IServ Fächer nicht Jahrgängen, sondern Buchreihen zuordnet" in text
+    assert "Da IServ Fächer und Jahrgänge nicht zusammen Buchreihen zuordnet" in text
     assert "Betroffene Buchreihen sind mit einem * markiert" in text
     assert text.index("Folgende Buchreihen") < text.index("Da IServ") < text.index("Leihbare")
     leih, kauf = text.split("Selbst anzuschaffende Buchreihen")

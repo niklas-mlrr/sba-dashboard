@@ -61,9 +61,10 @@
               {%- if iserv_sperre %} disabled{% endif %}>&nbsp;IServ-Stand benutzen
               {%- if iserv_sperre %} ({{ iserv_sperre }}){% endif %}</label>
           </div>
-          <p class="small help-block">Da IServ Fächer nicht Jahrgängen, sondern Buchreihen zuordnet,
-            werden bei Buchreihen mit mehreren Fächern alle Jahrgänge allen Fächern zugeschrieben,
-            auch wenn einzelne Fächer die Buchreihe nicht für alle Jahrgänge möchten.</p>
+          <p class="small help-block">Da IServ Fächer und Jahrgänge nicht zusammen Buchreihen
+            zuordnet, sondern einer Buchreihe allein, werden bei Buchreihen mit mehreren Fächern und
+            Jahrgängen alle Jahrgänge mit allen Fächern zugeordnet, auch wenn einzelne Fächer die
+            Buchreihe nicht für alle Jahrgänge möchten.</p>
         </div>
       </div>
       {% endif %}
