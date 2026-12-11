@@ -84,7 +84,7 @@ def kurzname(kennung: str) -> str:
     """``"2027/2028"`` → ``"Schuljahr 27/28"`` - so benennt IServ seine Schuljahre.
 
     Nur für das Schuljahr, das IServ noch nicht kennt; sonst gilt der Name
-    aus IServ (Wiki: „name ist bereits fertig formatiert“).
+    aus IServ (das Feld ``name`` ist dort bereits fertig formatiert).
     """
     jahr = schuljahr_zahl(kennung)
     return f"Schuljahr {jahr % 100:02d}/{(jahr + 1) % 100:02d}"

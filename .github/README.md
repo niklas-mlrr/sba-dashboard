@@ -83,14 +83,18 @@ damit jemand sie einsortiert. Einzelheiten:
 | Dokument | Wofür |
 |----------|-------|
 | [`docs/nachfolge-anleitung.md`](../programm/docs/nachfolge-anleitung.md) | Bedienung, ohne Vorwissen |
+| [`docs/uebergabe.md`](../programm/docs/uebergabe.md) | Übernehmen: Repo und Updates, Zugänge, Betrieb, Schuljahreswechsel |
+| [`docs/fachlich.md`](../programm/docs/fachlich.md) | Begriffe und Jahresablauf der Schulbuchausleihe |
 | [`docs/architektur.md`](../programm/docs/architektur.md) | Warum es so gebaut ist (**kanonisch**) |
 | [`docs/api.md`](../programm/docs/api.md) | Alle Routen mit Anfragemodell |
 | [`docs/verteilung.md`](../programm/docs/verteilung.md) | Wie es auf den Laptop kommt, Updates, Migration und Rollback |
 | [`docs/bibliothek.md`](../programm/docs/bibliothek.md) | Die Pakete `bestand`, `buecherlisten`, `mehrjahresbaende` und ihre CLIs |
+| [`docs/buecherlisten-layout.md`](../programm/docs/buecherlisten-layout.md) | Layout-Vorgaben der Bücherlisten-PDFs, Nachmessen |
 | [`docs/roadmap.md`](../programm/docs/roadmap.md) | Was offen ist, Hergänge von Änderungen |
 | [`docs/schul-laptop-test.md`](../programm/docs/schul-laptop-test.md) | Prüfliste für den Testlauf |
 
 Was in `architektur.md` steht, wird hier nicht wiederholt, sondern verlinkt.
+**Coding-Agenten** beginnen mit [`programm/AGENTS.md`](../programm/AGENTS.md).
 `docs/archiv/` enthält abgeschlossene Dokumente, die nur noch als Beleg dienen.
 
 ## Sicherheit in Kürze

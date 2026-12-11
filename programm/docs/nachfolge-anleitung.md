@@ -441,9 +441,10 @@ alles. Es geht dabei nichts verloren, weil jede Änderung sofort gespeichert wir
 
 Der Reihe nach:
 
-1. **Ist das Netzlaufwerk verbunden?** Im Explorer den Ordner
-   `Buchausleihe Admins` öffnen. Geht das nicht, geht auch das Programm nicht —
-   das ist kein Fehler des Programms.
+1. **Ist der Ordner erreichbar?** Liegen die Mappen im IServ, im Browser bei
+   IServ anmelden und den Ordner `Buchausleihe Admins` öffnen; liegen sie auf
+   dem Netzlaufwerk, dasselbe im Explorer. Geht das nicht, geht auch das
+   Programm nicht — das ist kein Fehler des Programms.
 2. **Alle Fenster des Programms schließen und neu starten.** Das löst
    erstaunlich viel, besonders nach einem Verbindungsabbruch.
 3. **Ist ein schwarzes Fenster mit einer Meldung aufgegangen?** Das passiert
@@ -453,7 +454,8 @@ Der Reihe nach:
 4. **`tools/diagnose.py` laufen lassen.** Das Werkzeug prüft die üblichen
    Ursachen der Reihe nach und schreibt einen Bericht, den man weitergeben kann.
    Wie: siehe [`schul-laptop-test.md`](schul-laptop-test.md).
-5. **Bericht weitergeben.** Zuständig ist derzeit Niklas. Am hilfreichsten sind
+5. **Bericht weitergeben** an die Person, die das Programm an der Schule
+   betreut (siehe [`uebergabe.md`](uebergabe.md)). Am hilfreichsten sind
    der Bericht aus Schritt 4 und der Text aus dem schwarzen Fenster (oder die
    Datei `start.log` aus Schritt 3).
 
@@ -471,6 +473,10 @@ mitten im Speichern lässt die alte Fassung unberührt.
   war bis zum 2026-09-18 ein drittes Repo, `niklas-mlrr/sba-bestand`, und liegt
   jetzt hier in `bestand/` und `buecherlisten/` — siehe
   [`bibliothek.md`](bibliothek.md).
+- Zuerst lesen: [`uebergabe.md`](uebergabe.md) (Repo, Updates, Zugänge,
+  Schuljahreswechsel) und [`fachlich.md`](fachlich.md) (Begriffe). Wer mit
+  einem Coding-Agenten arbeitet, lässt ihn mit [`../AGENTS.md`](../AGENTS.md)
+  beginnen.
 - Warum es so gebaut ist: [`architektur.md`](architektur.md).
 - Wie es auf den Laptop kommt und wie man das zurückdreht:
   [`verteilung.md`](verteilung.md).

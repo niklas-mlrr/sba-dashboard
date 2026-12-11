@@ -11,20 +11,14 @@ Jahrgängen angeboten werden (Mehrjahresbände), erscheinen einmal pro Fach mit
 allen betroffenen Klassen (z.B. "5, 6") und werden zuerst nach der untersten,
 dann nach der zweituntersten Klasse einsortiert.
 
-Spaltenbreiten: Klasse/ISBN/Neupreis/Leihgebühr brechen nie um. Titel und
-Verlag dürfen umbrechen, tun es aber nur, wenn der Inhalt nicht einzeilig in
-die Tabellenbreite passt — dann wird der Platz zwischen beiden so aufgeteilt,
-dass die Tabelle insgesamt möglichst wenig Zeilen braucht ("Leihgebühr" wird
-dabei zu "Leihgeb.", "Klasse" bei Bedarf zu "Kl."). Alle Spaltenzwischenräume
-sind danach gleich breit, jede Spalte ist maximal so breit wie ihr
-tatsächlich benötigter Inhalt (Details: `buecherlisten_layout.md` im Wiki).
+Spaltenbreiten, Maße und wie man sie nachmisst: ``docs/buecherlisten-layout.md``.
 
 Es gibt für diesen Anwendungsfall keinen eigenen API-Endpunkt — die Zusammen-
 stellung passiert clientseitig aus den regulären Bücherlisten-Daten
-(GET /schoolyears/:id/booklists/:bl_id, siehe
-~/wiki/wiki/30_projects/sba/ausleihe_api/api_reference.md). Die ISBN-Formatierung
+(GET /schoolyears/:id/booklists/:bl_id, siehe ``docs/`` im Repo
+``ausleihe-api``). Die ISBN-Formatierung
 mit Bindestrichen nutzt dieselbe isbnlib-Maskierung wie das Bestand-Tooling
-unter "tools/bestand/"; auch dafür gibt es keinen API-Weg, die
+unter ``bestand/``; auch dafür gibt es keinen API-Weg, die
 Ausleihe-API liefert ISBNs immer ohne Trennzeichen.
 
 Rein lesend (nur GET). Kein Schreibzugriff auf die IServ-Produktionsdatenbank.

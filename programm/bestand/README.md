@@ -34,7 +34,7 @@ Kopie im Unterordner `backups/`; nur bei bewusstem Risiko `--no-backup` nutzen.
 
 Voraussetzungen: das Geschwister-Repo `ausleihe-api` liegt **neben** diesem Repo
 und enthält eine `.env` mit den IServ-Zugangsdaten. Abhängigkeiten via `uv sync`
-im `sba-bestand`-Root (siehe `../README.md`).
+in `programm/`.
 
 Die vollständige Anleitung für Nachfolger (inkl. Ersteinrichtung und typischer
 Fehler) liegt im Schwester-Projekt unter

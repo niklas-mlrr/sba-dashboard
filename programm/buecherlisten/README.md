@@ -13,9 +13,9 @@ mehreren Jahrgangs-Bücherlisten gleichzeitig auftauchen.
 ## Bibliothek und Kommandozeile
 
 Seit 2026-09-17 ist `generate_booklists.py` nur noch die Kommandozeile. Die
-Arbeit steht in `core/`, nach dem Vorbild von `bestand/core/`, und wird mit
-`sba-bestand` installiert. sba-dashboard druckt damit dieselben PDFs aus dem
-Druckmenü der Seite „Bücherliste nach Fach“.
+Arbeit steht in `core/`, nach dem Vorbild von `bestand/core/`. Das Dashboard
+druckt damit dieselben PDFs aus dem Druckmenü der Bücherlisten-Seiten. Die
+Layout-Vorgaben und wie man sie nachmisst: [`docs/buecherlisten-layout.md`](../docs/buecherlisten-layout.md).
 
 | Modul | Inhalt |
 |-------|--------|
@@ -31,10 +31,8 @@ Aufgabenfeld mit `--duplex`): 48 Seiten pixelgleich.
 ## Schnellstart
 
 ```bash
-# einmalig im sba-bestand-Root, falls noch nicht geschehen.
-# --extra pdf ist hier Pflicht: reportlab ist ein Extra und wird nur von
-# diesem Erzeuger gebraucht (siehe ../README.md).
-uv sync --extra pdf
+# einmalig in programm/, falls noch nicht geschehen
+uv sync
 
 cd buecherlisten
 
@@ -110,7 +108,7 @@ es etwas zu zeigen gibt.
 
 Voraussetzungen: das Geschwister-Repo `ausleihe-api` liegt **neben** diesem Repo
 und enthält eine `.env` mit den IServ-Zugangsdaten. Abhängigkeiten via `uv sync`
-im `sba-bestand`-Root (siehe `../README.md`).
+in `programm/`.
 
 ## `trg_web.py` — die TRG-Website-Scraper
 

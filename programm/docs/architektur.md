@@ -2,7 +2,7 @@
 
 > Diese Datei ist die **kanonische** Beschreibung. `README.md` trägt
 > Überblick, Schnellstart und Verweise, `api.md` die Routentabelle (geprüft
-> von `tests/test_api_doku.py`), die Wiki-Seite fasst zusammen —
+> von `tests/test_api_doku.py`), `AGENTS.md` den Einstieg für Coding-Agenten —
 > keine davon erklärt etwas, das hier steht, ein zweites Mal. Bis zum
 > 2026-09-05 taten sie das, und Cache, Konfigurationsebenen und
 > Schreibsicherheit standen dreifach da: an dem Tag noch übereinstimmend, weil
@@ -1103,14 +1103,18 @@ trotzdem ein echtes Fenster, wo es einen Bildschirm gibt (lokal unter
 
 ## Wie hier dokumentiert wird
 
-Dokumentation liegt an drei Orten mit je einer Aufgabe: die Wiki-Seite fasst
-zusammen und verlinkt, `roadmap.md` hält die Arbeitsliste und die Hergänge von
-Änderungen, und dieses Dokument ist kanonisch für das *Warum*. In den
-Docstrings des Codes steht deshalb nur der zeitlose Grund einer Entscheidung —
+Dokumentation liegt an drei Orten mit je einer Aufgabe: `roadmap.md` hält die
+Arbeitsliste und die Hergänge von Änderungen, dieses Dokument ist kanonisch für
+das *Warum*, und die Docstrings sagen, was eine Stelle tut. Das private Wiki der
+ersten Entwickler fasst nur zusammen; **alles, was Nachfolger brauchen, steht im
+Repo** (`docs/`, `AGENTS.md`). Ein Verweis ins Wiki ist für sie ein toter
+Link und gehört nicht in Code oder Doku.
+
+In den Docstrings steht nur der zeitlose Grund einer Entscheidung —
 keine datierte Erzählung („bis zum TT.MM.JJJJ war es anders"). Der Grund: eine
 datierte Erzählung im Code ist beim nächsten Commit sofort falsch und wird dann
 stillschweigend ignoriert; Hergänge gehören dorthin, wo sie gepflegt werden
-(`roadmap.md` und die Wiki-Logs). Bestehende Docstrings, die nach dem alten
+(`roadmap.md` und die Commit-Nachrichten). Bestehende Docstrings, die nach dem alten
 Stil erzählen, werden beim nächsten Anfassen ihrer Stelle auf den zeitlosen
 Kern gekürzt — nicht in einem eigenen Umbaulauf.
 
