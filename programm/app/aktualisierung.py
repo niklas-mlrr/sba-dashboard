@@ -1,6 +1,6 @@
 """Updates: prüfen, die neueste Fassung von GitHub holen, austauschen, neu starten.
 
-Der Knopf „Updates prüfen“ im Programmfenster und die stille Prüfung beim Start
+Der Knopf „Auf Updates prüfen“ im Programmfenster und die stille Prüfung beim Start
 führen hierher. Es gibt ihn nur im Produktivmodus, also wenn ``START.bat`` das
 Programm gestartet und dabei ``SBA_PROGRAMMORDNER`` gesetzt hat. Auf einem
 Entwicklungsrechner würde ein Update ungesicherte Arbeit verwerfen; dort
@@ -117,7 +117,7 @@ GITHUB = Quelle()
 
 @dataclass(frozen=True)
 class Pruefung:
-    """Das Ergebnis von „Updates prüfen“."""
+    """Das Ergebnis von „Auf Updates prüfen“."""
 
     lokal: str | None
     entfernt: str

@@ -19,6 +19,7 @@ from reportlab.platypus import (
 from .masse import (
     BOTTOM_MARGIN,
     CHECKBOX_SIZE,
+    CONFIRM_CAP_HEIGHT,
     CONFIRM_STYLE,
     CONTENT_WIDTH,
     FOOTER_CENTER_X,
@@ -331,13 +332,13 @@ class ConfirmationBlock(Flowable):
         y = self.height - self._intro_h - self.INTRO_GAP
         for par, par_h in zip(self._checkbox_pars, self._checkbox_heights, strict=True):
             row_h = max(par_h, CHECKBOX_SIZE)
-            # Bündig mit der ersten Textzeile: von deren Grundlinie bis zur
-            # Oberkante ihrer Großbuchstaben (CHECKBOX_SIZE = Versalhöhe).
-            # reportlab setzt die erste Grundlinie fontSize unter die
-            # Paragraph-Oberkante (rl_config paraFontSizeHeightOffset=1, siehe
-            # Paragraph.drawPara).
-            first_baseline = y - CONFIRM_STYLE.fontSize
-            c.rect(0, first_baseline, CHECKBOX_SIZE, CHECKBOX_SIZE)
+            # Oben bündig mit der sichtbaren Oberkante des Absatzes, der
+            # Versalhöhe seiner ersten Zeile; nach unten so groß wie
+            # CHECKBOX_SIZE. reportlab setzt die erste Grundlinie fontSize
+            # unter die Paragraph-Oberkante (rl_config
+            # paraFontSizeHeightOffset=1, siehe Paragraph.drawPara).
+            box_top = y - CONFIRM_STYLE.fontSize + CONFIRM_CAP_HEIGHT
+            c.rect(0, box_top - CHECKBOX_SIZE, CHECKBOX_SIZE, CHECKBOX_SIZE)
             par.drawOn(c, CHECKBOX_SIZE + 6, y - par_h)
             y -= row_h + self.CHECKBOX_ROW_GAP
         self._sig_table.drawOn(c, 0, 0)

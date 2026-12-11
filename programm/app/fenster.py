@@ -466,7 +466,7 @@ def starte(hochfahren: Callable[[], str], *, version: str = "",
     im Nebenthread, siehe ``app/start.py``.
 
     Mit ``programmordner`` (nur im Produktivmodus, ``app/aktualisierung.py``)
-    gibt es „Updates prüfen“. Zurück kommt dann womöglich ein Auftrag: das
+    gibt es „Auf Updates prüfen“. Zurück kommt dann womöglich ein Auftrag: das
     Fenster wurde für ein Update geschlossen, und ``app/start.py`` startet den
     Helfer, der austauscht und neu startet.
     """

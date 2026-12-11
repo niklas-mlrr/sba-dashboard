@@ -200,7 +200,7 @@ Drei Folgen, die über das Verschieben hinausgehen:
 
 ## Updates über das Programmfenster (2026-12-10)
 
-„Updates prüfen“ steht unten im Programmfenster neben „Beenden“. Beim Start
+„Auf Updates prüfen“ steht unten im Programmfenster neben „Beenden“. Beim Start
 fragt das Programm außerdem still nach und meldet sich nur, wenn es eine neue
 Version gibt. Code: `app/aktualisierung.py`, Fenster: `Hauptfenster._pruefe_updates`
 in `app/_fenster_tk.py`.

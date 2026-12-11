@@ -26,7 +26,7 @@ rem entpackt worden: Windows zeigt ihren Inhalt an und startet die Datei
 rem daraus, ohne den Rest mitzunehmen.
 set "PROGRAMM=%~dp0programm"
 if not exist "%PROGRAMM%\app\" goto :programmordner_fehlt
-rem Fuer "Updates pruefen" (programm\app\aktualisierung.py): wo START.bat
+rem Fuer "Auf Updates pruefen" (programm\app\aktualisierung.py): wo START.bat
 rem liegt. %~dp0 und nicht %CD%: ein Laufwerksbuchstabe, den pushd einem
 rem UNC-Pfad gibt, verschwindet mit diesem Fenster, der Update-Helfer
 rem arbeitet aber erst danach. Ohne die Variable gibt es keinen Update-Knopf.

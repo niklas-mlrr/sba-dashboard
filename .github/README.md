@@ -319,7 +319,7 @@ uv run python tools/wheelhouse.py --nur-ausleihe
 schlägt fehl, wenn das vergessen wurde. **Zur Laufzeit ist kein `PYTHONPATH`
 nötig** — die Anwendung hängt an nichts außer dem venv.
 
-**Updates** holt das Programmfenster selbst („Updates prüfen“, dazu eine
+**Updates** holt das Programmfenster selbst („Auf Updates prüfen“, dazu eine
 stille Prüfung beim Start): neueste Fassung von `main`, per Git oder als ZIP,
 lokale Änderungen werden verworfen, gepusht wird nie. Danach startet das
 Programm neu. Einzelheiten in

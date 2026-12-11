@@ -119,7 +119,7 @@ class Hauptfenster:
         self._werte: dict[str, Any] = {}
         self._erststart = False
         # Nur im Produktivmodus gesetzt (app/aktualisierung.py): dann gibt es
-        # "Updates prüfen" und die stille Prüfung beim Start.
+        # "Auf Updates prüfen" und die stille Prüfung beim Start.
         self._programmordner = programmordner
         self._pruefung: Hintergrund[aktualisierung.Pruefung] | None = None
         #: Offen, solange ein Update-Dialog des Systems auf Antwort wartet.
@@ -211,7 +211,7 @@ class Hauptfenster:
                   foreground=_GRAU).grid(row=2, column=0, sticky="w")
         self._knopf_update: ttk.Button | None = None
         if self._programmordner is not None:
-            self._knopf_update = ttk.Button(fuss, text="Updates prüfen",
+            self._knopf_update = ttk.Button(fuss, text="Auf Updates prüfen",
                                             command=self._pruefe_updates)
             self._knopf_update.grid(row=2, column=1, sticky="e", padx=(0, 8))
         self._knopf_beenden = ttk.Button(fuss, text="Beenden", command=self._beenden)
