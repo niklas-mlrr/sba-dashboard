@@ -35,6 +35,7 @@ from buecherlisten.planung import (
     neue_mappe,
     plane_aus_iserv,
     planungs_status,
+    pruefe_auswahl,
     schreibe_mappe,
     schuljahr_zahl,
     setze_buchplanung,
@@ -295,6 +296,25 @@ def test_ein_jahrgang_ohne_fach_wird_abgewiesen():
         plane_aus_iserv(_zwei_faecher(), schuljahr="2026/2027", mit_ausmusterungen=True,
                         auswahl={"P": [("Mathe", 9), ("Mathe", 10), ("Chemie", 9)]},
                         heute=HEUTE)
+
+
+def test_ein_fach_ohne_jahrgang_wird_abgewiesen():
+    # Vorgabe vom 2026-12-11: jedes Fach braucht mindestens einen Jahrgang.
+    with pytest.raises(UngueltigeAuswahl, match="Für Physik ist kein Jahrgang"):
+        plane_aus_iserv(_zwei_faecher(), schuljahr="2026/2027", mit_ausmusterungen=True,
+                        auswahl={"P": [("Mathe", 9), ("Mathe", 10)]}, heute=HEUTE)
+
+
+def test_die_vorauswahl_gibt_jedem_fach_einen_jahrgang():
+    # Die Vorjahresdatei kennt das Buch nur in Mathe: Physik kreuzt alle Jahrgänge an.
+    vorher = Buchplanung(schuljahr="2025/2026", planung=(
+        Planungszeile(isbn="P", fach="Mathe", jahrgang=9),
+        Planungszeile(isbn="P", fach="Mathe", jahrgang=10),
+    ))
+    p = next(k for k in kandidaten(_zwei_faecher(), mit_ausmusterungen=True,
+                                   vorjahresplanung=vorher) if k.isbn == "P")
+    assert p.vorauswahl == (("Mathe", 9), ("Mathe", 10), ("Physik", 9), ("Physik", 10))
+    assert pruefe_auswahl(p, p.vorauswahl) == p.vorauswahl
 
 
 def test_die_vorauswahl_kommt_aus_der_vorjahresdatei():

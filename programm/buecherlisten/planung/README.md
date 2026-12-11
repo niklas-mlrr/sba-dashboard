@@ -135,9 +135,11 @@ Für 2. und 3. gilt:
   mehrere Fächer und steht sie in den Listen mehrerer Jahrgänge (heuer oder,
   bei Weg 2, als Ausmusterung im Vorjahr), fragt das Menü in einer Tabelle
   Fach × Jahrgang, was gilt (`Kandidat.braucht_auswahl`); jeder Jahrgang
-  braucht ein Fach. Vorbelegt ist, was die Datei des Vorjahrs für das Buch
-  führt, sonst alles. Ohne Frage gilt jedes Fach in jedem Jahrgang. Das Jahr
-  des Rückblicks steht in jedem Fach, das für den Jahrgang gewählt ist.
+  braucht ein Fach und jedes Fach einen Jahrgang (Vorgabe vom 2026-12-11).
+  Vorbelegt ist, was die Datei des Vorjahrs für das Buch führt, sonst alles;
+  ein Fach, das dort ohne Jahrgang bliebe, ist in allen angekreuzt. Ohne
+  Frage gilt jedes Fach in jedem Jahrgang. Das Jahr des Rückblicks steht in
+  jedem Fach, das für den Jahrgang gewählt ist.
 * **Genehmigt von „System“**: jede Einführung und jede Ausmusterung bis zum
   Vorjahr, mit dem Tag des Anlegens (`SIGNATUR_SYSTEM`).
 * Bei Weg 2 endet nach dem Vorjahr, was dort leihbar war und jetzt fehlt

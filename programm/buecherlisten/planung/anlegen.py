@@ -28,8 +28,9 @@ entschieden.
 **Fach je Jahrgang.** IServ ordnet Fächer der Buchreihe zu, nicht dem
 Jahrgang. Hat eine Buchreihe mehrere Fächer und steht sie in den Listen
 mehrerer Jahrgänge, ist nicht zu erkennen, welches Fach in welchem Jahrgang
-gilt; dann wird gefragt (:class:`Kandidat`, ``braucht_auswahl``). Sonst
-gilt jedes Fach in jedem Jahrgang.
+gilt; dann wird gefragt (:class:`Kandidat`, ``braucht_auswahl``). Jeder
+Jahrgang braucht dabei mindestens ein Fach und jedes Fach mindestens einen
+Jahrgang (Vorgabe vom 2026-12-11). Sonst gilt jedes Fach in jedem Jahrgang.
 """
 from __future__ import annotations
 
@@ -259,7 +260,8 @@ class Kandidat:
 
     ``vorauswahl`` sind die Paare, die beim Fragen angekreuzt sind: die, die
     die Datei des Vorjahrs für das Buch führt (je Jahrgang, der dort
-    vorkommt), sonst alle.
+    vorkommt), sonst alle. Ein Fach, das dabei ohne Jahrgang bliebe, steht
+    in allen Jahrgängen: auch die Vorauswahl gibt jedem Fach einen Jahrgang.
     """
 
     isbn: str
@@ -340,11 +342,15 @@ def _vorauswahl(kandidat: Kandidat, vorjahresplanung: Buchplanung | None) -> tup
     for jahrgang in kandidat.jahrgaenge:
         hier = [(fach, jahrgang) for fach in kandidat.faecher if (fach, jahrgang) in bekannt]
         paare += hier or [(fach, jahrgang) for fach in kandidat.faecher]
+    for fach in kandidat.faecher:
+        if not any(f == fach for f, _ in paare):
+            paare += [(fach, jahrgang) for jahrgang in kandidat.jahrgaenge]
     return tuple(sorted(paare, key=lambda paar: (paar[0].casefold(), paar[1])))
 
 
 def pruefe_auswahl(kandidat: Kandidat, paare: Iterable[Paar]) -> tuple[Paar, ...]:
-    """Die ausgewählten Paare eines Buchs - nur mögliche, jeder Jahrgang mit Fach."""
+    """Die ausgewählten Paare eines Buchs - nur mögliche, jeder Jahrgang mit
+    Fach und jedes Fach mit Jahrgang (Vorgabe vom 2026-12-11)."""
     gewaehlt = {(str(fach), int(jahrgang)) for fach, jahrgang in paare}
     fremd = gewaehlt - set(kandidat.alle_paare)
     if fremd:
@@ -358,6 +364,13 @@ def pruefe_auswahl(kandidat: Kandidat, paare: Iterable[Paar]) -> tuple[Paar, ...
         raise UngueltigeAuswahl(
             f"„{kandidat.titel}“: Für Jahrgang {', '.join(str(j) for j in ohne)} ist kein "
             "Fach ausgewählt. Jeder Jahrgang braucht mindestens eines."
+        )
+    ohne_jahrgang = [fach for fach in kandidat.faecher
+                     if not any(f == fach for f, _ in gewaehlt)]
+    if ohne_jahrgang:
+        raise UngueltigeAuswahl(
+            f"„{kandidat.titel}“: Für {', '.join(ohne_jahrgang)} ist kein Jahrgang "
+            "ausgewählt. Jedes Fach braucht mindestens einen."
         )
     return tuple(sorted(gewaehlt, key=lambda paar: (paar[0].casefold(), paar[1])))
 
