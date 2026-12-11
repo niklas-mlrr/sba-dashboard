@@ -198,6 +198,34 @@ Drei Folgen, die über das Verschieben hinausgehen:
 * **Fehlt `programm/` neben `START.bat`** — typisch, wenn eine ZIP-Datei nur im
   Explorer geöffnet und nicht entpackt wurde —, sagt `START.bat` genau das.
 
+## Ohne PyPI: `wheels/` und die Python-Suche von `START.bat`
+
+Die Schulrechner erreichen PyPI nicht direkt (pip endet mit `WinError 10061`).
+`wheels/` enthält deshalb jedes Paket aus `requirements.txt` plus `pip` als
+fertiges Rad für 64-Bit-Windows auf x64 (Python 3.10 bis 3.15) und auf ARM
+(3.11 bis 3.15), dazu das Rad von `ausleihe-api`, zusammen knapp 90 MB, und
+liegt bewusst im Repo. Fehlt ein Rad, versucht pip zu kompilieren, und das
+scheitert ohne Visual C++ (2026-11-15 auf einem ARM-Laptop mit Python 3.15).
+Deshalb auch `uvicorn` ohne `[standard]`: httptools, pyyaml, watchfiles und
+websockets braucht die App nicht.
+
+`START.bat` installiert zuerst ohne Internet aus `wheels/` (der Ordner wird
+nicht nach `%LOCALAPPDATA%` gespiegelt). Nur wenn das scheitert, geht es übers
+Netz, mit dem Proxy, den Windows per PAC/WPAD für pypi.org nennt. Bei späteren
+Starts vergleicht es `requirements.txt` und das Rad des Clients Byte für Byte
+mit dem zuletzt erfolgreich installierten Stand und installiert nur bei einer
+Änderung. `tests/test_wheelhouse.py` schlägt fehl, sobald `wheels/` nicht mehr
+zu `requirements.txt` oder zum Quellbaum von `ausleihe-api` passt.
+
+`ausleihe-api` steht nicht in `requirements.txt`: als Pfad-Abhängigkeit hätte
+es in einer Datei, die auf einem fremden Rechner mit `pip install -r`
+verarbeitet wird, keine gültige Adresse.
+
+**Python** sucht `START.bat` nicht nur als erstes `python` im PATH: auf den
+Schulrechnern ist das ein Python 2.7, das Python 3 liegt ohne py-Launcher
+daneben. Durchsucht werden jeder PATH-Treffer, die Registry (PEP 514) und die
+üblichen Installationsordner; genommen wird das erste Python ab 3.10 mit `venv`.
+
 ## Updates über das Programmfenster (2026-12-10)
 
 „Auf Updates prüfen“ steht unten im Programmfenster neben „Beenden“. Beim Start

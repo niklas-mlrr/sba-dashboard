@@ -1,8 +1,9 @@
 # Architektur und Struktur-Befunde
 
 > Diese Datei ist die **kanonische** Beschreibung. `README.md` trägt
-> Schnellstart, Routentabelle und Verweise, die Wiki-Seite fasst zusammen —
-> beide erklären nichts von dem, was hier steht, ein zweites Mal. Bis zum
+> Überblick, Schnellstart und Verweise, `api.md` die Routentabelle (geprüft
+> von `tests/test_api_doku.py`), die Wiki-Seite fasst zusammen —
+> keine davon erklärt etwas, das hier steht, ein zweites Mal. Bis zum
 > 2026-09-05 taten sie das, und Cache, Konfigurationsebenen und
 > Schreibsicherheit standen dreifach da: an dem Tag noch übereinstimmend, weil
 > sie am selben Tag geschrieben worden waren.
