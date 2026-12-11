@@ -661,6 +661,8 @@ td.frisch {
 .label-danger { background-color: #d9534f; }
 .label-warning { background-color: #f0ad4e; }
 .label-info { background-color: #5bc0de; }
+/* Ohne Planungsdatei kommt die Liste aus IServ: das Blau von IServ (btn-primary). */
+.label-iserv { background-color: #337ab7; }
 /* "offen" und alles, was noch keinen eigenen Ton hat. */
 .label-status { background-color: #777; }
 .klein { font-size: 85%; }

@@ -9,11 +9,11 @@
 //   * Mit "IServ-Stand benutzen" sind Bestätigung, Rückgabe, Gesendet und
 //     Anträge gesperrt: sie gibt es nur ohne. "Gesendet" schreibt in die Datei
 //     und steht deshalb bei jedem Öffnen des Menüs wieder auf aus. Ohne
-//     "Bestätigungsaufforderung" sind die Rückgabe-Felder gesperrt. Gesperrte
+//     "Genehmigungsaufforderung" sind die Rückgabe-Felder gesperrt. Gesperrte
 //     Felder schickt der Browser nicht mit.
 //   * Offene Anträge (Vorgabe vom 2026-12-02): ein Fach, dessen Liste dieses
-//     Schuljahrs ein offener Antrag ändert, bekommt keine Bestätigung.
-//     Seite eines Fachs: "Bestätigungsaufforderung" ist gesperrt, der Grund
+//     Schuljahrs ein offener Antrag ändert, bekommt keine Genehmigungsaufforderung.
+//     Seite eines Fachs: "Genehmigungsaufforderung" ist gesperrt, der Grund
 //     steht dahinter (data-gesperrt). Übersicht: ist sie angehakt, sind diese
 //     Fächer abgewählt und gesperrt (data-offen am Listeneintrag) und hinter
 //     "Alle" steht, dass nur die übrigen gedruckt werden; bei "Alle" sind sie

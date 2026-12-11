@@ -234,7 +234,7 @@ Erkannt wird das Warten an der **Wartemarke** (`ist_wartemarke`): der Text oder
 ein Datum im Kürzel. Ein Kürzel ist nie beides, deshalb zählt
 `Planungszeile.bestaetigt` nur ein echtes Kürzel, und **die Bestätigung kann
 das Warten nicht auslösen**: `bestaetige_fach` weist ein Kürzel ab, das wie die
-Marke aussieht. Das Abgabedatum gibt es nur mit „Bestätigungsaufforderung“ und
+Marke aussieht. Das Abgabedatum gibt es nur mit „Genehmigungsaufforderung“ und
 Rückgabe „bis“ (ein Datumsfeld).
 
 * **Beendet** wird es durch „Liste bestätigen“, „Warten zurücknehmen“ (leeres

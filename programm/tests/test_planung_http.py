@@ -862,7 +862,7 @@ def test_druckmenue_der_faecher_folgt_der_vorgabe_vom_2026_11_06(
     Fächer im Stand "offen" mit."""
     text = seiten.get("/buecherliste/fach").text
     menue = text.split('<dialog id="druckmenue"')[1].split("</dialog>")[0]
-    folge = ["Stand:", "Fächer:", "Reihenfolge:", "Bestätigung:", "Rückgabe:", "Gesendet:",
+    folge = ["Stand:", "Fächer:", "Reihenfolge:", "Genehmigung:", "Rückgabe:", "Gesendet:",
              "Anträge:", "Doppelseitig:"]
     stellen = [menue.index(f">{name}<") for name in folge]
     assert stellen == sorted(stellen)
@@ -913,7 +913,7 @@ def test_druckmenue_von_verlag_und_jahrgang_hat_nur_ihre_felder(
     for ansicht in ("verlag", "jahrgang"):
         menue = seiten.get(f"/buecherliste/{ansicht}").text.split('<dialog id="druckmenue"')[1] \
             .split("</dialog>")[0]
-        for name in ("Stand:", "Bestätigung:", "Rückgabe:", "Gesendet:", "Anträge:"):
+        for name in ("Stand:", "Genehmigung:", "Rückgabe:", "Gesendet:", "Anträge:"):
             assert f">{name}<" not in menue
 
 

@@ -26,9 +26,9 @@
   Auswahl tragen ihre Quellen (data-quellen: "iserv", "planung"); zur Wahl
   stehen nur die der gedruckten Quelle (druckmenue.js, Vorgabe vom 2026-11-10).
 
-  Bestätigungsaufforderung und offene Anträge (Vorgabe vom 2026-12-02):
+  Genehmigungsaufforderung und offene Anträge (Vorgabe vom 2026-12-02):
   Solange ein Fach einen offenen Antrag hat, der die Liste dieses Schuljahrs
-  ändert (druck_offen: Fach -> Anzahl), gibt es für es keine Bestätigung.
+  ändert (druck_offen: Fach -> Anzahl), gibt es für es keine Genehmigungsaufforderung.
   Auf der Seite eines Fachs ist das Häkchen dann gesperrt (data-gesperrt),
   mit dem Grund dahinter; auf der Übersicht fallen solche Fächer aus der Wahl
   (data-offen am Listeneintrag), hinter "Alle" steht der Hinweis, und haben
@@ -148,18 +148,18 @@
 
       {% if druck_ansicht == "fach" %}
       <div class="form-group" id="druck-bestaetigung-zeile">
-        <label class="control-label spalte-beschriftung" for="druck-bestaetigung">Bestätigung:</label>
+        <label class="control-label spalte-beschriftung" for="druck-bestaetigung">Genehmigung:</label>
         <div class="spalte-inhalt">
           <div class="checkbox">
             <label><input type="checkbox" name="bestaetigung" value="1" id="druck-bestaetigung"
-              {%- if druck_gruppe and offen.get(druck_gruppe) %} data-gesperrt{% endif %}>&nbsp;Bestätigungsaufforderung</label>
+              {%- if druck_gruppe and offen.get(druck_gruppe) %} data-gesperrt{% endif %}>&nbsp;Genehmigungsaufforderung</label>
             <span class="small help-inline sperrgrund" id="druck-bestaetigung-hinweis" hidden>
               {%- if druck_gruppe %}{{ antraege_text(offen.get(druck_gruppe, 0)) if offen.get(druck_gruppe) }}
               {%- else %}alle Fächer haben offene Anträge{% endif %}</span>
           </div>
-          <p class="small help-block">Ergänzt einen Prüfauftrag und ein Bestätigungsfeld, damit die
+          <p class="small help-block">Ergänzt einen Prüfauftrag und ein Genehmigungsfeld, damit die
             Fachkonferenzleitungen die Bücherliste ihres Fachs korrigieren und mit Unterschrift
-            bestätigen.</p>
+            genehmigen.</p>
         </div>
       </div>
 

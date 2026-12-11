@@ -324,7 +324,7 @@ def _offene_antraege(stand: Buchplanung | None, faecher: Iterable[str]) -> dict[
     """Fach -> Zahl der offenen Anträge, die die Liste dieses Schuljahrs ändern.
 
     Nur Fächer mit mindestens einem Antrag stehen darin. Solange einer offen
-    ist, gibt es für das Fach keine Bestätigungsaufforderung - dieselbe Zahl
+    ist, gibt es für das Fach keine Genehmigungsaufforderung - dieselbe Zahl
     nennt das Label „Antrag ausstehend“ (``blockierende_antraege``).
     """
     if stand is None:

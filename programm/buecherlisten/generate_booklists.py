@@ -79,15 +79,13 @@ Verwendung:
                     Ansicht auflisten und beenden (keine PDF-Erzeugung).
                     Alias: --list.
   --output-dir     Zielordner für die PDF(s) (Default: dieser Skriptordner)
-  --confirmation   Bestätigungs-Block (Ankreuzfelder + Ort/Datum/Unterschrift
+  --confirmation   Genehmigungs-Block (Ankreuzfelder + Ort/Datum/Unterschrift
                     Fachkonferenzleitung <Fach>) am Ende jeder Fach-Liste
                     ergänzen. Lädt zusätzlich live die Fach->Name-Zuordnung
                     von der TRG-Website (Fachkonferenzleitungen) und zeigt den
-                    Namen mittig in der Kopfzeile; schlägt der Abruf fehl oder
-                    ist das Fach dort nicht gelistet, steht dort ersatzweise
-                    "Bestätigung". Hängt "Bestätigung " vor den Titel/
-                    Dateinamen (z.B. "Bestätigung Bücherliste Deutsch
-                    <Schuljahr>.pdf").
+                    Namen mittig in der Kopfzeile unter "Auszufüllen durch".
+                    Hängt "Genehmigung " vor den Titel/Dateinamen (z.B.
+                    "Genehmigung Bücherliste Deutsch <Schuljahr>.pdf").
   --return-by      Rückgabedatum, das mittig im Kopf unter dem Kürzel steht.
                     Freier Text, also z.B. "08.09.2026" oder "Montag, den
                     08.09.2026". Nur mit --confirmation wirksam.
@@ -196,7 +194,7 @@ def main(argv: list[str] | None = None, *, client_factory: Any = AusleiheClient)
     )
     parser.add_argument(
         "--return-by", default=None, metavar="DATUM",
-        help='Rückgabedatum im Kopf der Bestätigung, frei formatierbar (z.B. "08.09.2026" '
+        help='Rückgabedatum im Kopf der Genehmigung, frei formatierbar (z.B. "08.09.2026" '
              'oder "Montag, den 08.09.2026"); nur mit --confirmation',
     )
     parser.add_argument(

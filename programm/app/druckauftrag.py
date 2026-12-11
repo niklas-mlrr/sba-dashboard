@@ -167,14 +167,14 @@ def waehle_druckgruppen(auftrag: Druckauftrag, daten: Buecherdaten, gewuenscht: 
         if not auftrag.einzeln and not auftrag.individuell:
             gewuenscht = [fach for fach in gewuenscht if fach not in gesperrt]
             if not gewuenscht:
-                return Hinweis("Keine Bestätigungsaufforderung",
+                return Hinweis("Keine Genehmigungsaufforderung",
                                "Alle Fächer haben noch offene Anträge für dieses Schuljahr; "
-                               "die Bestätigungsaufforderung gibt es erst, wenn sie "
+                               "die Genehmigungsaufforderung gibt es erst, wenn sie "
                                "entschieden sind.", 409)
         elif (blockiert := [fach for fach in gewuenscht if fach in gesperrt]):
-            return Hinweis("Keine Bestätigungsaufforderung",
+            return Hinweis("Keine Genehmigungsaufforderung",
                            "Für diese Fächer sind noch Anträge für dieses Schuljahr offen: "
-                           + ", ".join(blockiert) + ". Die Bestätigungsaufforderung gibt es "
+                           + ", ".join(blockiert) + ". Die Genehmigungsaufforderung gibt es "
                            "erst, wenn sie entschieden sind.", 409)
     if ansicht == "fach":
         # Ein Fach nur in IServ (bzw. nur in der Datei) braucht keine Liste.

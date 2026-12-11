@@ -62,7 +62,7 @@ def test_bestaetigung_setzt_praefix(daten):
     (pdf,) = erzeuge_buecherlisten_pdfs(
         daten, bestaetigung=True, rueckgabe_bis="08.09.2026", rueckgabe_an="Ml", zuordnungen=OHNE_NETZ,
     )
-    assert pdf.dateiname.startswith("Bestätigung ")
+    assert pdf.dateiname.startswith("Genehmigung ")
     assert pdf.inhalt.startswith(b"%PDF")
 
 

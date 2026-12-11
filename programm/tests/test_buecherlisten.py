@@ -200,8 +200,19 @@ def test_uebersichten_verlinken_ihre_gruppen(seiten: TestClient, ansicht: str, e
     assert antwort.status_code == 200
     assert f'href="{erwartet}"' in antwort.text
     # Ein Status steht nur beim Fach: die Freigabe der Fachkonferenzleitung.
-    assert ("label-status" in antwort.text) == (ansicht == "fach")
+    # Ohne Planungsdatei kommt die Liste aus IServ, der Status sagt das.
+    iserv = '<span class="label label-iserv"'
+    assert (iserv in antwort.text) == (ansicht == "fach")
     assert "Liste hinzufügen" not in antwort.text
+
+
+def test_fachliste_ohne_planungsdatei_traegt_im_kopf_iserv(seiten: TestClient):
+    _anmelden(seiten)
+    text = seiten.get("/buecherliste/fach/Chemie").text
+    kopf = text.split("<h1>")[1].split("</h1>")[0]
+    assert "label-iserv" in kopf
+    assert ">IServ</span>" in kopf
+    assert ">offen</span>" not in kopf
 
 
 def test_jahrgangsuebersicht_hat_die_iserv_spalten(seiten: TestClient):

@@ -84,7 +84,7 @@
     {% for gruppe in gruppen %}
     <tr>
       <td><a href="/buecherliste/{{ ansicht }}/{{ gruppe.name|urlencode }}">{{ gruppe.name }}</a></td>
-      {% if ansicht == "fach" %}<td>{{ bp.fachlabel(planung.fach_je_name.get(gruppe.name)) }}</td>{% endif %}
+      {% if ansicht == "fach" %}<td>{{ bp.fachlabel(planung, gruppe.name) }}</td>{% endif %}
     </tr>
     {% endfor %}
   </tbody>

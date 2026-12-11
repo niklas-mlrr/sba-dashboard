@@ -29,10 +29,14 @@
 {#
   Der Stand einer Fachliste als Label: offen (grau), „2 Anträge ausstehend“
   (rot), bestätigt (grün), Warten auf Rücklauf (gelb; „Rücklauf in spätestens 5 Tagen“, wenn
-  ein Abgabedatum feststeht). Ohne Datei ist jede Liste offen.
+  ein Abgabedatum feststeht). Ohne Planungsdatei zeigt die Seite die Liste so,
+  wie sie in IServ steht: dann „IServ“ im Blau von IServ.
 #}
-{% macro fachlabel(stand) -%}
-{%- if stand -%}
+{% macro fachlabel(planung, fach) -%}
+{%- set stand = planung.fach_je_name.get(fach) -%}
+{%- if planung.mtime is none -%}
+<span class="label label-iserv" title="Noch keine Planungsdatei für dieses Schuljahr: die Liste kommt aus IServ">IServ</span>
+{%- elif stand -%}
 <span class="label {{ {'bestätigt': 'label-success', 'Antrag ausstehend': 'label-danger', 'Warten auf Rücklauf': 'label-warning'}.get(stand.status, 'label-status') }}"
   {%- if stand.status == "Warten auf Rücklauf" %} title="Warten auf Rücklauf{% if stand.abgabe %} bis {{ stand.abgabe.strftime('%d.%m.%Y') }}{% endif %}"{% endif %}>{{ stand.text }}</span>
 {%- else -%}

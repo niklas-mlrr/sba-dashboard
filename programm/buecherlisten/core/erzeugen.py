@@ -260,10 +260,11 @@ def erzeuge_buecherlisten_pdfs(
         effective_duplex = any(count > 1 for count in page_counts or [])
 
     sy_label = sanitize_filename(daten.schuljahr_id)
-    # Bestätigung hängt "Bestätigung " vor Titel/Dateinamen, damit ein
-    # Bestätigungs-Lauf die Datei eines normalen Laufs nicht überschreibt und
-    # Bestätigungs-PDFs sofort als solche erkennbar sind.
-    title_prefix = "Bestätigung " if bestaetigung else ""
+    # Mit Prüfauftrag und Unterschriftsfeld steht "Genehmigung " vor
+    # Titel/Dateinamen, damit ein solcher Lauf die Datei eines normalen Laufs
+    # nicht überschreibt und die PDFs sofort als solche erkennbar sind - im
+    # Wortlaut der Liste selbst ("genehmigt"/"nicht genehmigt").
+    title_prefix = "Genehmigung " if bestaetigung else ""
 
     if modus != "split":
         label = sammel_label if modus == "alphabet" else "Fächer (nach Aufgabenfeld)"

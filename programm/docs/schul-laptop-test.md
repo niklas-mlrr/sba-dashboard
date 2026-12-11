@@ -236,14 +236,14 @@ Befund, nicht die Vermutung.
 | # | Schritt | Erwartet |
 |---|---------|----------|
 | G2-1 | Ohne Anmeldung „Bücherliste" → „Fach" | Hinweis, im Programmfenster anzumelden; kein JSON |
-| G2-2 | Angemeldet „Fach", „Verlag", „Jahrgang" öffnen | Tabellen wie bei IServ, Status als graues Label „offen"; wie lange dauert das Laden? |
+| G2-2 | Angemeldet „Fach", „Verlag", „Jahrgang" öffnen | Tabellen wie bei IServ, Status ohne Planungsdatei als blaues Label „IServ", mit Planungsdatei grau „offen"; wie lange dauert das Laden? |
 | G2-3 | Ein Fach anklicken (z. B. Chemie) | Bücher mit Jahrgang, Mehrjahresbände nur einmal; „« Zurück zur Übersicht" funktioniert |
 | G2-4 | „Jahrgang 5" anklicken | Grundpaket und Wahlbereiche wie bei IServ, ohne Bearbeitungsknöpfe |
 | G2-5 | Dort Spaltenüberschriften anklicken, z. B. erst „Fach", dann „Verlag" | Sortiert auf/ab; gleicher Verlag bleibt nach Fach geordnet |
 | G2-6 | „Paketansicht" abwählen, wieder anwählen | Alle Bücher in einer Tabelle, bisherige Sortierung übernommen; bei Jahrgang 12/13 (Individuell) gibt es den Knopf nicht |
 | G2-7 | Nach dem ersten Start: installiert sich alles? (reportlab und **Pillow** sind seit dem Druck neu) | kein pip-Fehler zu Pillow |
 | G2-8 | „Fach" → Druck-Knopf → „PDF öffnen" | PDF öffnet in neuem Tab, **kein** Download; wie lange dauert es? |
-| G2-9 | Druckmenü: „Bestätigungsaufforderung" an, Rückgabe bis/an ausfüllen, „Individuell" mit 2 Fächern, doppelseitig | Nur die 2 Fächer, Rückgabe im Kopf, Seitenzahl je Fach gerade |
+| G2-9 | Druckmenü: „Genehmigungsaufforderung" an, Rückgabe bis/an ausfüllen, „Individuell" mit 2 Fächern, doppelseitig | Nur die 2 Fächer, Rückgabe im Kopf, Seitenzahl je Fach gerade |
 | G2-10 | Auf der Seite eines Fachs drucken | PDF nur dieses Fachs; im Menü **kein** „Doppelseitig" |
 | G2-11 | „Verlag" → Druck-Knopf → „PDF öffnen" | PDF je Verlag, Spalten Titel, Fach, Klasse, ISBN, Neupreis, Leihgebühr; keine Verlags-Spalte auf der Seite selbst |
 | G2-12 | „Jahrgang" → Druck-Knopf, „Schülerliste" **aus** | Eigene Liste je Jahrgang, Spalten wie die IServ-Liste, alle Bücher in einer Tabelle |
@@ -289,7 +289,7 @@ nichts zu sichern.
 | G5-11b | Im Feld „Verlag" einen Buchstaben tippen | Darunter alle Verlage, die damit anfangen; Klick oder ↑/↓ + Enter übernimmt; Esc schließt nur die Liste; ein neuer Verlag lässt sich frei eintippen |
 | G5-11c | Ins Feld „ISBN" klicken und tippen | Grau hinterlegt, nicht änderbar; markieren und kopieren geht |
 | G5-12 | Datei in Excel offen lassen und etwas eintragen | Meldung „Datei ist in Excel geöffnet" (423), nichts geht verloren |
-| G5-13 | Druckmenü der Fach-Übersicht: „offene", dann PDF öffnen; danach „Bestätigungsaufforderung" an, „Alle", PDF öffnen | „offene" bleibt angewählt, die Liste zeigt die Fächer im Stand „offen" angehakt; die PDF-URL nennt sie (`faecher_auswahl=individuell`). Bei „Alle" mit Bestätigung fehlen in der URL genau die Fächer mit offenen Anträgen |
+| G5-13 | Druckmenü der Fach-Übersicht: „offene", dann PDF öffnen; danach „Genehmigungsaufforderung" an, „Alle", PDF öffnen | „offene" bleibt angewählt, die Liste zeigt die Fächer im Stand „offen" angehakt; die PDF-URL nennt sie (`faecher_auswahl=individuell`). Bei „Alle" mit Genehmigungsaufforderung fehlen in der URL genau die Fächer mit offenen Anträgen |
 
 ### H. Beenden
 
