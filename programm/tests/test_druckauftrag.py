@@ -74,11 +74,9 @@ def test_freier_text_als_abgabe_bleibt_wie_er_ist() -> None:
     assert auftrag.rueckgabe_bis == "nach den Ferien"
 
 
-def test_doppelseitig_nur_in_der_uebersicht_und_falls_noetig_nur_damit() -> None:
-    assert _auftrag(doppelseitig="1", falls_noetig="1").nur_falls_noetig
-    assert not _auftrag(falls_noetig="1").nur_falls_noetig
-    einzeln = _auftrag(einzeln=True, doppelseitig="1", falls_noetig="1")
-    assert not einzeln.doppelseitig and not einzeln.nur_falls_noetig
+def test_doppelseitig_nur_in_der_uebersicht() -> None:
+    assert _auftrag(doppelseitig="1").doppelseitig
+    assert not _auftrag(einzeln=True, doppelseitig="1").doppelseitig
 
 
 def test_schuelerliste_nur_beim_jahrgang() -> None:

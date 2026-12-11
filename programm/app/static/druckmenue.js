@@ -10,8 +10,8 @@
 //     Anträge gesperrt: sie gibt es nur ohne. "Gesendet" schreibt in die Datei
 //     und steht deshalb bei jedem Öffnen des Menüs wieder auf aus. Ohne "Bestätigungsaufforderung" sind
 //     die Rückgabe-Felder gesperrt, ohne "Jahreszahlen" die
-//     Häkchen unter "Antragsinformationen:" und ohne "Für doppelseitigen Druck optimieren" das
-//     Häkchen "falls nötig". Gesperrte Felder schickt der Browser nicht mit.
+//     Häkchen unter "Antragsinformationen:". Gesperrte Felder schickt der
+//     Browser nicht mit.
 //   * Offene Anträge (Vorgabe vom 2026-12-02): ein Fach, dessen Liste dieses
 //     Schuljahrs ein offener Antrag ändert, bekommt keine Bestätigung.
 //     Seite eines Fachs: "Bestätigungsaufforderung" ist gesperrt, der Grund
@@ -58,9 +58,6 @@
     haekchen: document.getElementById(`druck-antrag-${name}`),
     zeile: document.getElementById(`druck-antrag-${name}-zeile`),
   }));
-  const doppelseitig = document.getElementById("druck-doppelseitig");
-  const fallsNoetig = document.getElementById("druck-falls-noetig");
-  const fallsNoetigZeile = document.getElementById("druck-falls-noetig-zeile");
   const starten = document.getElementById("druck-starten");
 
   // Die Fächer der Übersicht mit ihrem Planungsstand; offene Anträge nur dort.
@@ -93,15 +90,10 @@
         zeile.classList.toggle("disabled", !mitAntraegen);
       }
     }
-    if (doppelseitig) {
-      fallsNoetig.disabled = !doppelseitig.checked;
-      fallsNoetigZeile.classList.toggle("disabled", !doppelseitig.checked);
-    }
   }
   if (iservStand) {
     for (const feld of [iservStand, bestaetigung, antragsinfo]) feld.addEventListener("change", sperren);
   }
-  if (doppelseitig) doppelseitig.addEventListener("change", sperren);
 
   // ── Auswahl (nur auf der Übersicht) ───────────────────────────────────────
   const individuell = document.getElementById("druck-individuell");

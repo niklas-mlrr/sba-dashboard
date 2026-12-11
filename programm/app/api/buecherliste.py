@@ -647,7 +647,6 @@ def _erzeuge_pdf(client: Any, daten: Buecherdaten, auftrag: Druckauftrag,
             jahrgaenge=gruppen,
             modus="split" if modus == "split" else "alphabet",
             doppelseitig=auftrag.doppelseitig,
-            nur_falls_noetig=auftrag.nur_falls_noetig,
         )
         return pdf
     pdf, *_ = erzeuge_buecherlisten_pdfs(
@@ -662,7 +661,6 @@ def _erzeuge_pdf(client: Any, daten: Buecherdaten, auftrag: Druckauftrag,
         rueckgabe_bis=auftrag.rueckgabe_bis or None,
         rueckgabe_an=auftrag.rueckgabe_an or None,
         doppelseitig=auftrag.doppelseitig,
-        nur_falls_noetig=auftrag.nur_falls_noetig,
     )
     return pdf
 

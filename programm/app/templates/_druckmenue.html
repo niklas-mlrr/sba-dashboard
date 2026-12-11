@@ -16,7 +16,8 @@
   Rückgabe, Gesendet, Anträge, Doppelseitig.
   "Doppelseitig" gibt es nur auf der Übersicht, wo mehrere Gruppen in eine
   PDF gehen; auf der Seite eines einzelnen Fachs (Verlags, Jahrgangs) fehlt
-  es (Vorgabe vom 2026-11-11, der Server ignoriert es dort auch).
+  es (Vorgabe vom 2026-11-11, der Server ignoriert es dort auch). Ein
+  Häkchen "falls nötig" darunter gibt es nicht mehr (Vorgabe vom 2026-12-11).
   Bestätigung und Anträge gibt es nur ohne "IServ-Stand benutzen"; ihre
   Felder sind sonst gesperrt (druckmenue.js). Fehlen in IServ die
   Bücherlisten, ist "IServ-Stand benutzen" selbst gesperrt (iserv_sperre).
@@ -228,11 +229,6 @@
         <div class="spalte-inhalt">
           <div class="checkbox">
             <label><input type="checkbox" name="doppelseitig" value="1" id="druck-doppelseitig">&nbsp;Für doppelseitigen Druck optimieren</label>
-          </div>
-          <div class="checkbox eingerueckt" id="druck-falls-noetig-zeile">
-            <label><input type="checkbox" name="falls_noetig" value="1" id="druck-falls-noetig"
-              disabled>&nbsp;falls nötig</label>
-            <span class="small help-inline">optimiert nur, falls mind. 1 mehr als eine Seite einnimmt</span>
           </div>
         </div>
       </div>

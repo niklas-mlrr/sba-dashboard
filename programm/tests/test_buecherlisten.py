@@ -507,7 +507,7 @@ def test_individuell_mit_allen_optionen(seiten: TestClient, erzeuger: _Erzeuger)
     antwort = _drucken(seiten, [
         ("bestaetigung", "1"), ("rueckgabe_bis", "08.10.2026"), ("rueckgabe_an", "Ml"),
         ("faecher_auswahl", "individuell"), ("faecher", "mathematik"), ("faecher", "Chemie"),
-        ("reihenfolge", "aufgabenfeld"), ("doppelseitig", "1"), ("falls_noetig", "1"),
+        ("reihenfolge", "aufgabenfeld"), ("doppelseitig", "1"),
     ])
     assert antwort.status_code == 200
     (aufruf,) = erzeuger.aufrufe
@@ -515,7 +515,7 @@ def test_individuell_mit_allen_optionen(seiten: TestClient, erzeuger: _Erzeuger)
         "ansicht": "fach",
         "faecher": ["Chemie", "Mathematik"], "modus": "aufgabenfeld", "bestaetigung": True,
         "rueckgabe_bis": "08.10.2026", "rueckgabe_an": "Ml",
-        "doppelseitig": True, "nur_falls_noetig": True, "iserv_stand": False,
+        "doppelseitig": True, "iserv_stand": False,
         "antraege": False, "antrag_angaben": (),
     }
 
@@ -530,9 +530,9 @@ def test_einzelnes_fach_wird_eigenes_pdf(seiten: TestClient, erzeuger: _Erzeuger
 @pytest.mark.parametrize("pfad", ["/buecherliste/fach/Chemie/pdf", "/buecherliste/jahrgang/Jahrgang 5/pdf"])
 def test_einzelne_gruppe_druckt_nie_doppelseitig(seiten: TestClient, erzeuger: _Erzeuger, pfad: str):
     _anmelden(seiten)
-    assert _drucken(seiten, [("doppelseitig", "1"), ("falls_noetig", "1")], pfad).status_code == 200
+    assert _drucken(seiten, [("doppelseitig", "1")], pfad).status_code == 200
     (aufruf,) = erzeuger.aufrufe
-    assert aufruf["doppelseitig"] is False and aufruf["nur_falls_noetig"] is False
+    assert aufruf["doppelseitig"] is False
 
 
 @pytest.mark.parametrize("pfad, da", [
@@ -543,7 +543,7 @@ def test_doppelseitig_steht_nur_im_menue_der_uebersicht(seiten: TestClient, pfad
     _anmelden(seiten)
     menue = seiten.get(pfad).text.split('<dialog id="druckmenue"')[1].split("</dialog>")[0]
     assert ('id="druck-doppelseitig"' in menue) is da
-    assert ('id="druck-falls-noetig"' in menue) is da
+    assert 'falls_noetig' not in menue
 
 
 @pytest.mark.parametrize("felder, pfad", [
@@ -583,13 +583,13 @@ def test_verlage_und_jahrgaenge_werden_gedruckt(seiten: TestClient, erzeuger: _E
 
 def test_schuelerliste_nimmt_die_iserv_druckversion(seiten: TestClient, erzeuger: _Erzeuger):
     _anmelden(seiten)
-    antwort = _drucken(seiten, [("schuelerliste", "1"), ("doppelseitig", "1"), ("falls_noetig", "1")],
+    antwort = _drucken(seiten, [("schuelerliste", "1"), ("doppelseitig", "1")],
                        "/buecherliste/jahrgang/pdf")
     assert antwort.status_code == 200
     assert antwort.content == b"%PDF-1.4 iserv"
     (aufruf,) = erzeuger.aufrufe
     assert aufruf == {"schuelerliste": True, "jahrgaenge": ["Jahrgang 5", "Jahrgang 6"],
-                      "modus": "alphabet", "doppelseitig": True, "nur_falls_noetig": True}
+                      "modus": "alphabet", "doppelseitig": True}
 
 
 def test_schuelerliste_gibt_es_nur_beim_jahrgang(seiten: TestClient, erzeuger: _Erzeuger):

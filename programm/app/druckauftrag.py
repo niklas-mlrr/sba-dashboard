@@ -52,7 +52,9 @@ class Druckauftrag:
     Anträgen und mit ``details`` den Anmerkungen zu entschiedenen Anträgen.
 
     ``einzeln``: die Seite einer einzelnen Gruppe, nicht die Übersicht - dort
-    gibt es kein "Doppelseitig".
+    gibt es kein "Doppelseitig". "Falls nötig" gibt es im Menü nicht mehr
+    (Vorgabe vom 2026-12-11); alte Links mit ``falls_noetig`` drucken
+    einfach doppelseitig.
 
     ``gesendet`` (nur Fach, ohne IServ-Stand) setzt die gedruckten Fächer
     danach auf „Warten auf Rücklauf“; siehe :meth:`pruefe_gesendet`.
@@ -70,7 +72,6 @@ class Druckauftrag:
     details: Antragsdetails
     schuelerliste: bool
     doppelseitig: bool
-    nur_falls_noetig: bool
     individuell: bool
 
     @classmethod
@@ -89,7 +90,6 @@ class Druckauftrag:
         iserv_stand = fach and an("iserv_stand")
         aus_planung = fach and not iserv_stand
         bis_text = eins("rueckgabe_bis")
-        doppelseitig = not einzeln and an("doppelseitig")
         return cls(
             ansicht=ansicht,
             einzeln=einzeln,
@@ -105,8 +105,7 @@ class Druckauftrag:
                                    bearbeiter=an("antrag_bearbeiter"),
                                    begruendung=an("antrag_begruendung")),
             schuelerliste=ansicht == "jahrgang" and an("schuelerliste"),
-            doppelseitig=doppelseitig,
-            nur_falls_noetig=doppelseitig and an("falls_noetig"),
+            doppelseitig=not einzeln and an("doppelseitig"),
             individuell=abfrage.get(f"{AUSWAHLFELD[ansicht]}_auswahl") == "individuell",
         )
 
