@@ -829,6 +829,11 @@ das gilt für jedes Buch ohne Jahrgang. Ein Buch aus IServ trifft das nur, wenn
 all seine Jahrgänge eine Einführung tragen; eingeführte lassen sich im Menü
 nicht entfernen.
 
+Dasselbe gilt für Excel: löscht man die Zeilen eines Buchs auf „Fächer &
+Jahrgang“, liest das Dashboard das Buch samt Bemerkung und Rücklagen nicht mehr
+und schreibt es beim nächsten Speichern nicht zurück (`lies_mappe`). Steht es
+noch in IServ, kommt es beim nächsten Abgleich als neues Buch wieder.
+
 Die Fach-Seite zeigt solche Bücher in ihrer Liste, weil sie aus der Datei
 kommt (`gruppen_nach_fach_aus_datei` in `app/buecherlisten.py`); ein erst
 künftig eingeführtes Buch steht dort mit „(ab …)“. Das PDF bleibt beim Stand

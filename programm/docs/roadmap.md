@@ -412,6 +412,10 @@ Bearbeitungsdatum, Bearbeitender und Begründung. Dabei behoben: eine
 abgelehnte Ausmusterung von vor dem Vorjahr ließ das Buch aus der Liste
 fallen; sie gilt jetzt wie jede abgelehnte nie.
 
+**Geändert am 2026-12-11: „Anträge:“ heißt „Antragsinformationen:“** (Vorgabe
+Niklas), nur die Beschriftung im Druckmenü der Fächer; die Häkchen darunter
+bleiben.
+
 **Geändert am 2026-12-11: aus „Gesendet“ wird „Status“** (Vorgabe Niklas).
 Das Feld heißt „Status: Auf Rücklauf(-datum) setzen“ und lässt sich nur mit
 „Genehmigungsaufforderung“ anhaken; der Server schreibt `gesendet` auch nur

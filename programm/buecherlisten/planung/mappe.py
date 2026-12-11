@@ -325,6 +325,11 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
     der alte Wert, und beim nächsten Speichern steht er an der neuen Stelle.
     Steht dieselbe Zeile (ISBN, Fach, Jahrgang, Einführung) zweimal da, gilt
     die erste.
+
+    Ein Buch ohne jede Zeile auf ``Fächer & Jahrgang`` wird nicht gelesen,
+    samt Bemerkung und Rücklagen: es gehört zu keinem Fach mehr, und wer seine
+    Zeilen in Excel löscht, will es los sein. Beim nächsten Speichern fällt es
+    auch aus der Datei.
     """
     fehlend = [name for name in BLAETTER if name not in wb.sheetnames]
     if fehlend:
@@ -379,6 +384,7 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
             kombinationen.setdefault(isbn, set()).add((fach, jahrgang))
         planung.append(eintrag)
 
+    mit_zeilen = {eintrag.isbn for eintrag in planung}
     buecher = tuple(
         Buch(
             isbn=isbn,
@@ -391,7 +397,11 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
         )
         for zeile in buch_roh
         for isbn in (_text(zeile.get("ISBN")),) if isbn
+        # Ein Buch ohne jede Zeile auf „Fächer & Jahrgang“ gehört zu keinem Fach
+        # mehr: wer seine Zeilen in Excel löscht, will es los sein.
+        if isbn in mit_zeilen
     )
+    ohne_zeilen = {_text(zeile.get("ISBN")) for zeile in buch_roh} - mit_zeilen
 
     bemerkungen = tuple(
         eintrag for eintrag in (
@@ -400,7 +410,7 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
                 bemerkung=_text(zeile.get("Bemerkung")),
             )
             for zeile in buch_roh if _text(zeile.get("ISBN"))
-        ) if not eintrag.leer
+        ) if not eintrag.leer and eintrag.isbn not in ohne_zeilen
     )
 
     ruecklagen = tuple(
@@ -416,7 +426,7 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
                 signatur=_text(zeile.get(SIGNATUR)),
             )
             for zeile in ruecklage_roh if _text(zeile.get("ISBN"))
-        ) if not eintrag.leer
+        ) if not eintrag.leer and eintrag.isbn not in ohne_zeilen
     )
 
     schuljahr, vorjahr, stand = _lies_info(wb)

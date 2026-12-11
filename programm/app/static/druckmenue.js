@@ -7,7 +7,7 @@
 //
 // Regeln, die hier und nirgends sonst stehen:
 //   * Mit "IServ-Stand benutzen" sind Bestätigung, Rückgabe, Status und
-//     Anträge gesperrt: sie gibt es nur ohne. "Status" schreibt in die Datei
+//     Antragsinformationen gesperrt: sie gibt es nur ohne. "Status" schreibt in die Datei
 //     und steht deshalb bei jedem Öffnen des Menüs wieder auf aus. Ohne
 //     "Genehmigungsaufforderung" sind die Rückgabe-Felder und "Status"
 //     gesperrt. Gesperrte Felder schickt der Browser nicht mit.

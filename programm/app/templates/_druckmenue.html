@@ -9,11 +9,11 @@
   Name, für die URL) auf der Seite einer Gruppe. Verhalten in
   static/druckmenue.js; das Formular öffnet das PDF in einem neuen Tab.
 
-  Nur Fächer haben Stand, Bestätigung, Rückgabe, Status und Anträge, und
+  Nur Fächer haben Stand, Bestätigung, Rückgabe, Status und Antragsinformationen, und
   nur sie lassen sich nach Aufgabenfeld sortieren (Vorgabe vom 2026-11-06);
   nur Jahrgänge haben die Schülerliste, also die Druckversion aus IServ.
   Reihenfolge der Fach-Felder: Stand, Fächer, Reihenfolge, Bestätigung,
-  Rückgabe, Status, Anträge, Doppelseitig.
+  Rückgabe, Status, Antragsinformationen, Doppelseitig.
   "Doppelseitig" gibt es nur auf der Übersicht, wo mehrere Gruppen in eine
   PDF gehen; auf der Seite eines einzelnen Fachs (Verlags, Jahrgangs) fehlt
   es (Vorgabe vom 2026-11-11, der Server ignoriert es dort auch). Ein
@@ -205,7 +205,7 @@
         Anträgen.
       #}
       <div class="form-group" id="druck-antraege">
-        <label class="control-label spalte-beschriftung" for="druck-antrag-datum">Anträge:</label>
+        <label class="control-label spalte-beschriftung" for="druck-antrag-datum">Antragsinformationen:</label>
         <div class="spalte-inhalt">
           <div class="checkbox" id="druck-antrag-datum-zeile">
             <label><input type="checkbox" name="antrag_datum" value="1" id="druck-antrag-datum" checked>&nbsp;Bearbeitungsdatum</label>

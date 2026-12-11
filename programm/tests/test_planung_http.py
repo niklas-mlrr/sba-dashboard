@@ -857,19 +857,19 @@ def test_druckmenue_der_faecher_folgt_der_vorgabe_vom_2026_11_06(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
     """Felder und Reihenfolge: Stand, Fächer, Reihenfolge, Bestätigung, Rückgabe,
-    Status, Anträge, Doppelseitig; "offene" (bis 2026-12-05 "nicht
+    Status, Antragsinformationen, Doppelseitig; "offene" (bis 2026-12-05 "nicht
     versendete") ersetzt die alten Optionen und bringt seit dem 2026-12-02 die
     Fächer im Stand "offen" mit."""
     text = seiten.get("/buecherliste/fach").text
     menue = text.split('<dialog id="druckmenue"')[1].split("</dialog>")[0]
     folge = ["Stand:", "Fächer:", "Reihenfolge:", "Genehmigung:", "Rückgabe:", "Status:",
-             "Anträge:", "Doppelseitig:"]
+             "Antragsinformationen:", "Doppelseitig:"]
     stellen = [menue.index(f">{name}<") for name in folge]
     assert stellen == sorted(stellen)
     # "IServ-Stand benutzen" ist beim Öffnen aus.
     stand = menue.split('name="iserv_stand"')[1].split(">")[0]
     assert "checked" not in stand
-    # Unter "Anträge:" die drei Häkchen der Anmerkungen (Vorgabe vom
+    # Unter "Antragsinformationen:" die drei Häkchen der Anmerkungen (Vorgabe vom
     # 2026-11-12); "Jahreszahlen" gibt es nicht mehr, sie stehen immer im PDF
     # (Vorgabe vom 2026-12-11). Hinter jedem Häkchen ein grauer Hinweis in
     # einer Zeile, kein Hilfetext darunter.
@@ -905,7 +905,7 @@ def test_druckmenue_im_fach_hat_keine_auswahl_und_keine_reihenfolge(
 ) -> None:
     menue = seiten.get("/buecherliste/fach/Deutsch").text.split('<dialog id="druckmenue"')[1] \
         .split("</dialog>")[0]
-    assert ">Stand:<" in menue and ">Anträge:<" in menue
+    assert ">Stand:<" in menue and ">Antragsinformationen:<" in menue
     assert "Fächer:" not in menue and "Reihenfolge:" not in menue
 
 
@@ -915,7 +915,7 @@ def test_druckmenue_von_verlag_und_jahrgang_hat_nur_ihre_felder(
     for ansicht in ("verlag", "jahrgang"):
         menue = seiten.get(f"/buecherliste/{ansicht}").text.split('<dialog id="druckmenue"')[1] \
             .split("</dialog>")[0]
-        for name in ("Stand:", "Genehmigung:", "Rückgabe:", "Status:", "Anträge:"):
+        for name in ("Stand:", "Genehmigung:", "Rückgabe:", "Status:", "Antragsinformationen:"):
             assert f">{name}<" not in menue
 
 
