@@ -19,7 +19,6 @@ from reportlab.platypus import (
 from .masse import (
     BOTTOM_MARGIN,
     CHECKBOX_SIZE,
-    CONFIRM_CAP_HEIGHT,
     CONFIRM_STYLE,
     CONTENT_WIDTH,
     FOOTER_CENTER_X,
@@ -221,7 +220,10 @@ class ConfirmationBlock(Flowable):
     die ... aufgeführte Bücherliste <Fach>, das heißt ..., für das <Schuljahr>
     ..." (Vorgabe vom 2026-12-01). Oberes Kreuz:
     in der vorliegenden Form genehmigt. Unteres Kreuz: nicht genehmigt, die
-    handschriftlichen Änderungen sind beantragt. Fließt normal im Textfluss
+    handschriftlichen Änderungen sind beantragt. Fett nur „Bücherliste
+    <Fach>“, ISBN, Jahrgänge und Schuljahr im Einleitungssatz sowie
+    „genehmigt“ bzw. „nicht … genehmigt“ in den Ankreuzzeilen (Vorgabe vom
+    2026-12-11). Fließt normal im Textfluss
     mit — bei kurzen Listen landet der Block dadurch am Ende der Tabellen, bei
     sehr langen ggf. auf einer eigenen Folgeseite.
     """
@@ -266,18 +268,18 @@ class ConfirmationBlock(Flowable):
         text_width = self.width - CHECKBOX_SIZE - 6
         self._checkbox_pars = [
             Paragraph(
-                "... in der vorliegenden Form <b>genehmigt</b> wird und <b>an</b> die "
-                "<b>Schüler übermittelt</b> werden kann. Mir ist bewusst, dass <b>nachträgliche "
-                "Änderungswünsche</b> möglicherweise <b>nicht</b> mehr <b>genehmigt</b> werden. "
+                "... in der vorliegenden Form <b>genehmigt</b> wird und an die "
+                "Schüler übermittelt werden kann. Mir ist bewusst, dass nachträgliche "
+                "Änderungswünsche möglicherweise nicht mehr genehmigt werden. "
                 "Falls weitere Änderungen (für spätere Schuljahre und Rücklagen) in Form von "
-                "<b>handschriftlichen Anmerkungen</b> eingetragen sind, <b>beantrage</b> ich diese.",
+                "handschriftlichen Anmerkungen eingetragen sind, beantrage ich diese.",
                 CONFIRM_STYLE,
             ),
             Paragraph(
-                "... <b>nicht</b> in der vorliegenden Form genehmigt wird und ich für das "
-                f"<b>{schoolyear_name}</b> eine Änderung um die <b>handschriftlichen "
-                "Anmerkungen</b> (Durchstreichungen, Eintragungen neuer Buchreihen und "
-                "Jahrgänge, …) <b>beantrage</b>.",
+                "... <b>nicht</b> in der vorliegenden Form <b>genehmigt</b> wird und ich für das "
+                f"{schoolyear_name} eine Änderung um die handschriftlichen "
+                "Anmerkungen (Durchstreichungen, Eintragungen neuer Buchreihen und "
+                "Jahrgänge, …) beantrage.",
                 CONFIRM_STYLE,
             ),
         ]
@@ -329,16 +331,13 @@ class ConfirmationBlock(Flowable):
         y = self.height - self._intro_h - self.INTRO_GAP
         for par, par_h in zip(self._checkbox_pars, self._checkbox_heights, strict=True):
             row_h = max(par_h, CHECKBOX_SIZE)
-            # Mittig in dem Band, das die beiden Textzeilen aufspannen: von der
-            # Versalhöhe der ersten Zeile bis zur Grundlinie der zweiten.
+            # Bündig mit der ersten Textzeile: von deren Grundlinie bis zur
+            # Oberkante ihrer Großbuchstaben (CHECKBOX_SIZE = Versalhöhe).
             # reportlab setzt die erste Grundlinie fontSize unter die
             # Paragraph-Oberkante (rl_config paraFontSizeHeightOffset=1, siehe
             # Paragraph.drawPara).
             first_baseline = y - CONFIRM_STYLE.fontSize
-            band_top = first_baseline + CONFIRM_CAP_HEIGHT
-            band_bottom = first_baseline - CONFIRM_STYLE.leading
-            box_bottom = (band_top + band_bottom - CHECKBOX_SIZE) / 2
-            c.rect(0, box_bottom, CHECKBOX_SIZE, CHECKBOX_SIZE)
+            c.rect(0, first_baseline, CHECKBOX_SIZE, CHECKBOX_SIZE)
             par.drawOn(c, CHECKBOX_SIZE + 6, y - par_h)
             y -= row_h + self.CHECKBOX_ROW_GAP
         self._sig_table.drawOn(c, 0, 0)

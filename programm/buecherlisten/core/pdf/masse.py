@@ -59,7 +59,6 @@ MIN_HEADER_BLOCK_GAP = 6.0
 FRAME_TOP = PAGE_H - 55.5
 INTRO_TOP = 714.0
 HEADING_BLOCK_HEIGHT = FRAME_TOP - INTRO_TOP
-BOTTOM_MARGIN = 18 * mm
 # Die Fußzeile fluchtet mit dem Inhalt (LEFT_MARGIN/RIGHT_EDGE) — sie darf
 # nicht breiter sein als Tabellen/Text darüber.
 FOOTER_CENTER_X = (LEFT_MARGIN + RIGHT_EDGE) / 2
@@ -145,13 +144,29 @@ SIGNATURE_LABEL_STYLE = ParagraphStyle(
 # Schriftgröße.
 VERSALHOEHE = 0.718
 CONFIRM_CAP_HEIGHT = CONFIRM_STYLE.fontSize * VERSALHOEHE
-# Kantenlänge des quadratischen Ankreuzkästchens vor dem Bestätigungstext:
-# etwa halb so hoch wie der zweizeilige Text daneben, auf einen glatten Wert
-# gerundet. Es sitzt mittig in diesen zwei Zeilen (siehe ConfirmationBlock).
-CHECKBOX_SIZE = 9.0
+# Unterer Rand des Fließtext-Rahmens: Über der Fußzeile bleibt eine Zeile
+# normaler Text frei (Vorgabe vom 2026-12-11, vorher fest 18 mm). Gemessen wie
+# die übrigen sichtbaren Abstände: von der tiefsten Grundlinie im Rahmen bis
+# zur Oberkante der Großbuchstaben von „Seite n von N“ zwei Zeilenabstände
+# des Bestätigungstexts weniger seiner Versalhöhe - so weit wie zwei Zeilen
+# mit einer Leerzeile dazwischen. Die tiefste Grundlinie ist die von „Ort,
+# Datum“ unter der Unterschriftslinie, die unten am Rahmen hängt (siehe
+# BottomAnchor): Leerraum des einzeiligen Paragraphs unter seiner Grundlinie
+# = leading - fontSize.
+BOTTOM_MARGIN = (
+    FOOTER_PAGE_BASELINE + FOOTER_SIZE * VERSALHOEHE
+    + 2 * CONFIRM_STYLE.leading - CONFIRM_CAP_HEIGHT
+    - (SIGNATURE_LABEL_STYLE.leading - SIGNATURE_LABEL_STYLE.fontSize)
+)
+# Kantenlänge des quadratischen Ankreuzkästchens vor dem Bestätigungstext: so
+# hoch wie die erste Textzeile daneben, bündig von der Oberkante der
+# Großbuchstaben bis zur Grundlinie (Vorgabe vom 2026-12-11, siehe
+# ConfirmationBlock).
+CHECKBOX_SIZE = CONFIRM_CAP_HEIGHT
 # Freier Platz über den Unterschriftslinien für die handschriftliche
-# Unterschrift: zwei Schreibzeilen im Zeilenabstand des Bestätigungstexts.
-SIGNATURE_LINE_HEIGHT = 2 * CONFIRM_STYLE.leading
+# Unterschrift: drei Schreibzeilen im Zeilenabstand des Bestätigungstexts
+# (Vorgabe vom 2026-12-11: Linien tiefer als die früheren zwei Zeilen).
+SIGNATURE_LINE_HEIGHT = 3 * CONFIRM_STYLE.leading
 
 # Umbrechende Spalten (Jahrgang, Titel, Verlag, Fach) sind Paragraphs; alle
 # anderen bleiben Klartext in exakt passend berechneten Breiten (siehe

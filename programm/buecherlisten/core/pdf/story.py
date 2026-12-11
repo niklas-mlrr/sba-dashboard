@@ -237,8 +237,10 @@ def subject_story(
 # Die Tabellen in ihrer Reihenfolge.
 TABELLEN = ("leih", "kauf", "ausgemustert")
 
-# Genauigkeit, mit der gesucht wird, wie eng die Abschnittsabstände werden.
-ENGER_GENAUIGKEIT = 0.25
+# Genauigkeit, mit der gesucht wird, wie eng die Abschnittsabstände werden. Was
+# die Suche übrig lässt, bekommen nur die Lücken unter den Tabellen: Bei 0,25 pt
+# standen die Abstände sichtbar ungleich (bis 0,2 pt, gemessen 2026-12-11).
+ENGER_GENAUIGKEIT = 0.02
 
 # Die Höhe einer ganzen Seite: So groß verlangt, endet eine Lücke mit ihrer Seite.
 SEITE = FRAME_TOP - BOTTOM_MARGIN

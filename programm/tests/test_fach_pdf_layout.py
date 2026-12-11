@@ -141,7 +141,7 @@ def test_luecke_unter_beiden_tabellen_so_gross_wie_ohne_neue_seite():
     anzuschaffenden Buchreihen, so viel, wie ohne weitere Seite geht."""
     tabellen = _tabellen(3, 3)
     leih, kauf = _luecken(_story(tabellen))
-    assert leih > 30
+    assert leih > 20
     assert kauf == pytest.approx(leih, abs=0.01)
     # Sichtbar gleich, obwohl nach den selbst anzuschaffenden die Bestätigung
     # statt einer Überschrift folgt (Vorgabe vom 2026-12-10).
@@ -241,7 +241,7 @@ def test_weniger_umbrueche_gehen_vor_mittigen_luecken():
     Tabellen wie möglich, erst dann der Leerraum. Früher wurden die Lücken vor dem
     Verschieben verteilt: Die selbst anzuschaffenden begannen unten auf Seite 1 und
     brachen um, obwohl sie ganz auf Seite 2 passen."""
-    tabellen = _mit_ausmusterung(20, 20, 8)
+    tabellen = _mit_ausmusterung(20, 19, 8)
     assert L._seitenzahl(_fach_story(tabellen, None)) == 2
     seiten = _seiten(_story(tabellen))
     assert len(seiten) == 2
