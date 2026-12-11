@@ -200,20 +200,17 @@ def luft_unten(stil: ParagraphStyle) -> float:
 TABELLE_LUFT_OBEN = CELL_VPAD - VPAD_SHIFT + CELL_FONT_SIZE * (1 - VERSALHOEHE)
 TABELLE_LUFT_UNTEN = CELL_VPAD + VPAD_SHIFT + luft_unten(CELL_STYLE)
 
-# Die drei Abstände, sichtbar gemessen; die Werte sind die bisherigen.
+# Die Abstände, sichtbar gemessen.
 # Absätze eines Texts: eine halbe Leerzeile (ABSATZ, je Stil leading / 2).
 # Überschrift bis Kopf ihrer Tabelle: wie in der IServ-Liste ("Jahrgang 10",
 # Seite 2, 2026-12-01 ausgemessen: Oberkante Tabellenkopf 21,8 pt unter der
 # der Überschrift).
 UEBERSCHRIFT_ABSTAND = luft_unten(SECTION_STYLE) + 3 * mm - 5.4 + TABELLE_LUFT_OBEN
 # Nach der Einleitung und nach jeder Tabelle bis zum Nächsten (Überschrift,
-# Bestätigung): 6 mm zwischen den Blöcken.
-ABSCHNITT_ABSTAND = TABELLE_LUFT_UNTEN + 6 * mm + luft_oben(SECTION_STYLE)
-# So weit werden die Abschnittsabstände gleichmäßig enger, bevor ein Fach eine
-# Seite mehr braucht: 12 pt von der Trennlinie unter einer Tabelle bis zur
-# Oberkante der Schrift darunter. Kleiner hinge die Überschrift an der Tabelle
-# über ihr statt an ihrer eigenen.
-MIN_ABSCHNITT_ABSTAND = TABELLE_LUFT_UNTEN + 12.0
+# Bestätigung): wie Text → Überschrift in der IServ-Liste ("Jahrgang 11",
+# mit pdfplumber ausgemessen), auch unter Tabellen. Enger wird er nie, auch
+# nicht auf knappen Seiten.
+ABSCHNITT_ABSTAND = 17.07
 # Erklärzeilen der Sternchen unter einer Tabelle ("* auch für Chemie"): in der
 # Schriftgröße der ISBN, eng untereinander, ohne Linien (Vorgabe 2026-11-10).
 ERKLAER_STYLE = ParagraphStyle(

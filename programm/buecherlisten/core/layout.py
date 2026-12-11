@@ -96,7 +96,6 @@ from .pdf.masse import (
     ISBN_FONT_SIZE,
     ISBN_VSHIFT,
     LEFT_MARGIN,
-    MIN_ABSCHNITT_ABSTAND,
     MIN_GAP,
     MIN_HEADER_BLOCK_GAP,
     MIN_WRAP_COL,
@@ -200,7 +199,6 @@ from .pdf.umbruch import (
 
 __all__ = [
     "ABSCHNITT_ABSTAND",
-    "MIN_ABSCHNITT_ABSTAND",
     "TABELLE_LUFT_OBEN",
     "TABELLE_LUFT_UNTEN",
     "UEBERSCHRIFT_ABSTAND",

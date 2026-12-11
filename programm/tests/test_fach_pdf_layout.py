@@ -170,18 +170,18 @@ def test_alle_abschnittsabstaende_sichtbar_gleich():
             assert abstand == pytest.approx(L.ABSCHNITT_ABSTAND, abs=0.05), titel
 
 
-def test_enge_seite_macht_alle_abschnittsabstaende_gleich_enger():
-    """Passt die Unterschrift knapp nicht mehr auf die Seite, werden alle
-    Abschnittsabstände gleich viel enger statt einer Seite mehr (Vorgabe vom
-    2026-12-10); vorher stand nur über der Unterschrift weniger Abstand."""
-    tabellen = _mit_ausmusterung(3, 3, 2)
-    assert L._seitenzahl(_fach_story(tabellen, None)) == 2
-    story = _story(tabellen)
-    assert len(_seiten(_story(tabellen))) == 1
-    abstaende = [abstand for _, _, abstand in _sichtbar(story, *ANFAENGE)]
-    assert len(abstaende) == 4
-    assert max(abstaende) - min(abstaende) < 0.05
-    assert L.MIN_ABSCHNITT_ABSTAND <= abstaende[0] < L.ABSCHNITT_ABSTAND
+def test_abschnittsabstaende_werden_nie_enger():
+    """Mit Bestätigung steht unter der Einleitung und unter jeder Tabelle
+    mindestens ABSCHNITT_ABSTAND (17,07 pt), auch auf knappen Seiten; Leerraum
+    zum Eintragen kommt nur dazu."""
+    langer_titel = _tabellen(9, 2)
+    langer_titel["leih"][0]["titel"] = (
+        "Ein sehr langer Buchtitel, der in der Spalte ganz sicher auf zwei Zeilen umbricht")
+    for tabellen in (_tabellen(3, 3), langer_titel, _mit_ausmusterung(3, 3, 2),
+                     _mit_ausmusterung(16, 10)):
+        abstaende = [abstand for _, _, abstand in _sichtbar(_story(tabellen), *ANFAENGE)]
+        assert abstaende[0] == pytest.approx(L.ABSCHNITT_ABSTAND, abs=0.05)
+        assert min(abstaende) >= L.ABSCHNITT_ABSTAND - 0.05
 
 
 def _mit_ausmusterung(leih: int, kauf: int, ausgemustert: int = 1) -> dict:
@@ -285,7 +285,7 @@ def test_tabelle_bleibt_wenn_unter_ihr_weniger_platz_zum_eintragen_bliebe():
     luecken = [f for f in story if isinstance(f, L._Abstand) and f.rolle]
     seiten = _seiten(story)
     assert len(seiten) == 3
-    assert _ort(seiten, "Selbst anzuschaffende Buchreihen") == (1, 25)
+    assert _ort(seiten, "Selbst anzuschaffende Buchreihen") == (1, 19)
     assert (_ort(seiten, "Unterschrift Fachkonferenzleitung") or (0, 0))[0] == 2
     verschoben = _seiten(L._fach_story(
         "Deutsch", tabellen, "2026/2027", confirmation=True, fkl_map={}, kollegium_map={},

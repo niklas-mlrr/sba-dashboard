@@ -205,9 +205,11 @@ Zwei Zeilen, Helvetica **6 pt schwarz** (nicht grau), Grundlinien vom
 
 Die Absatzstile bringen kein `spaceBefore`/`spaceAfter` mit; zwischen zwei
 Blöcken steht ein eigener Abstand, **sichtbar** gemessen von der Grundlinie der
-letzten Zeile bis zur Versalhöhe des Nächsten. Wird eine Seite knapp, werden
-alle Abschnittsabstände gleich viel enger, bevor ein Fach eine Seite mehr
-braucht. Konstanten in `core/pdf/masse.py`, Anordnung in `core/pdf/story.py`.
+letzten Zeile bis zur Versalhöhe des Nächsten. Nach der Einleitung und nach
+jeder Tabelle bis zur nächsten Überschrift oder zur Bestätigung stehen
+`ABSCHNITT_ABSTAND` = 17,07 pt (wie Text → Überschrift in der IServ-Liste).
+Enger wird er nie, auch nicht auf knappen Seiten; Leerraum zum Eintragen kommt
+nur dazu. Konstanten in `core/pdf/masse.py`, Anordnung in `core/pdf/story.py`.
 
 ## Fallen
 

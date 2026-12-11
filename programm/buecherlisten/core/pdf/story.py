@@ -56,7 +56,6 @@ from .masse import (
     FRAME_TOP,
     INTRO_STYLE,
     LEFT_MARGIN,
-    MIN_ABSCHNITT_ABSTAND,
     PAGE_H,
     RIGHT_MARGIN,
     SECTION_STYLE,
@@ -97,10 +96,9 @@ def subject_story(
     nächsten Seite.
 
     Abstände bringen die Blöcke nicht mit, sie stehen eigens dazwischen und sind
-    sichtbar gemessen (masse.ABSCHNITT_ABSTAND, UEBERSCHRIFT_ABSTAND). Braucht
-    das Fach dadurch eine Seite weniger, werden zuerst alle Abschnittsabstände
-    gleichmäßig enger, so wenig wie möglich und höchstens bis
-    MIN_ABSCHNITT_ABSTAND.
+    sichtbar gemessen (masse.ABSCHNITT_ABSTAND, UEBERSCHRIFT_ABSTAND). Enger
+    werden sie nie, auch nicht, wenn das Fach dadurch eine Seite weniger
+    bräuchte.
 
     A1. Alles läuft hintereinander; die Seitenzahl ist die Obergrenze.
     A2. Der Reihe nach: Bricht eine Tabelle öfter um als nötig (oben auf der
@@ -143,7 +141,7 @@ def subject_story(
             kollegium_map=kollegium_map, duplex=doppelseitig, blank_pages=leer,
             confirmation_page_count=confirmation_page_count, return_by=return_by,
             return_to=return_to, art=art, neue_seite=neue_seite, luecken=abstaende,
-            enger=enger, frei=frei, orte=orte)
+            frei=frei, orte=orte)
 
     def messen(neue_seite: frozenset[str],
                abstaende: tuple[float, float] | None = None) -> _Messung:
@@ -155,24 +153,7 @@ def subject_story(
         return _Messung(seiten, orte, frei[0], [teil.height for teil in luecken_],
                         [teil.gekappt for teil in luecken_])
 
-    # Enge Seiten: Die Abschnittsabstände werden gleichmäßig kleiner, so wenig
-    # wie möglich, wenn das Fach dadurch eine Seite weniger braucht.
-    enger = 0.0
     voll = messen(frozenset())
-    enger = ABSCHNITT_ABSTAND - MIN_ABSCHNITT_ABSTAND
-    knapp = messen(frozenset())
-    if knapp.seiten < voll.seiten:
-        unten, oben = 0.0, enger
-        while oben - unten > ENGER_GENAUIGKEIT:
-            enger = (unten + oben) / 2
-            if messen(frozenset()).seiten <= knapp.seiten:
-                oben = enger
-            else:
-                unten = enger
-        enger = oben
-        voll = messen(frozenset())
-    else:
-        enger = 0.0
 
     # A1 und A2.
     neue_seite, messung = _platzieren(
@@ -236,11 +217,6 @@ def subject_story(
 
 # Die Tabellen in ihrer Reihenfolge.
 TABELLEN = ("leih", "kauf", "ausgemustert")
-
-# Genauigkeit, mit der gesucht wird, wie eng die Abschnittsabstände werden. Was
-# die Suche übrig lässt, bekommen nur die Lücken unter den Tabellen: Bei 0,25 pt
-# standen die Abstände sichtbar ungleich (bis 0,2 pt, gemessen 2026-12-11).
-ENGER_GENAUIGKEIT = 0.02
 
 # Die Höhe einer ganzen Seite: So groß verlangt, endet eine Lücke mit ihrer Seite.
 SEITE = FRAME_TOP - BOTTOM_MARGIN
@@ -406,14 +382,13 @@ def _fach_story(
     blank_pages: set[int] | None, confirmation_page_count: int | None,
     return_by: str | None, return_to: str | None, art: Listenart,
     neue_seite: frozenset[str] = frozenset(),
-    luecken: tuple[float, float] | None = None, enger: float = 0.0,
+    luecken: tuple[float, float] | None = None,
     frei: list | None = None, orte: dict | None = None,
 ) -> list:
     """``neue_seite``: die Tabellen ("leih", "kauf", "ausgemustert"), die samt
     Überschrift oben auf der nächsten Seite beginnen. ``luecken``: der Leerraum
     unter den leihbaren und unter den selbst anzuschaffenden Buchreihen, der zum
-    Abschnittsabstand dazukommt; ``enger``: um so viel sind alle
-    Abschnittsabstände kleiner (siehe subject_story).
+    Abschnittsabstand dazukommt.
     ``frei``: nimmt den am Ende noch freien Platz auf, ``orte`` die Seite, auf
     der jede Tabelle beginnt (``"kauf"``) und endet (``"kauf_ende"``) und die
     der Unterschrift (``"unterschrift"``; beides für subject_story)."""
@@ -425,7 +400,7 @@ def _fach_story(
                 rolle: str | None = None) -> _Abstand:
         """Der Abschnittsabstand zwischen einem Block mit ``unten`` Luft unter
         seiner letzten Grundlinie und einem mit ``oben`` über den Großbuchstaben."""
-        return _Abstand(ABSCHNITT_ABSTAND - enger - unten - oben, rolle, extra)
+        return _Abstand(ABSCHNITT_ABSTAND - unten - oben, rolle, extra)
 
     extra = luecken or (0.0, 0.0)
 
