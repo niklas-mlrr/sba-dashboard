@@ -280,7 +280,7 @@ def test_tabelle_bleibt_wenn_unter_ihr_weniger_platz_zum_eintragen_bliebe():
     """A3 (Vorgabe vom 2026-12-10): Die Unterschrift steht allein auf Seite 3, die
     selbst anzuschaffenden passten mit auf diese Seite. Dort bliebe unter ihnen
     aber weniger Platz als jetzt: Sie bleiben auf Seite 2."""
-    tabellen = _tabellen(29, 29)
+    tabellen = _tabellen(29, 30)
     story = _story(tabellen)
     luecken = [f for f in story if isinstance(f, L._Abstand) and f.rolle]
     seiten = _seiten(story)

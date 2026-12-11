@@ -164,9 +164,9 @@ BOTTOM_MARGIN = (
 # ConfirmationBlock).
 CHECKBOX_SIZE = CONFIRM_CAP_HEIGHT
 # Freier Platz über den Unterschriftslinien für die handschriftliche
-# Unterschrift: drei Schreibzeilen im Zeilenabstand des Bestätigungstexts
-# (Vorgabe vom 2026-12-11: Linien tiefer als die früheren zwei Zeilen).
-SIGNATURE_LINE_HEIGHT = 3 * CONFIRM_STYLE.leading
+# Unterschrift: zweieinhalb Zeilen im Zeilenabstand des Bestätigungstexts
+# (Vorgabe vom 2026-12-11; vorher zwei, kurz drei).
+SIGNATURE_LINE_HEIGHT = 2.5 * CONFIRM_STYLE.leading
 
 # Umbrechende Spalten (Jahrgang, Titel, Verlag, Fach) sind Paragraphs; alle
 # anderen bleiben Klartext in exakt passend berechneten Breiten (siehe
