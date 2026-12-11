@@ -8,10 +8,9 @@
 // Regeln, die hier und nirgends sonst stehen:
 //   * Mit "IServ-Stand benutzen" sind Bestätigung, Rückgabe, Gesendet und
 //     Anträge gesperrt: sie gibt es nur ohne. "Gesendet" schreibt in die Datei
-//     und steht deshalb bei jedem Öffnen des Menüs wieder auf aus. Ohne "Bestätigungsaufforderung" sind
-//     die Rückgabe-Felder gesperrt, ohne "Jahreszahlen" die
-//     Häkchen unter "Antragsinformationen:". Gesperrte Felder schickt der
-//     Browser nicht mit.
+//     und steht deshalb bei jedem Öffnen des Menüs wieder auf aus. Ohne
+//     "Bestätigungsaufforderung" sind die Rückgabe-Felder gesperrt. Gesperrte
+//     Felder schickt der Browser nicht mit.
 //   * Offene Anträge (Vorgabe vom 2026-12-02): ein Fach, dessen Liste dieses
 //     Schuljahrs ein offener Antrag ändert, bekommt keine Bestätigung.
 //     Seite eines Fachs: "Bestätigungsaufforderung" ist gesperrt, der Grund
@@ -53,7 +52,6 @@
   const gesendet = document.getElementById("druck-gesendet");
   const gesendetZeile = document.getElementById("druck-gesendet-zeile");
   const antraege = document.getElementById("druck-antraege");
-  const antragsinfo = document.getElementById("druck-antragsinfo");
   const antragDetails = ["datum", "bearbeiter", "begruendung"].map((name) => ({
     haekchen: document.getElementById(`druck-antrag-${name}`),
     zeile: document.getElementById(`druck-antrag-${name}-zeile`),
@@ -82,17 +80,15 @@
       // Wie die Bestätigung: der Stand gehört zur Planungsliste, nicht zu IServ.
       gesendet.disabled = !ohneIserv;
       gesendetZeile.classList.toggle("gesperrt", !ohneIserv);
-      antragsinfo.disabled = !ohneIserv;
       antraege.classList.toggle("gesperrt", !ohneIserv);
-      const mitAntraegen = ohneIserv && antragsinfo.checked;
       for (const { haekchen, zeile } of antragDetails) {
-        haekchen.disabled = !mitAntraegen;
-        zeile.classList.toggle("disabled", !mitAntraegen);
+        haekchen.disabled = !ohneIserv;
+        zeile.classList.toggle("disabled", !ohneIserv);
       }
     }
   }
   if (iservStand) {
-    for (const feld of [iservStand, bestaetigung, antragsinfo]) feld.addEventListener("change", sperren);
+    for (const feld of [iservStand, bestaetigung]) feld.addEventListener("change", sperren);
   }
 
   // ── Auswahl (nur auf der Übersicht) ───────────────────────────────────────

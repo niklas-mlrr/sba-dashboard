@@ -48,8 +48,10 @@ class Druckauftrag:
 
     ``iserv_stand`` (nur Fach) druckt IServ, wie es ist: ohne die Korrekturen
     der Buchplanung und ohne Bestätigung. Ohne druckt das Fach nur die
-    Planungsdatei (:attr:`aus_planung`), mit ``antraege`` samt Jahreszahlen und
-    Anträgen und mit ``details`` den Anmerkungen zu entschiedenen Anträgen.
+    Planungsdatei (:attr:`aus_planung`), immer samt Jahreszahlen und Anträgen
+    (ein Häkchen „Jahreszahlen“ gibt es seit 2026-12-11 nicht mehr; alte
+    Links mit ``antragsinfo`` drucken einfach so), mit ``details`` die
+    Anmerkungen zu entschiedenen Anträgen.
 
     ``einzeln``: die Seite einer einzelnen Gruppe, nicht die Übersicht - dort
     gibt es kein "Doppelseitig". "Falls nötig" gibt es im Menü nicht mehr
@@ -63,7 +65,6 @@ class Druckauftrag:
     ansicht: Ansicht
     einzeln: bool
     iserv_stand: bool
-    antraege: bool
     bestaetigung: bool
     bis_text: str
     abgabe: date | None
@@ -94,7 +95,6 @@ class Druckauftrag:
             ansicht=ansicht,
             einzeln=einzeln,
             iserv_stand=iserv_stand,
-            antraege=aus_planung and an("antragsinfo"),
             bestaetigung=an("bestaetigung"),
             bis_text=bis_text,
             # Das Abgabedatum kommt als yyyy-mm-dd aus dem Datumsfeld.

@@ -199,8 +199,9 @@ def erzeuge_buecherlisten_pdfs(
     "Planungsbücherliste" (immer Einzahl,
     :data:`~buecherlisten.core.layout.PLANUNG_QUELLE`).
 
-    ``antraege`` (nur Fächer, ohne ``iserv_stand``): die Tabellen tragen die
-    Antragsinformationen der Planung (``app/planungsdruck.py``).
+    ``antraege`` (nur Fächer, ohne ``iserv_stand``): die Tabellen kommen aus
+    der Planung und tragen deren Jahreszahlen (``app/planungsdruck.py``; das
+    Dashboard setzt es ohne IServ-Stand immer).
     ``antrag_angaben`` nennt, was deren Anmerkungen angeben
     („Bearbeitungsdatum“, „Bearbeitender“, „Begründung“); der Absatz vor den
     Tabellen führt sie auf.

@@ -36,10 +36,9 @@ def test_ohne_angaben_druckt_das_fach_die_planungsdatei() -> None:
 
 
 def test_iserv_stand_gilt_nur_beim_fach_und_ohne_planungsangaben() -> None:
-    auftrag = _auftrag(iserv_stand="1", antragsinfo="1", gesendet="1", bestaetigung="1",
+    auftrag = _auftrag(iserv_stand="1", gesendet="1", bestaetigung="1",
                        antrag_datum="1")
     assert auftrag.iserv_stand and not auftrag.aus_planung
-    assert not auftrag.antraege
     assert not auftrag.gesendet
     assert not auftrag.bestaetigung_im_pdf
     assert auftrag.angaben == ()
@@ -54,8 +53,7 @@ def test_leerzeichen_zaehlen_nicht_als_angabe() -> None:
 
 
 def test_antragsangaben_kommen_aus_den_haekchen() -> None:
-    auftrag = _auftrag(antragsinfo="1", antrag_datum="1", antrag_begruendung="1")
-    assert auftrag.antraege
+    auftrag = _auftrag(antrag_datum="1", antrag_begruendung="1")
     assert auftrag.details.datum and auftrag.details.begruendung
     assert not auftrag.details.bearbeiter
     assert auftrag.angaben == auftrag.details.angaben != ()

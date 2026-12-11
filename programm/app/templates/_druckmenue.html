@@ -199,23 +199,23 @@
         </div>
       </div>
 
+      {#
+        Die Jahreszahlen der Anträge stehen ohne IServ-Stand immer im PDF
+        (Vorgabe vom 2026-12-11); wählbar sind nur die Angaben zu entschiedenen
+        Anträgen.
+      #}
       <div class="form-group" id="druck-antraege">
-        <label class="control-label spalte-beschriftung" for="druck-antragsinfo">Anträge:</label>
+        <label class="control-label spalte-beschriftung" for="druck-antrag-datum">Anträge:</label>
         <div class="spalte-inhalt">
-          <div class="checkbox">
-            <label><input type="checkbox" name="antragsinfo" value="1" id="druck-antragsinfo" checked>&nbsp;Jahreszahlen</label>
-            <span class="small help-inline">je Jahrgang, formatiert nach Status</span>
-          </div>
-          <div class="unterueberschrift">&nbsp;Antragsinformationen:</div>
-          <div class="checkbox eingerueckt" id="druck-antrag-datum-zeile">
+          <div class="checkbox" id="druck-antrag-datum-zeile">
             <label><input type="checkbox" name="antrag_datum" value="1" id="druck-antrag-datum" checked>&nbsp;Bearbeitungsdatum</label>
             <span class="small help-inline">wann entschieden</span>
           </div>
-          <div class="checkbox eingerueckt" id="druck-antrag-bearbeiter-zeile">
+          <div class="checkbox" id="druck-antrag-bearbeiter-zeile">
             <label><input type="checkbox" name="antrag_bearbeiter" value="1" id="druck-antrag-bearbeiter" checked>&nbsp;Bearbeitender</label>
             <span class="small help-inline">IServ-Benutzername</span>
           </div>
-          <div class="checkbox eingerueckt" id="druck-antrag-begruendung-zeile">
+          <div class="checkbox" id="druck-antrag-begruendung-zeile">
             <label><input type="checkbox" name="antrag_begruendung" value="1" id="druck-antrag-begruendung" checked>&nbsp;Begründung</label>
             <span class="small help-inline">falls vorhanden</span>
           </div>

@@ -1004,10 +1004,6 @@ html:has(.iserv-modal[open]) { overflow: hidden; }
 }
 .iserv-modal .checkbox.disabled label, .iserv-modal input:disabled { cursor: not-allowed; }
 .iserv-modal .checkbox.disabled { color: #777; }
-/* Zwischenzeile ohne Häkchen ("Antragsinformationen:"): sieht aus wie eine zweite
-   Zeile der Beschriftung darüber - bündig mit deren Text (20px wie das Häkchen,
-   dazu das &nbsp; im Text), ohne eigenen Abstand nach oben. */
-.iserv-modal .unterueberschrift { padding-left: 20px; }
 .iserv-modal .eingerueckt { display: flex; align-items: baseline; margin-left: 20px; }
 .iserv-modal .eingerueckt label { flex: none; }
 .iserv-modal .help-block { display: block; margin: 5px 0 10px; color: #737373; }
@@ -1037,8 +1033,8 @@ html:has(.iserv-modal[open]) { overflow: hidden; }
 .iserv-modal .eingabe-vor { flex: 0 0 22px; }
 .iserv-modal .eingabe-nach { color: #737373; font-size: 85%; }
 .iserv-modal .gesperrt .eingabe-vor, .iserv-modal .gesperrt .eingabe-nach, .iserv-modal .gesperrt .control-label,
-.iserv-modal .gesperrt .checkbox label, .iserv-modal .gesperrt .help-block, .iserv-modal .gesperrt .help-inline,
-.iserv-modal .gesperrt .unterueberschrift { color: #aaa; }
+.iserv-modal .gesperrt .checkbox label, .iserv-modal .gesperrt .help-block,
+.iserv-modal .gesperrt .help-inline { color: #aaa; }
 .iserv-modal .gesperrt .sperrgrund { color: #737373; }
 .iserv-modal .gesperrt input[type="checkbox"] { cursor: not-allowed; }
 

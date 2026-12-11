@@ -80,20 +80,36 @@ def _je_titel(zeilen: list[dict]) -> dict[str, dict]:
     return {zeile["titel"]: zeile for zeile in zeilen}
 
 
-def test_ohne_antraege_nur_was_genehmigt_ist_und_dieses_jahr_gilt(planung):
-    tabellen = fach_tabellen(planung, antraege=False)
+def test_alle_buecher_des_vorjahrs_dieses_und_spaeterer_schuljahre(planung):
+    """Vorgabe vom 2026-12-11: ohne IServ-Stand steht alles da, was es gibt,
+    geben soll oder geben sollte - nur die genehmigt nach dem Vorjahr
+    ausgemusterte geht in die dritte Tabelle."""
+    tabellen = fach_tabellen(planung)
     assert list(tabellen) == ["Chemie", "Physik"]
     leih = _je_titel(tabellen["Chemie"]["leih"])
-    # Offene Ausmusterung nach dem Vorjahr: läuft noch; abgelehnte: bleibt.
-    assert set(leih) == {"Laufend", "Ausmusterung offen", "Ausmusterung abgelehnt"}
-    assert leih["Laufend"]["klasse"] == "5, 6"
-    assert "klasse_teile" not in leih["Laufend"] and not leih["Laufend"].get("stil")
+    assert set(leih) == {"Laufend", "Neu beantragt", "Neu abgelehnt", "Ausmusterung offen",
+                         "Ausmusterung abgelehnt", "Später genehmigt"}
+    assert [z["titel"] for z in tabellen["Chemie"]["ausgemustert"]] == ["Ausgemustert"]
     assert [z["titel"] for z in tabellen["Chemie"]["kauf"]] == ["Kaufbuch"]
     assert leih["Laufend"]["neupreis"] == "20,00 €" and leih["Laufend"]["verlag"] == "Klett"
 
 
+def test_abgelehnte_ausmusterung_von_frueher_laesst_das_buch_stehen():
+    """Eine abgelehnte Ausmusterung gilt nie, auch eine vor dem Vorjahr nicht;
+    ihre Jahreszahl steht nicht mehr da. Eine genehmigte von damals ist vorbei."""
+    planung = Buchplanung(schuljahr=SJ, buecher=(_buch(A, "Bleibt", 5), _buch(B, "Weg", 6)),
+                          planung=(_zeile(A, 5, ausgemustert_nach="2024/2025",
+                                          antrag_ausmusterung=ABGELEHNT),
+                                   _zeile(B, 6, ausgemustert_nach="2024/2025",
+                                          antrag_ausmusterung=GENEHMIGT)))
+    tabellen = fach_tabellen(planung)["Chemie"]
+    (zeile,) = tabellen["leih"]
+    assert (zeile["titel"], zeile["klasse"]) == ("Bleibt", "5")
+    assert tabellen["ausgemustert"] == []
+
+
 def test_mit_antraegen_alle_daten_samt_jahreszahlen(planung):
-    leih = _je_titel(fach_tabellen(planung, antraege=True)["Chemie"]["leih"])
+    leih = _je_titel(fach_tabellen(planung)["Chemie"]["leih"])
     # Die genehmigte Ausmusterung nach dem Vorjahr steht nicht mehr da.
     assert "Ausgemustert" not in leih
     assert leih["Laufend"]["klasse"] == f"5, 6,\n7{NBSP}({EINZUG}ab{NBSP}2026/2027)"
@@ -108,7 +124,7 @@ def test_mit_antraegen_alle_daten_samt_jahreszahlen(planung):
 
 
 def test_offen_ist_grau_und_abgelehnt_durchgestrichen(planung):
-    leih = _je_titel(fach_tabellen(planung, antraege=True)["Chemie"]["leih"])
+    leih = _je_titel(fach_tabellen(planung)["Chemie"]["leih"])
     # Nur die Jahreszahl samt Präfix - der Jahrgang läuft.
     offen = leih["Ausmusterung offen"]
     assert offen["stil"] == "" and ("10", ()) in offen["klasse_teile"]
@@ -119,7 +135,7 @@ def test_offen_ist_grau_und_abgelehnt_durchgestrichen(planung):
 
 
 def test_neues_buch_beantragt_ist_ganz_grau_abgelehnt_ganz_durchgestrichen(planung):
-    leih = _je_titel(fach_tabellen(planung, antraege=True)["Chemie"]["leih"])
+    leih = _je_titel(fach_tabellen(planung)["Chemie"]["leih"])
     assert leih["Neu beantragt"]["stil"] == STIL_GRAU
     assert leih["Neu abgelehnt"]["stil"] == STIL_DURCH
     assert leih["Neu abgelehnt"]["klasse"] == f"9{NBSP}({EINZUG}ab{NBSP}2026/2027)"
@@ -128,14 +144,14 @@ def test_neues_buch_beantragt_ist_ganz_grau_abgelehnt_ganz_durchgestrichen(planu
 def test_von_bis_bricht_nur_vor_bis():
     planung = Buchplanung(schuljahr=SJ, buecher=(_buch(A, "Kurz"),), planung=(
         _zeile(A, 7, eingefuehrt_ab="2027/2028", ausgemustert_nach="2028/2029"),))
-    (zeile,) = fach_tabellen(planung, antraege=True)["Chemie"]["leih"]
+    (zeile,) = fach_tabellen(planung)["Chemie"]["leih"]
     assert zeile["klasse"] == f"7{NBSP}({EINZUG}von{NBSP}2027/2028 bis{NBSP}2028/2029)"
     assert _wrap_lines(zeile["klasse"], 1.0) == [f"7{NBSP}(von{NBSP}2027/2028",
                                                  f"bis{NBSP}2028/2029)"]
 
 
 def test_zellen_tragen_den_stil(planung):
-    leih = _je_titel(fach_tabellen(planung, antraege=True)["Chemie"]["leih"])
+    leih = _je_titel(fach_tabellen(planung)["Chemie"]["leih"])
     klasse, titel, isbn = FACH_LISTE.spalten[0], FACH_LISTE.spalten[1], \
         FACH_LISTE.spalten[3]
     grau = _zelle(leih["Neu beantragt"], titel)
@@ -150,7 +166,7 @@ def test_zellen_tragen_den_stil(planung):
 def test_pdf_mit_antragsinformationen(planung):
     from pypdf import PdfReader
 
-    daten = Buecherdaten(SJ, "Schuljahr 26/27", fach_tabellen(planung, antraege=True))
+    daten = Buecherdaten(SJ, "Schuljahr 26/27", fach_tabellen(planung))
     (pdf,) = erzeuge_buecherlisten_pdfs(daten, antraege=True, zuordnungen=Zuordnungen(
         fkl={}, kollegium={}, aufgabenfeld={}))
     text = "".join(seite.extract_text() for seite in PdfReader(io.BytesIO(pdf.inhalt)).pages)
@@ -165,7 +181,7 @@ def test_antraege_nur_fuer_faecher_ohne_iserv_stand(planung):
 
 
 def test_klasse_bricht_um_wenn_es_zeilen_spart(planung):
-    zeilen = fach_tabellen(planung, antraege=True)["Chemie"]["leih"]
+    zeilen = fach_tabellen(planung)["Chemie"]["leih"]
     lang = {**zeilen[0], "klasse": ", ".join([f"{j}{NBSP}(ab{NBSP}2027/2028)" for j in range(5, 11)])}
     lang.pop("klasse_teile")
     tabelle = render_table([lang], with_fee=True, spalten=FACH_LISTE.spalten)
@@ -175,13 +191,18 @@ def test_klasse_bricht_um_wenn_es_zeilen_spart(planung):
     assert sum(tabelle._colWidths) == pytest.approx(CONTENT_WIDTH)
 
 
-def test_ein_nur_beantragtes_fach_hat_ohne_antraege_leere_tabellen():
-    """Die Fächer sind die des Druckmenüs ohne IServ-Stand - mit und ohne Anträge gleich."""
+def test_ein_nur_beantragtes_fach_steht_mit_seiner_beantragten_buchreihe_da():
     planung = Buchplanung(schuljahr=SJ, buecher=(_buch(A, "Neu"),), planung=(
         _zeile(A, 7, eingefuehrt_ab="2027/2028"),))
-    assert fach_tabellen(planung, antraege=False) == {
-        "Chemie": {"leih": [], "kauf": [], "ausgemustert": []}}
-    assert len(fach_tabellen(planung, antraege=True)["Chemie"]["leih"]) == 1
+    (zeile,) = fach_tabellen(planung)["Chemie"]["leih"]
+    assert zeile["stil"] == STIL_GRAU
+
+
+def test_unlesbares_schuljahr_zeigt_nur_den_genehmigten_stand():
+    planung = Buchplanung(schuljahr="kaputt", buecher=(_buch(A, "Läuft", 5),),
+                          planung=(_zeile(A, 5),))
+    (zeile,) = fach_tabellen(planung)["Chemie"]["leih"]
+    assert zeile["klasse"] == "5" and "klasse_teile" not in zeile
 
 
 def test_jahrgang_mit_jahreszusatz_steht_allein_in_seinen_zeilen():
@@ -190,7 +211,7 @@ def test_jahrgang_mit_jahreszusatz_steht_allein_in_seinen_zeilen():
         _zeile(A, 5), _zeile(A, 6),
         _zeile(A, 7, eingefuehrt_ab="2027/2028", ausgemustert_nach="2028/2029"),
         _zeile(A, 8), _zeile(A, 9)))
-    (zeile,) = fach_tabellen(planung, antraege=True)["Chemie"]["leih"]
+    (zeile,) = fach_tabellen(planung)["Chemie"]["leih"]
     assert zeile["klasse"] == f"5, 6,\n7{NBSP}({EINZUG}von{NBSP}2027/2028 bis{NBSP}2028/2029),\n8, 9"
     # Auch bei viel Platz drei Zeilen; wird es eng, bricht nur der Zusatz weiter um.
     assert _wrap_lines(zeile["klasse"], 500.0) == [
@@ -217,50 +238,49 @@ def test_jahrgang_mit_jahreszusatz_steht_allein_in_seinen_zeilen():
 
 
 def test_ohne_jahreszusatz_kein_erzwungener_umbruch(planung):
-    leih = _je_titel(fach_tabellen(planung, antraege=True)["Chemie"]["leih"])
+    leih = _je_titel(fach_tabellen(planung)["Chemie"]["leih"])
     assert "\n" not in leih["Später genehmigt"]["klasse"]
     planung = Buchplanung(schuljahr=SJ, buecher=(_buch(A, "Ohne", 5, 6),),
                           planung=(_zeile(A, 5), _zeile(A, 6)))
-    (zeile,) = fach_tabellen(planung, antraege=True)["Chemie"]["leih"]
+    (zeile,) = fach_tabellen(planung)["Chemie"]["leih"]
     assert zeile["klasse"] == "5, 6"
 
 
-def _pdf_text(planung: Buchplanung, *, antraege: bool) -> str:
+def _pdf_text(planung: Buchplanung) -> str:
     from pypdf import PdfReader
 
-    daten = Buecherdaten(SJ, "Schuljahr 26/27", fach_tabellen(planung, antraege=antraege))
-    (pdf,) = erzeuge_buecherlisten_pdfs(daten, faecher=["Chemie"], antraege=antraege,
+    daten = Buecherdaten(SJ, "Schuljahr 26/27", fach_tabellen(planung))
+    (pdf,) = erzeuge_buecherlisten_pdfs(daten, faecher=["Chemie"], antraege=True,
                                         zuordnungen=Zuordnungen(fkl={}, kollegium={},
                                                                 aufgabenfeld={}))
     return "".join(seite.extract_text() for seite in PdfReader(io.BytesIO(pdf.inhalt)).pages)
 
 
-@pytest.mark.parametrize("antraege", [False, True])
-def test_ruecklagen_als_letzte_spalte_der_leihbaren_buecher(planung, antraege):
+def test_ruecklagen_als_letzte_spalte_der_leihbaren_buecher(planung):
     """Vorgabe vom 2026-11-10: nur leihbar, nur dieses Fach, nur wenn es eine gibt."""
     planung = Buchplanung(
         schuljahr=planung.schuljahr, buecher=planung.buecher, planung=planung.planung,
         ruecklagen=(Ruecklage(isbn=A, fach="Chemie", anzahl=3),
                     Ruecklage(isbn=A, fach="Physik", anzahl=7),
                     Ruecklage(isbn=D, fach="Chemie", status="gewünscht")))
-    tabellen = fach_tabellen(planung, antraege=antraege)["Chemie"]
+    tabellen = fach_tabellen(planung)["Chemie"]
     leih = _je_titel(tabellen["leih"])
     assert leih["Laufend"]["ruecklage"] == "3"
     assert leih["Ausmusterung offen"]["ruecklage"] == ""
     assert all("ruecklage" not in zeile for zeile in tabellen["kauf"])
-    text = _pdf_text(planung, antraege=antraege)
+    text = _pdf_text(planung)
     assert "Rücklagen" in text or "Rückl." in text
     # Letzte Spalte: die Anzahl steht hinter der Leihgebühr.
     assert "4,00 €\n3\n" in text
 
 
 def test_ohne_ruecklage_keine_spalte(planung):
-    text = _pdf_text(planung, antraege=False)
+    text = _pdf_text(planung)
     assert "Rücklagen" not in text and "Rückl." not in text
 
 
 def test_spalte_heisst_jahrgang(planung):
-    text = _pdf_text(planung, antraege=False)
+    text = _pdf_text(planung)
     assert "Jahrgang" in text and "Klasse" not in text
 
 
@@ -269,8 +289,7 @@ def _ausmusterung(isbn: str, jahrgang: int, *, status: Antragsentscheidung = GEN
     return _zeile(isbn, jahrgang, ausgemustert_nach=nach, antrag_ausmusterung=status, **werte)
 
 
-@pytest.mark.parametrize("antraege", [False, True])
-def test_ausgemustert_nur_wenn_jeder_leihbare_jahrgang_genehmigt_geht(antraege):
+def test_ausgemustert_nur_wenn_jeder_leihbare_jahrgang_genehmigt_geht():
     """Vorgabe vom 2026-11-10: in jedem Jahrgang, in dem die Buchreihe leihbar war."""
     planung = Buchplanung(schuljahr=SJ, buecher=(
         _buch(A, "Ganz weg"), _buch(B, "Halb weg", 6), _buch(C, "Antrag offen"),
@@ -289,7 +308,7 @@ def test_ausgemustert_nur_wenn_jeder_leihbare_jahrgang_genehmigt_geht(antraege):
         _ausmusterung(G, 5, nach="2024/2025"),
         _ausmusterung(H, 5, leihbar=False),
     ), ruecklagen=(Ruecklage(isbn=A, fach="Chemie", anzahl=4),))
-    tabellen = fach_tabellen(planung, antraege=antraege)["Chemie"]
+    tabellen = fach_tabellen(planung)["Chemie"]
     ausgemustert = _je_titel(tabellen["ausgemustert"])
     assert set(ausgemustert) == {"Ganz weg", "Wird Kaufbuch"}
     assert ausgemustert["Ganz weg"]["klasse"] == "5, 6"
@@ -303,7 +322,7 @@ def test_ausgemustert_im_pdf_mit_spalten_der_leihbaren():
     planung = Buchplanung(schuljahr=SJ, buecher=(_buch(A, "Ganz weg"), _buch(B, "Läuft", 5)),
                           planung=(_ausmusterung(A, 5), _zeile(B, 5)),
                           ruecklagen=(Ruecklage(isbn=A, fach="Chemie", anzahl=4),))
-    text = _pdf_text(planung, antraege=False)
+    text = _pdf_text(planung)
     assert "Leihbare Buchreihen" in text and "Selbst anzuschaffende Buchreihen" in text
     _, unten = text.split("Leihbare nach vorigem Schuljahr ausgemusterte Buchreihen")
     assert "Ganz weg" in unten and "Läuft" not in unten
@@ -316,14 +335,14 @@ def test_ausgemustert_im_pdf_mit_spalten_der_leihbaren():
 
 def test_genehmigte_ausmusterung_nach_dem_vorjahr_in_der_dritten_tabelle(planung):
     """Offen oder abgelehnt bleibt die Buchreihe bei den leihbaren."""
-    tabellen = fach_tabellen(planung, antraege=True)["Chemie"]
+    tabellen = fach_tabellen(planung)["Chemie"]
     assert [z["titel"] for z in tabellen["ausgemustert"]] == ["Ausgemustert"]
     assert tabellen["ausgemustert"][0]["klasse"] == "11"
 
 
 def test_ohne_ausgemusterte_keine_dritte_tabelle():
     planung = Buchplanung(schuljahr=SJ, buecher=(_buch(A, "Läuft", 5),), planung=(_zeile(A, 5),))
-    assert "ausgemusterte Buchreihen" not in _pdf_text(planung, antraege=True)
+    assert "ausgemusterte Buchreihen" not in _pdf_text(planung)
 
 
 def _in(fach: str, isbn: str, jahrgang: int, **werte) -> Planungszeile:
@@ -356,7 +375,7 @@ def weiter_planung() -> Buchplanung:
 
 
 def test_weiter_nur_genehmigt_leihbar_ab_diesem_schuljahr(weiter_planung):
-    ausgemustert = _je_titel(fach_tabellen(weiter_planung, antraege=True)["Chemie"]["ausgemustert"])
+    ausgemustert = _je_titel(fach_tabellen(weiter_planung)["Chemie"]["ausgemustert"])
     biologie = ("Biologie", ((f"9{NBSP}(", f"ab{NBSP}2027/2028)"),))
     assert ausgemustert["Zwei Fächer"]["weiter"] == (biologie, ("Physik", (("7, 8", ""),)))
     assert ausgemustert["Ein Fach"]["weiter"] == (
@@ -369,7 +388,7 @@ def test_weiter_nur_genehmigt_leihbar_ab_diesem_schuljahr(weiter_planung):
 def test_weiter_sterne_und_buendige_erklaerung(weiter_planung):
     from buecherlisten.core.layout import _weiter_sterne
 
-    zeilen = fach_tabellen(weiter_planung, antraege=False)["Chemie"]["ausgemustert"]
+    zeilen = fach_tabellen(weiter_planung)["Chemie"]["ausgemustert"]
     markiert, weiter = _weiter_sterne(zeilen)
     klassen = {z["titel"]: z["klasse"] for z in markiert}
     assert klassen["Nirgends"] == "5"
@@ -378,7 +397,7 @@ def test_weiter_sterne_und_buendige_erklaerung(weiter_planung):
     assert (klassen["Ein Fach"], klassen["Zwei Fächer"], klassen["Wie zwei"]) == (
         f"5{NBSP}*", f"5, 6{NBSP}**", f"6{NBSP}***")
     assert [stern for stern, _ in weiter] == ["*", "**", "***"]
-    text = _pdf_text(weiter_planung, antraege=False)
+    text = _pdf_text(weiter_planung)
     unten = text.split("ausgemusterte Buchreihen")[1]
     # Je weiteres Fach eine Zeile; „weiterhin leihbar in“ nur in der ersten.
     assert unten.count("weiterhin leihbar in") == 3
@@ -394,7 +413,7 @@ def test_weiter_mehrere_zusaetze_je_jahrgang():
         _in("Physik", A, 8, ausgemustert_nach="2027/2028", antrag_ausmusterung=GENEHMIGT),
         _in("Physik", A, 8, eingefuehrt_ab="2029/2030"),
     ))
-    (zeile,) = fach_tabellen(planung, antraege=False)["Chemie"]["ausgemustert"]
+    (zeile,) = fach_tabellen(planung)["Chemie"]["ausgemustert"]
     assert zeile["weiter"] == (("Physik", (
         (f"7{NBSP}(", f"bis{NBSP}2027/2028, ab{NBSP}2029/2030),"),
         (f"8{NBSP}(", f"bis{NBSP}2027/2028)"))),)
@@ -410,7 +429,7 @@ def test_weiter_jahrgang_mit_zusatz_allein_und_buendig():
         _in("Physik", A, 7, eingefuehrt_ab="2027/2028", ausgemustert_nach="2028/2029",
             antrag_einfuehrung=GENEHMIGT, antrag_ausmusterung=GENEHMIGT),
         _in("Physik", A, 8), _in("Physik", A, 9)))
-    (zeile,) = fach_tabellen(planung, antraege=False)["Chemie"]["ausgemustert"]
+    (zeile,) = fach_tabellen(planung)["Chemie"]["ausgemustert"]
     ((fach, gruppen),) = zeile["weiter"]
     assert gruppen == (("5, 6,", ""), (f"7{NBSP}(", f"von{NBSP}2027/2028 bis{NBSP}2028/2029),"),
                        ("8, 9", ""))
@@ -459,7 +478,7 @@ def anmerkungs_planung() -> Buchplanung:
 
 
 def test_anmerkungen_sortiert_und_jahrgang_nur_einmal(anmerkungs_planung):
-    tabellen = fach_tabellen(anmerkungs_planung, antraege=True, details=ALLE_DETAILS)["Chemie"]
+    tabellen = fach_tabellen(anmerkungs_planung, details=ALLE_DETAILS)["Chemie"]
     leih = _je_titel(tabellen["leih"])
     am5, am6 = "am 05.11.2026", "am 06.11.2026"
     durch_m, durch_e = "durch max.mustermann", "durch erika.musterfrau"
@@ -490,7 +509,7 @@ def test_vom_system_genehmigte_antraege_haben_keine_anmerkung():
         _zeile(A, 6, eingefuehrt_ab=SJ, antrag_einfuehrung=_entschieden("genehmigt"),
                ausgemustert_nach="2027/2028", antrag_ausmusterung=system),
     ))
-    leih = _je_titel(fach_tabellen(planung, antraege=True, details=ALLE_DETAILS)["Chemie"]["leih"])
+    leih = _je_titel(fach_tabellen(planung, details=ALLE_DETAILS)["Chemie"]["leih"])
     assert leih["Neu aus IServ"]["anmerkungen"] == (
         ("Jahrgang", "6", "Einführung", SJ, "genehmigt", "am 05.11.2026",
          "durch max.mustermann", ""),
@@ -498,13 +517,13 @@ def test_vom_system_genehmigte_antraege_haben_keine_anmerkung():
 
 
 def test_anmerkungen_nur_mit_dem_angehakten(anmerkungs_planung):
-    nur_datum = _je_titel(fach_tabellen(anmerkungs_planung, antraege=True, details=Antragsdetails(
+    nur_datum = _je_titel(fach_tabellen(anmerkungs_planung, details=Antragsdetails(
         datum=True))["Chemie"]["leih"])
     assert nur_datum["Ohne Begründung"]["anmerkungen"] == (
         ("Jahrgang", "10", "Einführung", "2027/2028", "genehmigt", "am 05.11.2026"),)
     # Nur „Begründung“: ein Antrag ohne Begründung fehlt, eine Buchreihe ohne
     # einen solchen hat keine Anmerkungen; der Jahrgang steht im ersten, der bleibt.
-    begruendung = fach_tabellen(anmerkungs_planung, antraege=True,
+    begruendung = fach_tabellen(anmerkungs_planung,
                                 details=Antragsdetails(begruendung=True))["Chemie"]
     leih = _je_titel(begruendung["leih"])
     assert "anmerkungen" not in leih["Ohne Begründung"]
@@ -512,11 +531,8 @@ def test_anmerkungen_nur_mit_dem_angehakten(anmerkungs_planung):
     assert "anmerkungen" not in _je_titel(begruendung["kauf"])["Kaufbuch"]
 
 
-@pytest.mark.parametrize(("antraege", "details"), [
-    (True, Antragsdetails()), (False, ALLE_DETAILS)])
-def test_ohne_haekchen_oder_antragsinformationen_keine_anmerkungen(
-        anmerkungs_planung, antraege, details):
-    tabellen = fach_tabellen(anmerkungs_planung, antraege=antraege, details=details)["Chemie"]
+def test_ohne_haekchen_keine_anmerkungen(anmerkungs_planung):
+    tabellen = fach_tabellen(anmerkungs_planung, details=Antragsdetails())["Chemie"]
     assert not any("anmerkungen" in zeile for zeilen in tabellen.values() for zeile in zeilen)
 
 
@@ -548,7 +564,7 @@ def test_anmerkungen_buendig_und_begruendung_haengend():
 
 
 def test_anmerkungen_in_der_zeile_der_buchreihe(anmerkungs_planung):
-    leih = fach_tabellen(anmerkungs_planung, antraege=True, details=ALLE_DETAILS)["Chemie"]["leih"]
+    leih = fach_tabellen(anmerkungs_planung, details=ALLE_DETAILS)["Chemie"]["leih"]
     tabelle = render_table(leih, with_fee=True, spalten=FACH_LISTE.spalten)
     # Kopf, je Buchreihe ihre Zeile und darunter die Anmerkungen.
     assert len(tabelle._cellvalues) == 1 + 2 * len(leih)
@@ -566,7 +582,7 @@ def _pdf_text_mit(planung: Buchplanung, details: Antragsdetails) -> str:
     from pypdf import PdfReader
 
     daten = Buecherdaten(SJ, "Schuljahr 26/27",
-                         fach_tabellen(planung, antraege=True, details=details))
+                         fach_tabellen(planung, details=details))
     (pdf,) = erzeuge_buecherlisten_pdfs(daten, faecher=["Chemie"], antraege=True,
                                         zuordnungen=Zuordnungen(fkl={}, kollegium={},
                                                                 aufgabenfeld={}))
@@ -575,16 +591,16 @@ def _pdf_text_mit(planung: Buchplanung, details: Antragsdetails) -> str:
 
 # ── Texte vor den Tabellen und Prüfauftrag (Vorgabe vom 2026-11-23) ──────────
 
-def _text(planung: Buchplanung, *, antraege: bool, pruefen: bool = False,
+def _text(planung: Buchplanung, *, pruefen: bool = False,
           details: Antragsdetails = KEINE_DETAILS, rueckgabe_bis: str | None = None,
           rueckgabe_an: str | None = None) -> str:
     """Der Text der Chemie-PDF in einer Zeile (pypdf bricht Zeilen anders um)."""
     from pypdf import PdfReader
 
     daten = Buecherdaten(SJ, "Schuljahr 26/27",
-                         fach_tabellen(planung, antraege=antraege, details=details))
+                         fach_tabellen(planung, details=details))
     (pdf,) = erzeuge_buecherlisten_pdfs(
-        daten, faecher=["Chemie"], antraege=antraege, bestaetigung=pruefen,
+        daten, faecher=["Chemie"], antraege=True, bestaetigung=pruefen,
         antrag_angaben=details.angaben, rueckgabe_bis=rueckgabe_bis, rueckgabe_an=rueckgabe_an,
         zuordnungen=Zuordnungen(fkl={}, kollegium={}, aufgabenfeld={}))
     return " ".join(
@@ -592,17 +608,17 @@ def _text(planung: Buchplanung, *, antraege: bool, pruefen: bool = False,
 
 
 def test_ohne_pruefen_nennt_die_einleitung_die_buchreihen_als_derzeit_vorgesehen(planung):
-    text = _text(planung, antraege=False)
+    text = _text(planung)
     assert ("Folgende Buchreihen sind derzeit für das Fach Chemie im Schuljahr 26/27 "
             "vorgesehen.") in text
     # Nur noch der Einleitungssatz, keine Sätze zu den Tabellen.
     assert "gesondert in der" not in text and "Aufgeführt ist" not in text
     assert "Bitte prüfen" not in text and "Hiermit" not in text
-    assert "Jahreszahlen" not in text and "Anmerkungen" not in text
+    assert "Anmerkungen" not in text
 
 
 def test_mit_antragsinformationen_erklaert_ein_absatz_die_jahreszahlen(planung):
-    text = _text(planung, antraege=True)
+    text = _text(planung)
     assert "Die Jahreszahlen in Klammern hinter einem Jahrgang" in text
     assert "durchgestrichene Anträge wurden abgelehnt" in text
     assert "Schwarz dargestellte Anträge sind genehmigt" in text
@@ -613,23 +629,23 @@ def test_mit_antragsinformationen_erklaert_ein_absatz_die_jahreszahlen(planung):
 
 
 def test_antragsdetails_haben_einen_eigenen_absatz(anmerkungs_planung):
-    text = _text(anmerkungs_planung, antraege=True, details=ALLE_DETAILS)
+    text = _text(anmerkungs_planung, details=ALLE_DETAILS)
     assert ("Zu bereits entschiedenen Anträgen stehen unter einer Buchreihe das "
             "Bearbeitungsdatum, der Bearbeitende und, falls vorhanden, eine Begründung zur "
             "Genehmigung bzw. Ablehnung.") in text
     assert text.index("Zu bereits entschiedenen Anträgen") < text.rindex("Leihbare Buchreihen")
-    datum_und_name = _text(anmerkungs_planung, antraege=True,
+    datum_und_name = _text(anmerkungs_planung,
                            details=Antragsdetails(datum=True, bearbeiter=True))
     assert ("Zu bereits entschiedenen Anträgen stehen unter einer Buchreihe das "
             "Bearbeitungsdatum und der Bearbeitende.") in datum_und_name
-    nur_datum = _text(anmerkungs_planung, antraege=True, details=Antragsdetails(datum=True))
+    nur_datum = _text(anmerkungs_planung, details=Antragsdetails(datum=True))
     assert ("Zu bereits entschiedenen Anträgen steht unter einer Buchreihe das "
             "Bearbeitungsdatum.") in nur_datum
-    nur_grund = _text(anmerkungs_planung, antraege=True,
+    nur_grund = _text(anmerkungs_planung,
                       details=Antragsdetails(begruendung=True))
     assert ("Zu bereits entschiedenen Anträgen steht unter einer Buchreihe, falls vorhanden, "
             "eine Begründung zur Genehmigung bzw. Ablehnung.") in nur_grund
-    ohne = _text(anmerkungs_planung, antraege=True)
+    ohne = _text(anmerkungs_planung)
     assert "Zu bereits entschiedenen Anträgen" not in ohne
 
 
@@ -637,7 +653,7 @@ def test_antragsdetails_haben_einen_eigenen_absatz(anmerkungs_planung):
 def test_absatz_zu_anmerkungen_nennt_auch_mit_pruefen_nur_das_angehakte(anmerkungs_planung, pruefen):
     """Das Sammel-PDF mit Prüfauftrag baut die Fächer anderswo als das ohne:
     auch dort zählen nur die gewählten Angaben (nicht „Bearbeitender“)."""
-    text = _text(anmerkungs_planung, antraege=True, pruefen=pruefen,
+    text = _text(anmerkungs_planung, pruefen=pruefen,
                  details=Antragsdetails(datum=True, begruendung=True))
     assert ("stehen unter einer Buchreihe das Bearbeitungsdatum und, falls vorhanden, eine "
             "Begründung zur Genehmigung bzw. Ablehnung.") in text
@@ -645,11 +661,11 @@ def test_absatz_zu_anmerkungen_nennt_auch_mit_pruefen_nur_das_angehakte(anmerkun
 
 
 def test_ruecklagenhinweis_nur_mit_spalte_und_als_wunsch(planung):
-    assert "Die Spalte Rücklagen" not in _text(planung, antraege=False)
+    assert "Die Spalte Rücklagen" not in _text(planung)
     mit = Buchplanung(schuljahr=planung.schuljahr, buecher=planung.buecher,
                       planung=planung.planung,
                       ruecklagen=(Ruecklage(isbn=A, fach="Chemie", anzahl=3),))
-    text = _text(mit, antraege=False)
+    text = _text(mit)
     assert ("Die Spalte Rücklagen gibt die Anzahl der Exemplare an, die die Fachschaft Chemie "
             "von der jeweiligen Buchreihe nach deren Ausmusterung behalten möchte") in text
     assert "anstatt dass sie entsorgt werden" in text
@@ -659,7 +675,7 @@ def test_ruecklagenhinweis_nur_mit_spalte_und_als_wunsch(planung):
 
 
 def test_pruefen_hat_den_pruefauftrag_und_immer_die_ruecklagenspalte(planung):
-    text = _text(planung, antraege=False, pruefen=True)
+    text = _text(planung, pruefen=True)
     assert "Bitte prüfen Sie als Fachkonferenzleitung Chemie im Namen der Fachschaft Chemie" in text
     assert "Folgende Buchreihen" not in text
     assert ("die folgende Bücherliste Chemie, das heißt die durch ihre ISBN beschriebenen "
@@ -679,7 +695,7 @@ def test_pruefen_hat_den_pruefauftrag_und_immer_die_ruecklagenspalte(planung):
             "Anzahl der Jahrgänge, für die die Buchreihe vorgesehen ist.") in text
     assert (text.index("in die Planung einfließen") < text.index("Da ein Buch durch seine ISBN")
             < text.index("Die Spalte Rücklagen") < text.rindex("Leihbare Buchreihen"))
-    assert "Da ein Buch" not in _text(planung, antraege=False)
+    assert "Da ein Buch" not in _text(planung)
     leih = text.rsplit("Leihbare Buchreihen", 1)[1].split("Selbst anzuschaffende Buchreihen")[0]
     assert "Rückl" in leih
     # Beim Kaufbuch gibt es keine Rücklage.
@@ -688,9 +704,10 @@ def test_pruefen_hat_den_pruefauftrag_und_immer_die_ruecklagenspalte(planung):
 
 
 def test_pruefen_endet_mit_genehmigung_oder_antrag_auf_aenderungen(planung):
-    text = _text(planung, antraege=False, pruefen=True)
+    text = _text(planung, pruefen=True)
     ende = text[text.index("Hiermit erkläre ich"):]
-    assert ("im Namen der Fachschaft Chemie, dass die oben aufgeführte Bücherliste Chemie, "
+    # Die Tabellen füllen hier die erste Seite: die Bestätigung steht umseitig.
+    assert ("im Namen der Fachschaft Chemie, dass die umseitig aufgeführte Bücherliste Chemie, "
             "das heißt die durch ihre ISBN beschriebenen Buchreihen und deren zugeordnete "
             "Jahrgänge, für das Schuljahr 26/27 ...") in ende
     assert ("in der vorliegenden Form genehmigt wird und an die Schüler übermittelt werden "
@@ -710,13 +727,15 @@ def eine_buchreihe() -> Buchplanung:
 
 
 def test_bei_einer_buchreihe_steht_die_einzahl(eine_buchreihe):
-    text = _text(eine_buchreihe, antraege=False)
+    text = _text(eine_buchreihe)
     assert ("Folgende Buchreihe ist derzeit für das Fach Chemie im Schuljahr 26/27 "
             "vorgesehen.") in text
+    # Ohne Zusatz hinter einem Jahrgang auch kein Absatz zu den Jahreszahlen.
+    assert "Jahreszahlen" not in text
 
 
 def test_bei_einem_buch_steht_der_pruefauftrag_in_der_einzahl(eine_buchreihe):
-    text = _text(eine_buchreihe, antraege=False, pruefen=True)
+    text = _text(eine_buchreihe, pruefen=True)
     assert ("die folgende Bücherliste Chemie, das heißt die durch ihre ISBN beschriebene "
             "Buchreihe und deren zugeordneter Jahrgang, für das Schuljahr 26/27.") in text
     ende = text[text.index("Hiermit erkläre ich"):]
@@ -728,7 +747,7 @@ def test_bei_einem_buch_steht_der_pruefauftrag_in_der_einzahl(eine_buchreihe):
 def test_bei_einer_buchreihe_mit_mehreren_jahrgaengen_steht_die_mehrzahl_der_jahrgaenge():
     planung = Buchplanung(schuljahr=SJ, buecher=(_buch(A, "Laufend", 5, 6),),
                           planung=(_zeile(A, 5), _zeile(A, 6)))
-    text = _text(planung, antraege=False, pruefen=True)
+    text = _text(planung, pruefen=True)
     assert "beschriebene Buchreihe und deren zugeordnete Jahrgänge, für das Schuljahr" in text
 
 
@@ -740,7 +759,7 @@ def test_bei_einer_buchreihe_mit_mehreren_jahrgaengen_steht_die_mehrzahl_der_jah
      "und geben Sie die unterschriebene Bücherliste bis zum 08.10.2026 an Ml zurück."),
 ])
 def test_pruefauftrag_nennt_rueckgabedatum_und_kuerzel_soweit_vorhanden(planung, bis, an, erwartet):
-    text = _text(planung, antraege=False, pruefen=True, rueckgabe_bis=bis, rueckgabe_an=an)
+    text = _text(planung, pruefen=True, rueckgabe_bis=bis, rueckgabe_an=an)
     assert f"Jahrgänge, …) {erwartet}" in text
 
 

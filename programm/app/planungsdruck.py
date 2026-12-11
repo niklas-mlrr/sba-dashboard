@@ -4,23 +4,23 @@ Ohne „IServ-Stand benutzen“ druckt die Fach-PDF nur die Planungsdatei; IServ
 liefert dann nur noch Schuljahr und Schulanschrift. Gibt es keine Datei, lässt
 sich das Druckmenü der Fächer gar nicht öffnen (``app/api/buecherliste.py``).
 
-* **Ohne Antragsinformationen** steht nur, was genehmigt ist und in diesem
-  Schuljahr gilt - der entschiedene Stand, gegen den auch die Fach-Ansicht mit
-  IServ vergleicht (:func:`~buecherlisten.planung.farben.entschiedener_stand`):
-  eine offene oder abgelehnte Einführung fehlt, eine offene oder abgelehnte
-  Ausmusterung nach dem Vorjahr lässt das Buch stehen. Genehmigte spätere
-  Änderungen fehlen auch - ohne Jahreszahl sähen sie aus, als gälten sie schon.
-* **Mit Antragsinformationen** stehen dieselben Einträge wie in der
-  Fach-Ansicht, hinter jedem Jahrgang der Zusatz mit den Jahreszahlen
-  (:mod:`~buecherlisten.planung.zusatz`, z. B. „7 (ab 2027/2028)“). Eine
-  Jahreszahl mit offenem Antrag ist samt Präfix („ab“, „bis“, „von“) grau, mit
-  abgelehntem durchgestrichen. Gibt es einen Jahrgang nur wegen offener
-  Einführungen, ist der ganze Jahrgang grau, nur wegen abgelehnter
-  durchgestrichen; gilt das für jeden Jahrgang der Zeile (neues Buch beantragt
-  bzw. abgelehnt), die ganze Zeile. Eine genehmigte Ausmusterung nach dem
-  Vorjahr steht nicht mehr da: durchgestrichen heißt im PDF „abgelehnt“.
+Es stehen alle Einträge der Fach-Ansicht da: was im Vorjahr leihbar war und
+dessen Ausmusterung nach dem Vorjahr offen oder abgelehnt ist, was es in
+diesem oder einem späteren Schuljahr gibt, geben soll (offen) oder geben
+sollte (abgelehnt). Hinter jedem Jahrgang steht der Zusatz mit den
+Jahreszahlen (:mod:`~buecherlisten.planung.zusatz`, z. B. „7 (ab 2027/2028)“;
+Vorgabe vom 2026-12-11, bis dahin nur mit dem Häkchen „Jahreszahlen“):
+offene und abgelehnte Anträge ab der Ausmusterung nach dem Vorjahr und der
+Einführung zu diesem Schuljahr, genehmigte erst ab der Ausmusterung nach
+diesem und der Einführung zum nächsten Schuljahr. Eine Jahreszahl mit offenem
+Antrag ist samt Präfix („ab“, „bis“, „von“) grau, mit abgelehntem
+durchgestrichen. Gibt es einen Jahrgang nur wegen offener Einführungen, ist
+der ganze Jahrgang grau, nur wegen abgelehnter durchgestrichen; gilt das für
+jeden Jahrgang der Zeile (neues Buch beantragt bzw. abgelehnt), die ganze
+Zeile. Eine genehmigte Ausmusterung nach dem Vorjahr steht nicht mehr da,
+sondern in der dritten Tabelle: durchgestrichen heißt im PDF „abgelehnt“.
 
-Die Spalte „Jahrgang“ darf mit Antragsinformationen umbrechen, aber nur an
+Die Spalte „Jahrgang“ darf umbrechen, aber nur an
 Leerzeichen und nie zwischen Jahrgang und erster Jahreszahl oder zwischen
 Präfix und Jahreszahl: dort stehen geschützte Leerzeichen (``\\xa0``), die
 ``buecherlisten.core.layout`` beim Messen wie reportlab beim Setzen als Teil
@@ -33,8 +33,9 @@ weiter (:data:`~buecherlisten.core.layout.EINZUG`, Vorgabe vom 2026-11-10).
 Die dritte Tabelle, „Leihbare nach vorigem Schuljahr ausgemusterte
 Buchreihen“ (``ausgemustert``, Vorgabe vom 2026-11-10), hat die Buchreihen,
 die in diesem Fach in jedem Jahrgang, in dem sie im Vorjahr leihbar waren,
-nach dem Vorjahr genehmigt ausgemustert werden - mit und ohne
-Antragsinformationen gleich, mit diesen Jahrgängen und ohne Zusatz. Wird die
+nach dem Vorjahr genehmigt ausgemustert werden, mit diesen Jahrgängen und
+ohne Zusatz. Selbst anzuschaffende fehlen: es geht um die Rücklagen, und die
+gibt es nur bei leihbaren. Wird die
 Buchreihe im Fach ab diesem Schuljahr oder später wieder leihbar eingeführt
 (und das nicht abgelehnt), geht sie nicht; sie fehlt dann hier. Ist sie in
 anderen Fächern für dieses Schuljahr oder ein späteres genehmigt leihbar
@@ -48,8 +49,8 @@ Leihbare Buchreihen beider Tabellen tragen die Rücklage ihrer Fachschaft
 Tabelle eine, bekommt diese Tabelle die Spalte „Rücklagen“ als letzte (Vorgabe
 vom 2026-11-10).
 
-Anmerkungen zu Anträgen (Vorgabe vom 2026-11-12): Mit Antragsinformationen
-und mindestens einem der Häkchen „Bearbeitungsdatum“, „Bearbeitender“,
+Anmerkungen zu Anträgen (Vorgabe vom 2026-11-12): Mit mindestens einem der
+Häkchen „Bearbeitungsdatum“, „Bearbeitender“,
 „Begründung“ (:class:`Antragsdetails`) trägt jede Buchreihe aller drei
 Tabellen ``anmerkungen``: je genehmigtem oder abgelehntem Antrag ihrer
 Planungszeilen (Fach, ISBN, „leihbar“) eine Zeile mit den Zellen „Jahrgang“, Jahrgang,
@@ -217,11 +218,12 @@ def _einfuehrung(zeile: Planungszeile, jetzt: int) -> str | None:
 
 def _lebt(zeile: Planungszeile, jetzt: int) -> bool:
     """Gilt die Zeile dieses Schuljahr oder später? Eine abgelehnte Ausmusterung
-    gilt nicht, eine offene nach dem Vorjahr hält das Buch noch."""
+    gilt nie, auch keine von früher; eine offene nach dem Vorjahr hält das Buch
+    noch."""
     ende = zeile.ende
-    if ende is None or ende >= jetzt:
-        return True
     status = zeile.antrag_ausmusterung.status
+    if ende is None or ende >= jetzt or status == ANTRAG_ABGELEHNT:
+        return True
     return ende == jetzt - 1 and status != ANTRAG_GENEHMIGT
 
 
@@ -423,34 +425,31 @@ def _ruecklage(planung: Buchplanung, isbn: str, fach: str) -> str:
     return str(ruecklage.anzahl) if ruecklage and ruecklage.anzahl else ""
 
 
-def fach_tabellen(planung: Buchplanung, *, antraege: bool,
+def fach_tabellen(planung: Buchplanung, *,
                   details: Antragsdetails = KEINE_DETAILS) -> dict[str, dict[str, list[dict]]]:
     """Fach -> {"leih": [...], "kauf": [...], "ausgemustert": [...]}, sortiert
     nach Jahrgängen und Titel.
 
-    Mit ``antraege`` und gewählten ``details`` trägt jede Zeile
-    ``anmerkungen`` (Modulkopf); ohne ``antraege`` wirken ``details`` nicht.
+    Mit gewählten ``details`` trägt jede Zeile ``anmerkungen`` (Modulkopf).
 
-    Die Fächer sind immer die der Datei mit Anträgen: so viele, wie das
-    Druckmenü ohne IServ-Stand zur Wahl stellt. Ein Fach, das ohne
-    Antragsinformationen nichts Genehmigtes hat (nur beantragt), bekommt leere
-    Tabellen; eines, das es nur in IServ gibt, keine. Ein Fach, dessen
+    Die Fächer sind die der Datei, so viele, wie das Druckmenü ohne IServ-Stand
+    zur Wahl stellt; eines, das es nur in IServ gibt, fehlt. Ein Fach, dessen
     Buchreihen alle ausgemustert sind, steht nur mit ``ausgemustert`` da. Ein
     Fach ohne Buchreihe („Fach hinzufügen“) hat leere Tabellen und die
     gewohnten Texte (Vorgabe vom 2026-12-05).
+
+    Ist das Schuljahr der Datei unlesbar, lässt sich nichts auf es beziehen:
+    dann steht nur der genehmigte Stand da, ohne Jahreszahlen.
     """
     jetzt = _jahr(planung.schuljahr)
-    alle = _mit_antraegen(planung, jetzt) if jetzt is not None else _ohne_antraege(planung)
-    if antraege and jetzt is not None:
-        werte = alle
-    else:
-        antraege = False
-        werte = _ohne_antraege(planung)
+    antraege = jetzt is not None
+    werte = _mit_antraegen(planung, jetzt) if jetzt is not None else _ohne_antraege(planung)
+
     def leer() -> dict[str, list[dict]]:
         return {"leih": [], "kauf": [], "ausgemustert": []}
 
     je_buchreihe: dict[tuple[str, str, bool], list[Planungszeile]] = defaultdict(list)
-    if antraege and jetzt is not None and details.gewaehlt:
+    if jetzt is not None and details.gewaehlt:
         for planungszeile in planung.planung:
             je_buchreihe[(planungszeile.fach, planungszeile.isbn,
                           planungszeile.leihbar)].append(planungszeile)
@@ -461,7 +460,7 @@ def fach_tabellen(planung: Buchplanung, *, antraege: bool,
         anmerkungen = _anmerkungen(je_buchreihe[schluessel], jetzt, details)
         return {**zeile, "anmerkungen": anmerkungen} if anmerkungen else zeile
 
-    tabellen: dict[str, dict[str, list[dict]]] = {fach: leer() for fach, _, _ in alle}
+    tabellen: dict[str, dict[str, list[dict]]] = {fach: leer() for fach, _, _ in werte}
     for ohne_buch in planung.leere_faecher:
         tabellen.setdefault(ohne_buch.fach, leer())
     for (fach, isbn, leihbar), eintraege in werte.items():

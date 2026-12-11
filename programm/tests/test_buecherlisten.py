@@ -516,7 +516,7 @@ def test_individuell_mit_allen_optionen(seiten: TestClient, erzeuger: _Erzeuger)
         "faecher": ["Chemie", "Mathematik"], "modus": "aufgabenfeld", "bestaetigung": True,
         "rueckgabe_bis": "08.10.2026", "rueckgabe_an": "Ml",
         "doppelseitig": True, "iserv_stand": False,
-        "antraege": False, "antrag_angaben": (),
+        "antraege": True, "antrag_angaben": (),
     }
 
 
@@ -629,43 +629,47 @@ def test_ohne_iserv_stand_druckt_das_fach_die_planungsdatei(
     planungsdatei["planung"] = _planung("Chemie", "Physik")
     assert _drucken(seiten, [("faecher_auswahl", "alle")]).status_code == 200
     (aufruf,) = erzeuger.aufrufe
-    assert aufruf["iserv_stand"] is False and aufruf["antraege"] is False
+    assert aufruf["iserv_stand"] is False and aufruf["antraege"] is True
     assert aufruf["faecher"] == ["Chemie", "Physik"]
     assert erzeuger.korrekturen == [None]
     (daten,) = erzeuger.daten
     assert daten.je_fach["Physik"]["leih"][0]["titel"] == "Physikbuch"
 
 
-def test_antragsinformationen_gehen_an_das_pdf(seiten: TestClient, erzeuger: _Erzeuger):
+def test_ohne_iserv_stand_stehen_die_jahreszahlen_immer_im_pdf(
+    seiten: TestClient, erzeuger: _Erzeuger,
+):
+    """Vorgabe vom 2026-12-11: kein Häkchen „Jahreszahlen“ mehr; ein alter
+    Link mit ``antragsinfo`` ändert nichts."""
     _anmelden(seiten)
+    _drucken(seiten, [("faecher_auswahl", "alle")])
     _drucken(seiten, [("faecher_auswahl", "alle"), ("antragsinfo", "1")])
-    _drucken(seiten, [("faecher_auswahl", "alle"), ("antragsinfo", "1"), ("iserv_stand", "1")])
-    assert [a["antraege"] for a in erzeuger.aufrufe] == [True, False]
+    _drucken(seiten, [("faecher_auswahl", "alle"), ("iserv_stand", "1")])
+    assert [a["antraege"] for a in erzeuger.aufrufe] == [True, True, False]
     assert "klasse_teile" in erzeuger.daten[0].je_fach["Chemie"]["leih"][0]
 
 
 def test_haekchen_der_antragsinformationen_gehen_an_die_tabellen(
     seiten: TestClient, erzeuger: _Erzeuger, monkeypatch,
 ):
-    """Vorgabe vom 2026-11-12: Bearbeitungsdatum, Bearbeitender, Begründung -
-    nur zusammen mit „Antragsinformationen“."""
+    """Vorgabe vom 2026-11-12: Bearbeitungsdatum, Bearbeitender, Begründung."""
     from app.api import buecherliste as modul
     from app.planungsdruck import KEINE_DETAILS, Antragsdetails
 
-    gesehen: list[tuple[bool, Antragsdetails]] = []
+    gesehen: list[Antragsdetails] = []
     echt = modul.fach_tabellen
 
-    def fach_tabellen(planung, *, antraege, details=KEINE_DETAILS):
-        gesehen.append((antraege, details))
-        return echt(planung, antraege=antraege, details=details)
+    def fach_tabellen(planung, *, details=KEINE_DETAILS):
+        gesehen.append(details)
+        return echt(planung, details=details)
 
     monkeypatch.setattr(modul, "fach_tabellen", fach_tabellen)
     _anmelden(seiten)
-    _drucken(seiten, [("faecher_auswahl", "alle"), ("antragsinfo", "1"),
+    _drucken(seiten, [("faecher_auswahl", "alle"),
                       ("antrag_datum", "1"), ("antrag_begruendung", "1")])
     _drucken(seiten, [("faecher_auswahl", "alle"), ("antrag_bearbeiter", "1")])
-    assert gesehen == [(True, Antragsdetails(datum=True, begruendung=True)),
-                       (False, Antragsdetails(bearbeiter=True))]
+    assert gesehen == [Antragsdetails(datum=True, begruendung=True),
+                       Antragsdetails(bearbeiter=True)]
     # Der Absatz zu den Anmerkungen nennt nur, was angehakt ist, in dieser Reihenfolge.
     assert [a["antrag_angaben"] for a in erzeuger.aufrufe] == [
         ("Bearbeitungsdatum", "Begründung"), ("Bearbeitender",)]

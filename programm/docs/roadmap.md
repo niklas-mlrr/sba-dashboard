@@ -398,6 +398,20 @@ nach dem Vorjahr, Einführung ab diesem Schuljahr) eine Anmerkung „Jahrgang
 <Signatur> Begründung: <Text>“, bündig untereinander, nur mit dem
 Angehakten (``app/planungsdruck.py``).
 
+**Geändert am 2026-12-11: das Häkchen „Jahreszahlen“ ist weg** (Vorgabe
+Niklas). Das Fach-PDF ohne IServ-Stand nutzt immer die ganze Tabelle: alles,
+was im Vorjahr leihbar war, was es in diesem oder einem späteren Schuljahr
+gibt, geben soll (offen) oder geben sollte (abgelehnt). Jahreszahlen stehen
+bei offenen und abgelehnten Anträgen ab der Ausmusterung nach dem Vorjahr und
+der Einführung zu diesem Schuljahr, bei genehmigten erst ab der Ausmusterung
+nach diesem und der Einführung zum nächsten Schuljahr; das war schon die
+Regel mit Häkchen. Genehmigt nach dem Vorjahr ausgemusterte leihbare
+Buchreihen bleiben in der dritten Tabelle (wegen der Rücklagen; selbst
+anzuschaffende fehlen dort). Unter „Anträge:“ stehen nur noch
+Bearbeitungsdatum, Bearbeitender und Begründung. Dabei behoben: eine
+abgelehnte Ausmusterung von vor dem Vorjahr ließ das Buch aus der Liste
+fallen; sie gilt jetzt wie jede abgelehnte nie.
+
 **Erledigt am 2026-12-02: „Gesendet" und der Stand „Warten auf Rücklauf".**
 „Gesendet" im Druckmenü der Fächer (nur ohne IServ-Stand) setzt die gedruckten
 Fächer nach dem Erzeugen des PDFs auf „Warten auf Rücklauf“; „nicht
@@ -438,7 +452,9 @@ Schulanschrift; ohne Datei lässt sich das Druckmenü der Fächer nicht öffnen
 Fächerauswahl zeigt mit IServ-Stand die Fächer aus IServ, ohne die der Datei
 (mit Anträgen, also auch nur beantragte), und genau diese hat die PDF: ein
 Fach ohne Genehmigtes bekommt ohne Antragsinformationen leere Tabellen, eines
-nur in der anderen Quelle keine Liste.
+nur in der anderen Quelle keine Liste. **Seit 2026-12-11 gibt es nur noch die
+Fassung mit Jahreszahlen** (unten, „Geändert am 2026-12-11“); die beiden
+Punkte beschreiben den Stand davor.
 - *Ohne „Antragsinformationen“:* nur, was genehmigt ist und dieses Schuljahr
   gilt (der entschiedene Stand der Fach-Ansicht); keine Jahreszahlen, also
   auch keine genehmigten späteren Änderungen.

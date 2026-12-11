@@ -629,8 +629,7 @@ async def _druckdaten(request: Request, client: Any,
     if isinstance(planung, str):
         # Das Menü lässt sich dann gar nicht öffnen; das fängt alte Links ab.
         return _hinweis(request, "Keine Planungsdatei", planung, 409)
-    daten = replace(daten, je_fach=fach_tabellen(planung, antraege=auftrag.antraege,
-                                                 details=auftrag.details))
+    daten = replace(daten, je_fach=fach_tabellen(planung, details=auftrag.details))
     gesperrt = _offene_antraege(planung, daten.gruppen(ansicht)) if auftrag.bestaetigung else {}
     return daten, gesperrt
 
@@ -656,7 +655,7 @@ def _erzeuge_pdf(client: Any, daten: Buecherdaten, auftrag: Druckauftrag,
         modus=modus,
         bestaetigung=auftrag.bestaetigung_im_pdf,
         iserv_stand=auftrag.iserv_stand,
-        antraege=auftrag.antraege,
+        antraege=auftrag.aus_planung,
         antrag_angaben=auftrag.angaben,
         rueckgabe_bis=auftrag.rueckgabe_bis or None,
         rueckgabe_an=auftrag.rueckgabe_an or None,
@@ -692,7 +691,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         # Ein Fach ohne Buchreihe gibt es nur in der Datei; mit IServ-Stand
         # druckt es den Satz, dass IServ für es keine Buchreihen führt.
         druck_quellen = {"iserv": _mit_leeren_faechern(druck_gruppen, stand),
-                         "planung": list(fach_tabellen(stand, antraege=True)) if stand else []}
+                         "planung": list(fach_tabellen(stand)) if stand else []}
         druck_gruppen = sorted(set(druck_quellen["iserv"]) | set(druck_quellen["planung"]),
                                key=str.casefold)
         druck_offen = _offene_antraege(stand, druck_quellen["planung"])
