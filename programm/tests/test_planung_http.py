@@ -857,12 +857,12 @@ def test_druckmenue_der_faecher_folgt_der_vorgabe_vom_2026_11_06(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
     """Felder und Reihenfolge: Stand, Fächer, Reihenfolge, Bestätigung, Rückgabe,
-    Gesendet, Anträge, Doppelseitig; "offene" (bis 2026-12-05 "nicht
+    Status, Anträge, Doppelseitig; "offene" (bis 2026-12-05 "nicht
     versendete") ersetzt die alten Optionen und bringt seit dem 2026-12-02 die
     Fächer im Stand "offen" mit."""
     text = seiten.get("/buecherliste/fach").text
     menue = text.split('<dialog id="druckmenue"')[1].split("</dialog>")[0]
-    folge = ["Stand:", "Fächer:", "Reihenfolge:", "Genehmigung:", "Rückgabe:", "Gesendet:",
+    folge = ["Stand:", "Fächer:", "Reihenfolge:", "Genehmigung:", "Rückgabe:", "Status:",
              "Anträge:", "Doppelseitig:"]
     stellen = [menue.index(f">{name}<") for name in folge]
     assert stellen == sorted(stellen)
@@ -888,9 +888,11 @@ def test_druckmenue_der_faecher_folgt_der_vorgabe_vom_2026_11_06(
     offene = menue.split('value="offene"')[1].split("</label>")[0]
     assert "disabled" not in offene
     assert "data-gruppen='[" in offene
-    # "Gesendet" ist nutzbar; das Datum der Rückgabe kommt aus einem Datumsfeld.
+    # "Status" ist gesperrt, bis die Genehmigungsaufforderung angehakt ist
+    # (druckmenue.js); das Datum der Rückgabe kommt aus einem Datumsfeld.
     assert 'name="gesendet"' in menue
-    assert "disabled" not in menue.split('name="gesendet"')[1].split(">")[0]
+    assert "disabled" in menue.split('name="gesendet"')[1].split(">")[0]
+    assert "&nbsp;Auf Rücklauf(-datum) setzen</label>" in menue
     assert 'type="date" class="form-control" name="rueckgabe_bis"' in menue
     # Die Fächer im Dropdown stehen alphabetisch.
     liste = menue.split('class="dropdown-menu faecherauswahl"')[1].split("</ul>")[0]
@@ -913,7 +915,7 @@ def test_druckmenue_von_verlag_und_jahrgang_hat_nur_ihre_felder(
     for ansicht in ("verlag", "jahrgang"):
         menue = seiten.get(f"/buecherliste/{ansicht}").text.split('<dialog id="druckmenue"')[1] \
             .split("</dialog>")[0]
-        for name in ("Stand:", "Genehmigung:", "Rückgabe:", "Gesendet:", "Anträge:"):
+        for name in ("Stand:", "Genehmigung:", "Rückgabe:", "Status:", "Anträge:"):
             assert f">{name}<" not in menue
 
 

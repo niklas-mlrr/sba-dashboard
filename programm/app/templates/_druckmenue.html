@@ -9,11 +9,11 @@
   Name, für die URL) auf der Seite einer Gruppe. Verhalten in
   static/druckmenue.js; das Formular öffnet das PDF in einem neuen Tab.
 
-  Nur Fächer haben Stand, Bestätigung, Rückgabe, Gesendet und Anträge, und
+  Nur Fächer haben Stand, Bestätigung, Rückgabe, Status und Anträge, und
   nur sie lassen sich nach Aufgabenfeld sortieren (Vorgabe vom 2026-11-06);
   nur Jahrgänge haben die Schülerliste, also die Druckversion aus IServ.
   Reihenfolge der Fach-Felder: Stand, Fächer, Reihenfolge, Bestätigung,
-  Rückgabe, Gesendet, Anträge, Doppelseitig.
+  Rückgabe, Status, Anträge, Doppelseitig.
   "Doppelseitig" gibt es nur auf der Übersicht, wo mehrere Gruppen in eine
   PDF gehen; auf der Seite eines einzelnen Fachs (Verlags, Jahrgangs) fehlt
   es (Vorgabe vom 2026-11-11, der Server ignoriert es dort auch). Ein
@@ -182,20 +182,20 @@
       </div>
 
       {#
-        "Gesendet" setzt die gedruckten Fächer auf "Warten auf Rücklauf"
-        (Vorgabe vom 2026-12-02): mit dem Tag des Drucks und, falls oben ein
-        Abgabedatum steht, diesem. Wie die Bestätigung nur ohne IServ-Stand
-        (druckmenue.js).
+        "Status" setzt die gedruckten Fächer auf "Warten auf Rücklauf": mit
+        dem Tag des Drucks und, falls oben ein Abgabedatum steht, diesem. Nur
+        mit Genehmigungsaufforderung, sonst gesperrt (druckmenue.js; der
+        Server prüft dasselbe). Bestätigte Fächer und Fächer mit offenen
+        Anträgen bleiben, wie sie sind.
       #}
-      <div class="form-group" id="druck-gesendet-zeile">
-        <label class="control-label spalte-beschriftung" for="druck-gesendet">Gesendet:</label>
+      <div class="form-group gesperrt" id="druck-gesendet-zeile">
+        <label class="control-label spalte-beschriftung" for="druck-gesendet">Status:</label>
         <div class="spalte-inhalt">
           <div class="checkbox">
-            <label><input type="checkbox" name="gesendet" value="1" id="druck-gesendet">&nbsp;Fach auf „Warten auf Rücklauf“ setzen</label>
+            <label><input type="checkbox" name="gesendet" value="1" id="druck-gesendet" disabled>&nbsp;Auf Rücklauf(-datum) setzen</label>
           </div>
-          <p class="small help-block">Setzt den Status der gedruckten Fächer auf „Warten auf
-            Rückmeldung“, mit dem Abgabedatum von oben, falls vorhanden. Bestätigte Fächer und
-            Fächer mit offenen Anträgen bleiben, wie sie sind.</p>
+          <p class="small help-block">Setzt den Status der gedruckten Fächer auf Rücklaufdatum,
+            falls angegeben, sonst auf „Warten auf Rücklauf“.</p>
         </div>
       </div>
 

@@ -560,7 +560,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
         try:
             await run_in_threadpool(lambda: planungsdomaene.schreibe_gesendet(
                 aktuelle_einstellungen(request), schuljahr=str(daten.schuljahr_id),
-                faecher=gruppen, abgabe=auftrag.abgabe if auftrag.bestaetigung else None))
+                faecher=gruppen, abgabe=auftrag.abgabe))
         except Exception as exc:  # noqa: BLE001 - jeder Fehler wird zur Seite
             return _hinweis(request, "Stand nicht gespeichert",
                             "Das PDF ist erzeugt, aber „Warten auf Rücklauf“ konnte nicht "

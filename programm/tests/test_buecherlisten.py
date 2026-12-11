@@ -894,7 +894,7 @@ def test_isbn_zahl(isbn, erwartet):
     assert isbn_zahl(isbn) == erwartet
 
 
-# ── Gesendet: Warten auf Rücklauf (Vorgabe vom 2026-12-02) ───────────────
+# ── Status: Warten auf Rücklauf (Vorgabe vom 2026-12-02) ─────────────────
 
 @pytest.fixture()
 def gesendet(monkeypatch):
@@ -926,13 +926,24 @@ def test_gesendet_setzt_die_gedruckten_faecher_mit_dem_abgabedatum(
     assert aufruf["abgabe"] == date(2026, 12, 15) and aufruf["schuljahr"] == "2026/2027"
 
 
-def test_gesendet_ohne_bestaetigung_kennt_kein_abgabedatum(
+def test_gesendet_ohne_abgabedatum_wartet_ohne_datum(
     seiten: TestClient, erzeuger: _Erzeuger, gesendet,
 ):
     _anmelden(seiten)
-    _drucken(seiten, [("faecher_auswahl", "alle"), ("rueckgabe_bis", "2026-12-15"),
-                      ("gesendet", "1")])
+    _drucken(seiten, [("faecher_auswahl", "alle"), ("bestaetigung", "1"), ("gesendet", "1")])
     assert gesendet[0]["abgabe"] is None
+
+
+def test_gesendet_gibt_es_nur_mit_genehmigungsaufforderung(
+    seiten: TestClient, erzeuger: _Erzeuger, gesendet,
+):
+    """Ohne Genehmigungsaufforderung ist „Status“ im Menü gesperrt; eine URL
+    mit ``gesendet`` allein druckt nur."""
+    _anmelden(seiten)
+    antwort = _drucken(seiten, [("faecher_auswahl", "alle"), ("rueckgabe_bis", "2026-12-15"),
+                                ("gesendet", "1")])
+    assert antwort.status_code == 200 and erzeuger.aufrufe
+    assert gesendet == []
 
 
 def test_ohne_gesendet_wird_nichts_geschrieben(seiten: TestClient, erzeuger: _Erzeuger, gesendet):
@@ -940,13 +951,14 @@ def test_ohne_gesendet_wird_nichts_geschrieben(seiten: TestClient, erzeuger: _Er
     _drucken(seiten, [("faecher_auswahl", "alle"), ("bestaetigung", "1"),
                       ("rueckgabe_bis", "2026-12-15")])
     # Mit IServ-Stand gibt es das Warten nicht.
-    _drucken(seiten, [("faecher_auswahl", "alle"), ("iserv_stand", "1"), ("gesendet", "1")])
+    _drucken(seiten, [("faecher_auswahl", "alle"), ("iserv_stand", "1"),
+                      ("bestaetigung", "1"), ("gesendet", "1")])
     assert gesendet == []
 
 
 def test_gesendet_einzelnes_fach(seiten: TestClient, erzeuger: _Erzeuger, gesendet):
     _anmelden(seiten)
-    _drucken(seiten, [("gesendet", "1")], "/buecherliste/fach/Chemie/pdf")
+    _drucken(seiten, [("bestaetigung", "1"), ("gesendet", "1")], "/buecherliste/fach/Chemie/pdf")
     assert gesendet[0]["faecher"] == ["Chemie"]
 
 
@@ -964,7 +976,8 @@ def test_gesendet_nur_aus_der_eigenen_seite(seiten: TestClient, erzeuger: _Erzeu
     """Ein GET mit Schreibwirkung: eine fremde Seite darf es nicht auslösen."""
     from urllib.parse import urlencode
     _anmelden(seiten)
-    adresse = "/buecherliste/fach/pdf?" + urlencode([("faecher_auswahl", "alle"), ("gesendet", "1")])
+    adresse = "/buecherliste/fach/pdf?" + urlencode([("faecher_auswahl", "alle"),
+                                                      ("bestaetigung", "1"), ("gesendet", "1")])
     fremd = seiten.get(adresse, headers={"Sec-Fetch-Site": "cross-site"})
     assert fremd.status_code == 403
     assert gesendet == []
@@ -981,7 +994,8 @@ def test_gescheitertes_pdf_setzt_nichts(seiten: TestClient, erzeuger: _Erzeuger,
 
     monkeypatch.setattr(buecherliste, "erzeuge_buecherlisten_pdfs", kaputt)
     _anmelden(seiten)
-    assert _drucken(seiten, [("faecher_auswahl", "alle"), ("gesendet", "1")]).status_code == 500
+    assert _drucken(seiten, [("faecher_auswahl", "alle"), ("bestaetigung", "1"),
+                             ("gesendet", "1")]).status_code == 500
     assert gesendet == []
 
 
@@ -995,7 +1009,7 @@ def test_scheitert_das_speichern_gibt_es_einen_hinweis_statt_pdf(
 
     monkeypatch.setattr(planungsdomaene, "schreibe_gesendet", kaputt)
     _anmelden(seiten)
-    antwort = _drucken(seiten, [("faecher_auswahl", "alle"), ("gesendet", "1")])
+    antwort = _drucken(seiten, [("faecher_auswahl", "alle"), ("bestaetigung", "1"), ("gesendet", "1")])
     assert antwort.status_code == 500
     assert "nicht gespeichert" in antwort.text and "in Excel geöffnet" in antwort.text
 

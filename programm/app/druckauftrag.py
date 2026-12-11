@@ -58,8 +58,10 @@ class Druckauftrag:
     (Vorgabe vom 2026-12-11); alte Links mit ``falls_noetig`` drucken
     einfach doppelseitig.
 
-    ``gesendet`` (nur Fach, ohne IServ-Stand) setzt die gedruckten Fächer
-    danach auf „Warten auf Rücklauf“; siehe :meth:`pruefe_gesendet`.
+    ``gesendet`` (im Menü „Status“; nur Fach, ohne IServ-Stand und nur mit
+    Genehmigungsaufforderung) setzt die gedruckten Fächer danach auf „Warten
+    auf Rücklauf“, mit dem Abgabedatum, falls angegeben; siehe
+    :meth:`pruefe_gesendet`.
     """
 
     ansicht: Ansicht
@@ -100,7 +102,7 @@ class Druckauftrag:
             # Das Abgabedatum kommt als yyyy-mm-dd aus dem Datumsfeld.
             abgabe=lies_datum(bis_text) if bis_text else None,
             rueckgabe_an=eins("rueckgabe_an"),
-            gesendet=aus_planung and an("gesendet"),
+            gesendet=aus_planung and an("bestaetigung") and an("gesendet"),
             details=Antragsdetails(datum=an("antrag_datum"),
                                    bearbeiter=an("antrag_bearbeiter"),
                                    begruendung=an("antrag_begruendung")),
@@ -136,8 +138,8 @@ class Druckauftrag:
         Das ist ein GET mit Schreibwirkung, also nur auf eine Anfrage der Seite
         selbst: ``herkunft`` ist ``Sec-Fetch-Site`` und muss ``same-origin``
         oder ``none`` sein; fehlt der Header, gibt die Route ``same-origin``
-        vor (ein leerer Header ist dagegen fremd). Mit Bestätigung
-        muss das Abgabedatum lesbar sein, sonst stünde ein falsches im Stand.
+        vor (ein leerer Header ist dagegen fremd). Das Abgabedatum muss
+        lesbar sein, sonst stünde ein falsches im Stand.
         """
         if not self.gesendet:
             return None
@@ -145,7 +147,7 @@ class Druckauftrag:
             return Hinweis("Nicht gesendet",
                            "Der Stand „Warten auf Rücklauf“ lässt sich nur aus dem "
                            "Druckmenü dieser Seite setzen.", 403)
-        if self.bestaetigung and self.bis_text and self.abgabe is None:
+        if self.bis_text and self.abgabe is None:
             return Hinweis("Abgabedatum nicht lesbar",
                            f"„{self.bis_text}“ ist kein Datum. Bitte das Abgabedatum im "
                            "Druckmenü mit dem Datumsfeld wählen.", 400)

@@ -412,6 +412,12 @@ Bearbeitungsdatum, Bearbeitender und Begründung. Dabei behoben: eine
 abgelehnte Ausmusterung von vor dem Vorjahr ließ das Buch aus der Liste
 fallen; sie gilt jetzt wie jede abgelehnte nie.
 
+**Geändert am 2026-12-11: aus „Gesendet“ wird „Status“** (Vorgabe Niklas).
+Das Feld heißt „Status: Auf Rücklauf(-datum) setzen“ und lässt sich nur mit
+„Genehmigungsaufforderung“ anhaken; der Server schreibt `gesendet` auch nur
+zusammen mit `bestaetigung`. Ohne Abgabedatum wartet das Fach wie bisher ohne
+Datum.
+
 **Erledigt am 2026-12-02: „Gesendet" und der Stand „Warten auf Rücklauf".**
 „Gesendet" im Druckmenü der Fächer (nur ohne IServ-Stand) setzt die gedruckten
 Fächer nach dem Erzeugen des PDFs auf „Warten auf Rücklauf“; „nicht

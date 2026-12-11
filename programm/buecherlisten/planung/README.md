@@ -220,7 +220,8 @@ genau vier Stände (`fach_status`):
 
 ### Warten auf Rücklauf (seit 2026-12-02)
 
-„Gesendet“ im Druckmenü der Fächer (nur ohne IServ-Stand) setzt die gedruckten
+„Status: Auf Rücklauf(-datum) setzen“ im Druckmenü der Fächer (nur ohne
+IServ-Stand und nur mit „Genehmigungsaufforderung“) setzt die gedruckten
 Fächer auf diesen Stand (`sende_faecher`), nachdem das PDF erzeugt ist. Er ist
 **wie eine Bestätigung gespeichert**, in denselben zwei Spalten und in jeder
 Zeile des Fachs - nur mit anderem Inhalt:
@@ -238,19 +239,19 @@ Marke aussieht. Das Abgabedatum gibt es nur mit „Genehmigungsaufforderung“ u
 Rückgabe „bis“ (ein Datumsfeld).
 
 * **Beendet** wird es durch „Liste bestätigen“, „Warten zurücknehmen“ (leeres
-  Kürzel, wie das Zurückziehen), einen neuen Druck mit „Gesendet“ (überschreibt
+  Kürzel, wie das Zurückziehen), einen neuen Druck mit „Status“ (überschreibt
   Datum und Abgabe) und **ohne Warnung** durch jede Eintragung, die die Liste
   dieses Schuljahrs ändert (`verfallsgruende`) oder danach einen Antrag zum
   laufenden Schuljahr offen lässt (`blockierende_antraege`) - dieselbe Regel
   wie bei der Bestätigung, nur ohne Rückfrage. Was nur kommende Jahre betrifft,
   auch ein dafür offener Antrag, lässt es stehen; eine neue Zeile übernimmt
   Marke und Druckdatum des Fachs.
-* **Unverändert** lässt „Gesendet“ ein bestätigtes Fach und eines mit offenem
+* **Unverändert** lässt „Status“ ein bestätigtes Fach und eines mit offenem
   Antrag zum laufenden Schuljahr. „offene“ im Druckmenü sind die
   Fächer im Stand `offen`: nicht bestätigt, ohne offenen Antrag, nicht wartend.
 * Die PDF-Route schreibt, ein **GET mit Schreibwirkung**, nur bei `gesendet=1`
-  und nur, wenn `Sec-Fetch-Site` `same-origin` oder `none` ist; F5 im PDF-Tab
-  zählt als neuer Druck.
+  zusammen mit `bestaetigung=1` und nur, wenn `Sec-Fetch-Site` `same-origin`
+  oder `none` ist; F5 im PDF-Tab zählt als neuer Druck.
 
 Solange ein Antrag aussteht, lehnt `bestaetige_fach` ab. Ein abgelehnter Antrag
 ist entschieden und hält nichts auf; eine spätere Einführung (2027/2028) auch

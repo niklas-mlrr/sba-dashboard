@@ -6,11 +6,11 @@
 // übersprungen.
 //
 // Regeln, die hier und nirgends sonst stehen:
-//   * Mit "IServ-Stand benutzen" sind Bestätigung, Rückgabe, Gesendet und
-//     Anträge gesperrt: sie gibt es nur ohne. "Gesendet" schreibt in die Datei
+//   * Mit "IServ-Stand benutzen" sind Bestätigung, Rückgabe, Status und
+//     Anträge gesperrt: sie gibt es nur ohne. "Status" schreibt in die Datei
 //     und steht deshalb bei jedem Öffnen des Menüs wieder auf aus. Ohne
-//     "Genehmigungsaufforderung" sind die Rückgabe-Felder gesperrt. Gesperrte
-//     Felder schickt der Browser nicht mit.
+//     "Genehmigungsaufforderung" sind die Rückgabe-Felder und "Status"
+//     gesperrt. Gesperrte Felder schickt der Browser nicht mit.
 //   * Offene Anträge (Vorgabe vom 2026-12-02): ein Fach, dessen Liste dieses
 //     Schuljahrs ein offener Antrag ändert, bekommt keine Genehmigungsaufforderung.
 //     Seite eines Fachs: "Genehmigungsaufforderung" ist gesperrt, der Grund
@@ -77,9 +77,10 @@
       const mitBestaetigung = bestaetigungAktiv();
       for (const feld of [rueckgabeBis, rueckgabeAn]) feld.disabled = !mitBestaetigung;
       rueckgabe.classList.toggle("gesperrt", !mitBestaetigung);
-      // Wie die Bestätigung: der Stand gehört zur Planungsliste, nicht zu IServ.
-      gesendet.disabled = !ohneIserv;
-      gesendetZeile.classList.toggle("gesperrt", !ohneIserv);
+      // Der Rücklauf gehört zur Genehmigungsaufforderung; gesperrt ist er aus.
+      gesendet.disabled = !mitBestaetigung;
+      if (!mitBestaetigung) gesendet.checked = false;
+      gesendetZeile.classList.toggle("gesperrt", !mitBestaetigung);
       antraege.classList.toggle("gesperrt", !ohneIserv);
       for (const { haekchen, zeile } of antragDetails) {
         haekchen.disabled = !ohneIserv;

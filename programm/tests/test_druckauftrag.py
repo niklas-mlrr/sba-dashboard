@@ -43,6 +43,11 @@ def test_iserv_stand_gilt_nur_beim_fach_und_ohne_planungsangaben() -> None:
     assert not auftrag.bestaetigung_im_pdf
     assert auftrag.angaben == ()
 
+
+def test_gesendet_gilt_nur_mit_genehmigungsaufforderung() -> None:
+    assert not _auftrag(gesendet="1").gesendet
+    assert _auftrag(gesendet="1", bestaetigung="1").gesendet
+
     verlag = _auftrag("verlag", iserv_stand="1", bestaetigung="1")
     assert not verlag.iserv_stand and not verlag.aus_planung
     assert not verlag.bestaetigung_im_pdf
@@ -92,12 +97,12 @@ def test_individuell_liest_das_auswahlfeld_der_ansicht() -> None:
 
 @pytest.mark.parametrize("herkunft", ["same-origin", "none"])
 def test_gesendet_von_der_eigenen_seite_ist_erlaubt(herkunft: str) -> None:
-    assert _auftrag(gesendet="1").pruefe_gesendet(herkunft) is None
+    assert _auftrag(gesendet="1", bestaetigung="1").pruefe_gesendet(herkunft) is None
 
 
 @pytest.mark.parametrize("herkunft", ["cross-site", "same-site", ""])
 def test_gesendet_von_anderswo_ist_403(herkunft: str) -> None:
-    hinweis = _auftrag(gesendet="1").pruefe_gesendet(herkunft)
+    hinweis = _auftrag(gesendet="1", bestaetigung="1").pruefe_gesendet(herkunft)
     assert hinweis is not None and hinweis.status == 403
 
 
@@ -110,7 +115,7 @@ def test_gesendet_mit_unlesbarem_abgabedatum_ist_400() -> None:
                        rueckgabe_bis="Montag").pruefe_gesendet("same-origin")
     assert hinweis is not None and hinweis.status == 400
     assert "Montag" in hinweis.text
-    # Ohne Bestätigung steht kein Datum im Stand, also ist es egal.
+    # Ohne Bestätigung wird nichts gesetzt, also ist es egal.
     assert _auftrag(gesendet="1", rueckgabe_bis="Montag").pruefe_gesendet("same-origin") is None
 
 
