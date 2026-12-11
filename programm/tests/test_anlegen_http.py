@@ -121,16 +121,22 @@ def test_eine_eingefuehrte_zeile_zeigt_ihr_jahr_statt_eingefuehrt(seiten: TestCl
     assert '<span class="klein grau">vor 2026/2027</span>' in text
 
 
-def test_das_buchmenue_nennt_die_entscheidung_des_systems(seiten: TestClient) -> None:
-    """Das Buchmenü zeigt „… genehmigt am … durch System“ zur Einführung wie
-    zur Ausmusterung (Terra in Erdkunde Jg. 5); nur die PDFs lassen es aus
+def test_das_buchmenue_nennt_die_entscheidung_des_systems_nur_im_aenderungsbereich(
+    seiten: TestClient,
+) -> None:
+    """„… genehmigt am … durch System“ steht nur zu einer Einführung ab diesem
+    Schuljahr und zu einer Ausmusterung nach dem Vorjahr oder später (Terra in
+    Erdkunde: Jg. 6 neu 2026/2027, Jg. 5 aus nach 2025/2026). Die Einführung
+    „vor 2026/2027“ in Deutsch bekommt keine; die PDFs lassen alle aus
     (``test_planungsdruck.py``)."""
     _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
     deutsch = seiten.get("/buecherliste/fach/Deutsch").text
-    assert "<span>Einführung</span>" in deutsch
-    assert "durch System" in deutsch
+    assert "<span>Einführung</span>" not in deutsch
+    assert "durch System" not in deutsch
     erdkunde = seiten.get("/buecherliste/fach/Erdkunde").text
+    assert "<span>Einführung</span>" in erdkunde
     assert "<span>Ausmusterung</span>" in erdkunde
+    assert "durch System" in erdkunde
 
 
 def test_angelegt_wird_nie_ueber_eine_vorhandene_datei(seiten: TestClient) -> None:

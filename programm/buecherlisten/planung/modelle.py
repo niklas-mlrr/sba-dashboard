@@ -188,7 +188,7 @@ def vom_system_entschieden(zeile: Planungszeile, art: str) -> bool:
 
     Über ihn hat niemand entschieden, IServ hatte es schon umgesetzt. In den
     Anmerkungen der PDFs steht dazu deshalb keine Zeile „genehmigt am … durch
-    …“; im Buchmenü bleibt sie (Vorgabe vom 2026-12-04, präzisiert).
+    …“; im Buchmenü bleibt sie nur im Bereich der Änderungsliste (Vorgabe vom 2026-12-04).
     """
     antrag = zeile.antrag(art)
     return antrag.status == ANTRAG_GENEHMIGT and antrag.signatur.strip() == SIGNATUR_SYSTEM

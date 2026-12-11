@@ -33,6 +33,7 @@ from buecherlisten.planung import (
     planungs_status,
     planungs_zusatz,
     schuljahr_zahl,
+    vom_system_entschieden,
     zu_entscheidende_antraege,
 )
 
@@ -152,12 +153,17 @@ def _zeilen_je_isbn_und_fach(planung: Buchplanung) -> dict[str, dict[str, list[d
                     "zusatz": planungs_zusatz(zeile, planung.schuljahr)
                     if zeile is massgeblich else "",
                     # Die Entscheidungen der Änderungsliste - im Menü nur zum Lesen.
+                    # Vom Programm genehmigt (Signatur „System“) steht ein Antrag
+                    # nur da, wenn er auf der Änderungsliste stünde: Einführung ab
+                    # diesem Schuljahr, Ausmusterung nach dem Vorjahr oder später.
                     **{
                         f"antrag_{art}": {"status": antrag.status, "signatur": antrag.signatur,
                                           "datum": antrag.datum,
                                           "begruendung": zeile.begruendung(art)}
+                        for aenderbar in (zu_entscheidende_antraege(zeile, planung.schuljahr),)
                         for art in (ART_EINFUEHRUNG, ART_AUSMUSTERUNG)
                         if zeile.schuljahr_des_antrags(art)
+                        and (art in aenderbar or not vom_system_entschieden(zeile, art))
                         for antrag in (zeile.antrag(art),)
                     },
                 })
