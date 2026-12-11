@@ -113,7 +113,11 @@ Was in `architektur.md` steht, wird hier nicht wiederholt, sondern verlinkt.
 
 ## Entwickeln
 
-Das **Geschwister-Layout ist verbindlich** (siehe `README.md` im Sammelordner):
+**Zum Entwickeln** müssen beide Repos nebeneinander liegen: `pyproject.toml`
+bindet den IServ-Client über den Pfad `../../ausleihe-api`, und ohne ihn bricht
+`uv sync` ab („Distribution not found“). Das gilt auch für `START.sh` und die CI.
+**Zum Ausführen** unter Windows nicht: `START.bat` installiert den Client aus
+`wheels/`.
 
 ```
 <irgendein-ordner>/
