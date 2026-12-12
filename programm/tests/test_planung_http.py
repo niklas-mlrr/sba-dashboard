@@ -2934,6 +2934,26 @@ def test_ein_fach_das_die_datei_nicht_mehr_fuehrt_iserv_aber_nennt_ist_rot_mit_s
     assert '<span class="fachwert" data-farben="">Erdkunde</span>' in zeile
 
 
+def test_geht_die_buchreihe_ganz_ist_kein_fach_aus_ihr_zu_entfernen(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    """Terra geht in Erdkunde und Politik, beides genehmigt: es läuft dieses
+    Schuljahr in keinem Fach mehr. Die Fächer in IServ bleiben, wie sie sind -
+    rot sind nur die Jahrgänge."""
+    mtime = _mustere_terra_aus(seiten, abgeglichen["mtime"], "Erdkunde", "Politik")
+    for fach in ("Erdkunde", "Politik"):
+        for jahrgang in (5, 6):
+            antwort = seiten.post("/api/buchplanung/antrag", json={
+                "schuljahr": "2026/2027", "isbn": TERRA, "fach": fach, "jahrgang": jahrgang,
+                "art": "ausmusterung", "ergebnis": "genehmigt", "mtime": mtime})
+            assert antwort.status_code == 200, antwort.text
+            mtime = antwort.json()["mtime"]
+    zeile = " ".join(_zeile_von(seiten.get("/buecherliste/verlag/Klett").text, TERRA).split())
+    assert "aus der Buchreihe zu entfernen" not in zeile
+    assert not re.search(r'<span class="fachwert"[^>]*><span class="markierung', zeile)
+    assert "markierung-ausmusterung" in zeile
+
+
 def test_ein_fach_mit_offener_ausmusterung_ist_rot_geschrieben_aber_nicht_markiert(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:

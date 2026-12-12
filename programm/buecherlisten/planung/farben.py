@@ -936,8 +936,9 @@ def verlag_markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | N
     Die Markierung des Fachs vergleicht die Fächer, die IServ der Buchreihe
     nennt, mit denen, die die Datei nach dem entschiedenen Stand dieses
     Schuljahr führt: blau, wenn IServ ein Fach nicht nennt, rot, wenn es ein
-    Fach nennt, das die Datei nirgends mehr führt - dann steht es als
-    Teilzeile da, mit den Jahrgängen, die IServ in dem Fach führt. Ohne
+    Fach nennt, das die Datei nicht mehr führt, die Buchreihe aber in einem
+    anderen - dann steht es als Teilzeile da, mit den Jahrgängen, die IServ in
+    dem Fach führt. Läuft die Buchreihe in keinem Fach mehr, ist kein Fach rot. Ohne
     ``abweichung`` ist nichts markiert; ein Buch ohne Fach in IServ
     (``OHNE_FACH``) nennt keines.
     """
@@ -947,6 +948,10 @@ def verlag_markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | N
     ist = {_fach_name(fach) for fach in abweichung.iserv_faecher
            if fach != OHNE_FACH} if abweichung else set()
     anlegen = gesamt.iserv == FEHLT
+    # Aus der Buchreihe zu entfernen ist ein Fach nur, solange sie dieses
+    # Schuljahr noch läuft, in einem anderen Fach; geht sie ganz, bleiben ihre
+    # Fächer in IServ, wie sie sind - das sagen dann die Jahrgänge.
+    laeuft = bool(soll)
     faecher = {fach for fach, _, _ in gesamt.eintraege}
     if abweichung is not None:
         faecher |= {fach for fach, _, _ in abweichung.iserv_eintraege
@@ -957,7 +962,7 @@ def verlag_markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | N
         liste = ""
         if abweichung is not None and fach != OHNE_FACH:
             liste = FEHLT if name in soll and name not in ist else \
-                STEHT_NOCH if name in ist and name not in soll else ""
+                STEHT_NOCH if laeuft and name in ist and name not in soll else ""
         je = markierung(stand, buch, abweichung, im=im_fach(fach), original=original,
                         ganz_je_im=True).teilzeilen
         if liste == STEHT_NOCH and abweichung is not None:

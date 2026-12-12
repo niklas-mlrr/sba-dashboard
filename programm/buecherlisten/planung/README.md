@@ -751,7 +751,12 @@ die, die IServ nennt (`Abweichung.iserv_faecher`):
 | Fall | Markierung | Tooltip |
 |------|------------|---------|
 | die Datei führt das Fach, IServ nennt es nicht | blau | „Fach <F> ist der Buchreihe hinzuzufügen“ - gibt es die Buchreihe in IServ noch nicht: „Buchreihe muss in IServ angelegt werden“ |
-| IServ nennt das Fach, die Datei führt es nirgends mehr | rot | „Fach <F> ist aus der Buchreihe zu entfernen“ |
+| IServ nennt das Fach, die Datei führt es nicht mehr, die Buchreihe aber in einem anderen Fach | rot | „Fach <F> ist aus der Buchreihe zu entfernen“ |
+
+Rot ist ein Fach nur, solange die Buchreihe im gewählten Schuljahr **noch
+läuft**, nur nicht mehr in diesem Fach. Läuft sie in keinem Fach mehr, bleiben
+ihre Fächer in IServ, wie sie sind: kein Fach ist markiert, und die Jahrgänge
+sagen mit ihrem Strich oben, dass die Buchreihe ganz geht.
 
 Ein Fach gehört der Buchreihe, nicht einer Bücherliste: sein Strich ist **immer
 nur oben** (`Wert.striche`). Ein rotes Fach, das die Datei nicht mehr kennt,

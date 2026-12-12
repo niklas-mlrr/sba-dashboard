@@ -127,6 +127,21 @@ def test_ein_fach_das_nur_iserv_nennt_steht_rot_da_mit_den_jahrgaengen_aus_iserv
     assert [w.iserv for w in m.teilzeilen[0].werte] == ["", STEHT_NOCH]
 
 
+def test_laeuft_die_buchreihe_in_keinem_fach_mehr_ist_kein_fach_zu_entfernen():
+    """Aus der Buchreihe zu entfernen ist ein Fach nur, wenn sie in diesem
+    Schuljahr noch läuft, nur nicht mehr in dem Fach. Geht sie ganz, bleiben
+    ihre Fächer in IServ, wie sie sind - das sagen die Jahrgänge."""
+    m = _m(_zeile("Mathe", 9, nach="2024/2025"), _zeile("Physik", 9, nach="2024/2025"),
+           iserv=_iserv(("Mathe", 9), ("Physik", 9), ("Chemie", 10)))
+    assert m.reihe_weg
+    assert [t.fach.iserv for t in m.teilzeilen] == ["", "", ""]
+    assert [t.fach.markierung for t in m.teilzeilen] == ["", "", ""]
+    assert not any("aus der Buchreihe zu entfernen" in t.fach.hinweis for t in m.teilzeilen)
+    # Die Jahrgänge sind weiter rot, mit Strich oben: die Buchreihe geht ganz.
+    assert {w.iserv for t in m.teilzeilen for w in t.werte} == {STEHT_NOCH}
+    assert all(w.reihe_weg for t in m.teilzeilen for w in t.werte)
+
+
 def test_fach_und_jahrgang_werden_getrennt_verglichen():
     # Jahrgang 10 fehlt in IServ, das Fach ist dort bekannt: nur der Jahrgang ist blau.
     m = _m(_zeile("Mathe", 9), _zeile("Mathe", 10), iserv=_iserv(("Mathe", 9)))
