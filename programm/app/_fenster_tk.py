@@ -21,11 +21,13 @@ from typing import Any
 
 from . import aktualisierung
 from .fenster import (
+    HINWEIS_FESTSTELLTASTE,
     STATUS_TAKT_MS,
     FensterFehler,
     Fenstersteuerung,
     Hintergrund,
     Rueckfrage,
+    feststelltaste_an,
 )
 
 _RAND = 12
@@ -266,8 +268,30 @@ class Hauptfenster:
         self._feld_passwort.bind("<Return>", lambda _ereignis: self._anmelden())
         self._feld_benutzer.bind("<Return>", lambda _ereignis: self._feld_passwort.focus_set())
 
+        # Nur sichtbar, solange das Passwortfeld den Fokus hat und die
+        # Feststelltaste eingerastet ist: die Punkte zeigen sonst nicht, dass
+        # alles in Großbuchstaben ankommt.
+        self._zeile_feststelltaste = ttk.Label(rahmen, text=HINWEIS_FESTSTELLTASTE,
+                                               foreground=_ROT)
+        self._zeile_feststelltaste.grid(row=5, column=1, columnspan=2, sticky="w",
+                                        padx=(8, 0), pady=(2, 0))
+        self._zeile_feststelltaste.grid_remove()
+        for ereignis in ("<FocusIn>", "<KeyPress>", "<KeyRelease>"):
+            self._feld_passwort.bind(ereignis, self._pruefe_feststelltaste, add="+")
+        self._feld_passwort.bind("<FocusOut>",
+                                 lambda _ereignis: self._zeige_feststelltaste(False), add="+")
+
         self._knopf_anmelden = ttk.Button(rahmen, text="Anmelden", command=self._anmelden)
-        self._knopf_anmelden.grid(row=5, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+        self._knopf_anmelden.grid(row=6, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+
+    def _pruefe_feststelltaste(self, ereignis: tk.Event[Any]) -> None:
+        self._zeige_feststelltaste(feststelltaste_an(ereignis.state))
+
+    def _zeige_feststelltaste(self, an: bool) -> None:
+        if an:
+            self._zeile_feststelltaste.grid()
+        else:
+            self._zeile_feststelltaste.grid_remove()
 
     def _baue_sitzungsseite(self) -> None:
         rahmen = self._sitzungsseite

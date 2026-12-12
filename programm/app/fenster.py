@@ -426,6 +426,36 @@ class Hintergrund(Generic[T]):
         self._thread.join(zeitgrenze)
 
 
+HINWEIS_FESTSTELLTASTE = "Die Feststelltaste ist aktiviert."
+_TK_LOCK = 0x2  # Bit "Lock" in event.state, auf allen Plattformen von Tk
+
+
+def _feststelltaste_windows() -> bool:
+    import ctypes
+
+    vk_capital = 0x14
+    return bool(ctypes.windll.user32.GetKeyState(vk_capital) & 1)  # type: ignore[attr-defined]
+
+
+def feststelltaste_an(zustand: object) -> bool:
+    """Ob die Feststelltaste eingerastet ist; ``zustand`` ist ``event.state`` von Tk.
+
+    Unter Windows fragt das System selbst: ``event.state`` ist beim Druck auf die
+    Feststelltaste noch der Stand davor, und ein ``<FocusIn>`` trägt gar keinen
+    (Tk liefert dann ``"??"``). Das Fenster soll den Hinweis aber schon zeigen,
+    wenn man ins Passwortfeld klickt, bevor ein Zeichen getippt ist.
+    Anderswo (nur Entwicklung) genügt das Bit aus dem Ereignis.
+    """
+    import sys
+
+    if sys.platform == "win32":
+        return _feststelltaste_windows()
+    try:
+        return bool(int(zustand) & _TK_LOCK)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        return False
+
+
 # ── Die Tk-Hülle ──────────────────────────────────────────────────────────────
 #
 # Ab hier beginnt der Teil, der einen Bildschirm braucht. Er enthält bewusst

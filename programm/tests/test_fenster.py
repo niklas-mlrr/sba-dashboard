@@ -30,6 +30,7 @@ from app.fenster import (
     Hintergrund,
     Rueckfrage,
     Startlauf,
+    feststelltaste_an,
     tkinter_verfuegbar,
 )
 from app.settings import KENNUNGSDATEI
@@ -359,6 +360,32 @@ def test_tkinter_verfuegbar_nennt_einen_grund_wenn_es_nicht_geht(monkeypatch):
     assert "Bildschirm" in grund
 
 
+@pytest.mark.parametrize(("zustand", "an"), [
+    (0, False), (0x2, True), (0x2 | 0x4, True), (0x4, False), ("??", False), (None, False),
+])
+def test_die_feststelltaste_kommt_ausserhalb_von_windows_aus_dem_ereignis(
+        monkeypatch, zustand: object, an: bool):
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert feststelltaste_an(zustand) is an
+
+
+@pytest.mark.parametrize("an", [True, False])
+def test_unter_windows_fragt_die_feststelltaste_das_system(monkeypatch, an: bool):
+    """Auch ein ``<FocusIn>`` ohne Zustand ("??") zeigt den echten Stand."""
+    import app.fenster as fenster_modul
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(fenster_modul, "_feststelltaste_windows", lambda: an)
+    assert feststelltaste_an("??") is an
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="GetKeyState gibt es nur unter Windows.")
+def test_die_windows_abfrage_laeuft_ohne_fehler():
+    import app.fenster as fenster_modul
+
+    assert isinstance(fenster_modul._feststelltaste_windows(), bool)
+
+
 def _schliesse(fenster: Any) -> None:
     if fenster._timer is not None:
         fenster.wurzel.after_cancel(fenster._timer)
@@ -485,6 +512,42 @@ def test_die_domain_laesst_sich_auf_der_anmeldeseite_aendern(steuerung: Fensters
         fenster._speichere_domain()
         assert fenster._seite is fenster._anmeldeseite
         assert "neu-schule.de" in fenster._zeile_server.cget("text")
+    finally:
+        _schliesse(fenster)
+
+
+@baut_fenster
+def test_das_passwortfeld_zeigt_die_feststelltaste_nur_solange_sie_an_ist(
+        steuerung: Fenstersteuerung, monkeypatch):
+    pytest.importorskip("tkinter")
+    import app.fenster as fenster_modul
+    from app._fenster_tk import Hauptfenster
+
+    eingerastet = False
+    monkeypatch.setattr(fenster_modul, "_feststelltaste_windows", lambda: eingerastet)
+
+    class Ereignis:
+        def __init__(self, state: object) -> None:
+            self.state = state
+
+    fenster = Hauptfenster(steuerung)
+    try:
+        zeile = fenster._zeile_feststelltaste
+        assert zeile.cget("text") == "Die Feststelltaste ist aktiviert."
+        assert not zeile.grid_info()
+
+        eingerastet = True
+        fenster._pruefe_feststelltaste(Ereignis(0x2))
+        assert zeile.grid_info()
+
+        eingerastet = False
+        fenster._pruefe_feststelltaste(Ereignis(0))
+        assert not zeile.grid_info()
+
+        eingerastet = True
+        fenster._pruefe_feststelltaste(Ereignis(0x2))
+        fenster._feld_passwort.event_generate("<FocusOut>")
+        assert not zeile.grid_info()
     finally:
         _schliesse(fenster)
 
