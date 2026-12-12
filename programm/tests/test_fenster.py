@@ -361,10 +361,10 @@ def test_tkinter_verfuegbar_nennt_einen_grund_wenn_es_nicht_geht(monkeypatch):
 
 
 @pytest.mark.parametrize(("zustand", "an"), [
-    (0, False), (0x2, True), (0x2 | 0x4, True), (0x4, False), ("??", False), (None, False),
+    (0, False), (0x2, True), (0x2 | 0x4, True), (0x4, False), ("??", False), ("6", True),
 ])
 def test_die_feststelltaste_kommt_ausserhalb_von_windows_aus_dem_ereignis(
-        monkeypatch, zustand: object, an: bool):
+        monkeypatch, zustand: int | str, an: bool):
     monkeypatch.setattr(sys, "platform", "linux")
     assert feststelltaste_an(zustand) is an
 

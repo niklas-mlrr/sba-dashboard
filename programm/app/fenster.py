@@ -431,13 +431,20 @@ _TK_LOCK = 0x2  # Bit "Lock" in event.state, auf allen Plattformen von Tk
 
 
 def _feststelltaste_windows() -> bool:
+    # Die Abfrage steht hinter der Plattformprüfung, damit mypy ``windll`` nur
+    # dort prüft, wo es das gibt - ohne ``type: ignore``, das je nach
+    # Plattform mal nötig und mal "unused" wäre.
+    import sys
+
+    if sys.platform != "win32":
+        return False
     import ctypes
 
     vk_capital = 0x14
-    return bool(ctypes.windll.user32.GetKeyState(vk_capital) & 1)  # type: ignore[attr-defined]
+    return bool(ctypes.windll.user32.GetKeyState(vk_capital) & 1)
 
 
-def feststelltaste_an(zustand: object) -> bool:
+def feststelltaste_an(zustand: int | str) -> bool:
     """Ob die Feststelltaste eingerastet ist; ``zustand`` ist ``event.state`` von Tk.
 
     Unter Windows fragt das System selbst: ``event.state`` ist beim Druck auf die
@@ -451,7 +458,7 @@ def feststelltaste_an(zustand: object) -> bool:
     if sys.platform == "win32":
         return _feststelltaste_windows()
     try:
-        return bool(int(zustand) & _TK_LOCK)  # type: ignore[call-overload]
+        return bool(int(zustand) & _TK_LOCK)
     except (TypeError, ValueError):
         return False
 
