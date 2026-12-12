@@ -60,6 +60,18 @@ def test_eine_teilzeile_je_fach_und_leihbar_nach_fach_geordnet():
                         ("Physik", False, "", "", (9,))]
     # Jede Teilzeile nennt nur die Jahrgänge ihres Fachs.
     assert [t.leihbar for t in m.teilzeilen] == [True, False, False]
+    # Das Fach steht je Fach einmal da: beide Teilzeilen von Mathe teilen seinen Wert.
+    assert m.teilzeilen[0].fach is m.teilzeilen[1].fach
+
+
+def test_das_fach_ist_gefaerbt_wenn_alle_jahrgaenge_beider_teilzeilen_es_sind():
+    m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Mathe", 10, ab="2027/2028", leihbar=False))
+    assert [t.fach.plan for t in m.teilzeilen] == [EINFUEHRUNG, EINFUEHRUNG]
+    assert m.teilzeilen[0].fach.hinweis == (
+        "Einführung der Buchreihe in Mathe (Jahrgänge 9-10) für 2027/2028 beantragt")
+    # Ist es in einer der beiden Teilzeilen anders, bleibt das Fach neutral.
+    m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Mathe", 10, leihbar=False))
+    assert [t.fach.plan for t in m.teilzeilen] == ["", ""]
 
 
 def test_das_fach_ist_gefaerbt_wenn_alle_seine_jahrgaenge_es_sind():

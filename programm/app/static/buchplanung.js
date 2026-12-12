@@ -725,17 +725,32 @@ function gleicheTeilzeilenAn() {
     if (zellen.length < 2) continue;
     const spalten = zellen.map((zelle) => [...zelle.querySelectorAll(":scope > .teilzeile")]);
     for (const teile of spalten) for (const teil of teile) teil.style.minHeight = "";
-    const anzahl = Math.min(...spalten.map((teile) => teile.length));
-    let summe = 0;
+    // Die Zelle des Fachs (Verlags-Ansicht) hat je Fach eine Gruppe, die über
+    // `data-umfasst` Teilzeilen der anderen Zellen reicht: sie ist so hoch wie
+    // diese zusammen und gibt selbst keine Höhe vor.
+    const gruppiert = (teile) => teile.length > 0 && teile[0].dataset.umfasst !== undefined;
+    const glatt = spalten.filter((teile) => !gruppiert(teile));
+    if (glatt.length === 0) continue;
+    const anzahl = Math.min(...glatt.map((teile) => teile.length));
+    const hoehen = [];
     for (let i = 0; i < anzahl; i += 1) {
-      const hoehe = Math.max(...spalten.map((teile) => teile[i].getBoundingClientRect().height));
-      for (const teile of spalten) teile[i].style.minHeight = hoehe + "px";
-      summe += hoehe;
+      const hoehe = Math.max(...glatt.map((teile) => teile[i].getBoundingClientRect().height));
+      for (const teile of glatt) teile[i].style.minHeight = hoehe + "px";
+      hoehen.push(hoehe);
     }
-    const rest = zellen[0].getBoundingClientRect().height - summe;
+    for (const teile of spalten.filter(gruppiert)) {
+      let stelle = 0;
+      for (const gruppe of teile) {
+        const bis = stelle + Number(gruppe.dataset.umfasst);
+        gruppe.style.minHeight = hoehen.slice(stelle, bis).reduce((a, b) => a + b, 0) + "px";
+        stelle = bis;
+      }
+    }
+    const rest = zellen[0].getBoundingClientRect().height - hoehen.reduce((a, b) => a + b, 0);
     if (rest > 0 && anzahl) {
       for (const teile of spalten) {
-        teile[anzahl - 1].style.minHeight = parseFloat(teile[anzahl - 1].style.minHeight) + rest + "px";
+        const letzte = teile[teile.length - 1];
+        letzte.style.minHeight = parseFloat(letzte.style.minHeight) + rest + "px";
       }
     }
   }

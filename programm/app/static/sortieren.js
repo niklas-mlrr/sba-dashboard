@@ -225,9 +225,16 @@ function sortierLesefolge(jahrgaenge, faecher) {
     const je = Array.from(zelle.querySelectorAll(":scope > .teilzeile"));
     return je.length > 0 ? je : [zelle];
   };
-  const fachTeile = faecher ? teile(faecher) : [];
+  // Das Fach reicht über seine Teilzeilen (`data-umfasst`): es zählt dort, wo
+  // seine erste beginnt.
+  const beginn = new Map();
+  let stelle = 0;
+  for (const gruppe of faecher ? teile(faecher) : []) {
+    beginn.set(stelle, gruppe);
+    stelle += Number(gruppe.dataset.umfasst ?? 1);
+  }
   return teile(jahrgaenge).flatMap((teil, i) => [
-    ...(fachTeile[i] ? fachTeile[i].querySelectorAll(".fachwert") : []),
+    ...(beginn.has(i) ? beginn.get(i).querySelectorAll(".fachwert") : []),
     ...teil.querySelectorAll(".jahrgangswert"),
   ]);
 }
@@ -294,9 +301,17 @@ if (typeof document !== "undefined") {
             jahrgaenge: sortierZahlen(teil.dataset.jahrgaenge ?? ""),
             fach: fachIndex >= 0 ? (teil.dataset.fach ?? "") : undefined,
           })), kriterien);
+          const faecher = [...new Set(reihenfolge.map((i) => teile[i].dataset.fach))];
           for (const andere of zellen) {
             const jede = Array.from(andere.querySelectorAll(":scope > .teilzeile"));
-            for (const i of reihenfolge) andere.appendChild(jede[i]);
+            if (jede.length > 0 && jede[0].dataset.umfasst !== undefined) {
+              // Die Zelle des Fachs hat je Fach eine Gruppe, in der Folge der Fächer.
+              for (const name of faecher) {
+                andere.appendChild(jede.find((gruppe) => gruppe.dataset.fach === name));
+              }
+            } else {
+              for (const i of reihenfolge) andere.appendChild(jede[i]);
+            }
           }
         }
         for (const liste of zelle.querySelectorAll(".jahrgangswerte")) {

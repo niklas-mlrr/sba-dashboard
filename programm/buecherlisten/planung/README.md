@@ -713,9 +713,13 @@ Bücher, die nur IServ in einem Fach führt - unter dem Verlag aus IServ, wenn d
 Datei das Buch nicht kennt. Führt IServ einen anderen Verlag als die Datei, steht
 das Buch unter dem der Datei, mit „Verlag in IServ: …“ unter dem Titel.
 
-Jede Zeile hat **eine Teilzeile je (Fach, leihbar)**: Häkchen, Fach und die
-Jahrgänge dieses Fachs mit diesem „leihbar“, gleich hoch (`gleicheTeilzeilenAn`).
-So bleibt, welcher Jahrgang zu welchem Fach gehört und woran ein Antrag hängt.
+Jede Zeile hat **je Fach eine Teilzeile**, und die teilt sich, wenn nötig, in
+leihbar und nicht leihbar: Das **Fach steht einmal da** und reicht über seine
+Unterzeilen; die Spalten Leihbar und Jahrgang haben je „leihbar“ eine Unterzeile
+mit Häkchen und den Jahrgängen dieses Fachs mit diesem „leihbar“, gleich hoch
+(`gleicheTeilzeilenAn`; die Zelle des Fachs ist so hoch wie ihre Unterzeilen
+zusammen, `data-umfasst`). So bleibt, welcher Jahrgang zu welchem Fach gehört
+und woran ein Antrag hängt.
 Jede Teilzeile wird wie in der Fach-Ansicht gerechnet (`markierung` mit
 `im_fach`, Zusatz und Antragskästen je Jahrgang); was der ganzen Buchreihe gilt
 (Hintergrund der Zeile, ganz markierte Zeile, gelbe Felder, „nur in IServ“),
@@ -730,9 +734,9 @@ ihres Fachs und werden nie markiert.
 
 ### Fach: Schrift
 
-Das Fach hat die Farbe, die **alle** Jahrgänge seiner Teilzeile haben (blau,
-rot, rot durchgestrichen, grau); sind sie verschieden, bleibt es neutral und
-die Jahrgänge färben einzeln. Ein Fach ist kein eigener Eintrag der Planung,
+Das Fach hat die Farbe, die **alle** Jahrgänge des Fachs haben, leihbare und nicht
+leihbare (blau, rot, rot durchgestrichen, grau); sind sie verschieden, bleibt es
+neutral und die Jahrgänge färben einzeln. Ein Fach ist kein eigener Eintrag der Planung,
 sondern ein Sammelname - es ist nur gefärbt, wenn es nichts verschweigt. Der
 Tooltip fasst die Jahrgänge zusammen: „Einführung der Buchreihe in Mathe
 (Jahrgänge 9-10) für 2027/2028 beantragt“.
@@ -759,9 +763,10 @@ färbt die Schrift, markiert aber nicht - wie beim Jahrgang.
 
 ### Hintergrund
 
-Wie in der Fach-Ansicht für die ganze Zeile; **die Teilzeile** (Fach, leihbar)
+Wie in der Fach-Ansicht für die ganze Zeile; **die Unterzeile** (Fach, leihbar)
 ist ganz blau, rot oder grau, wenn jeder ihrer Jahrgänge dasselbe nächste
-Ereignis hat (`markierung(…, ganz_je_im=True)`). Die Zeile hinterlegt dann
+Ereignis hat (`markierung(…, ganz_je_im=True)`); die Zelle des Fachs nur, wenn
+beide Unterzeilen denselben Hintergrund haben. Die Zeile hinterlegt dann
 allein. Mathe ganz neu und Physik ganz weg: die Zeile ist es nicht, die zwei
 Teilzeilen sind es.
 

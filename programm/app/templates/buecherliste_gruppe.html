@@ -364,7 +364,8 @@
   ``jahrgang`` (die Jahrgänge), in der Verlags-Ansicht dazu ``fach`` (der Wert
   des Fachs der Teilzeile, ``teil.fach``) und ``ruecklage`` (die Rücklage des
   Fachs, nur in dessen erster Teilzeile - sie gilt je Buch und Fach, nicht je
-  „leihbar“). Ist ein Buch in einigen Jahrgängen
+  „leihbar“). Das Fach steht je Fach nur einmal und reicht über dessen
+  Teilzeilen (``data-umfasst``). Ist ein Buch in einigen Jahrgängen
   leihbar und in anderen Kaufbuch, stehen zwei Teilzeilen da, gleich hoch
   gemacht von static/buchplanung.js (``gleicheTeilzeilenAn``); in der
   Verlags-Ansicht eine je (Fach, leihbar). Welche oben steht,
@@ -383,11 +384,14 @@
 {% macro teilspalte(f, art, buch=none) -%}
 {%- set teile = f.teilzeilen -%}
 {#- Die erste Teilzeile je Fach trägt dessen Rücklage (nur ``ruecklage``). -#}
+{#- ``gruppen``: die erste Teilzeile je Fach, für die Zelle des Fachs. -#}
 {%- set ersten = [] -%}
 {%- set gesehen = [] -%}
+{%- set gruppen = [] -%}
 {%- for t in teile -%}
   {%- if t.fach and t.fach.text not in gesehen -%}
     {%- set _ = gesehen.append(t.fach.text) -%}{%- set _ = ersten.append(t.fach.text ~ "|" ~ t.leihbar) -%}
+    {%- set _ = gruppen.append(t) -%}
   {%- endif -%}
 {%- endfor -%}
 {%- if art == "leihbar" -%}
@@ -423,7 +427,18 @@
 <span>{% for w in t.werte %}{{ wert(w) }}{{ ", " if not loop.last }}{% endfor %}</span>
 {%- endif -%}
 {%- endmacro -%}
-{%- if teile | length > 1 -%}
+{%- if teile | length > 1 and art == "fach" -%}
+{#- Das Fach steht je Fach einmal und reicht über dessen Teilzeilen (``data-umfasst``);
+    static/buchplanung.js macht es so hoch wie sie zusammen. Hintergrund nur,
+    wenn alle seine Teilzeilen denselben haben. -#}
+<td data-wert="{{ sortwert }}" class="teilzeilen">
+  {%- for t in gruppen %}
+  {%- set eigene = teile | selectattr("fach.text", "equalto", t.fach.text) | list -%}
+  {%- set ganz = eigene | map(attribute="ganz") | unique | list %}
+  <div class="teilzeile{{ ' ganz-' ~ ganz[0] if ganz | length == 1 and ganz[0] }}" data-fach="{{ t.fach.text }}"
+    data-umfasst="{{ eigene | length }}">{{ inhalt(t) }}</div>
+  {%- endfor %}</td>
+{%- elif teile | length > 1 -%}
 <td data-wert="{{ sortwert }}" class="teilzeilen">
   {%- for t in teile %}
   <div class="teilzeile{{ ' ganz-' ~ t.ganz if t.ganz }}{{ ' mit-antrag' if art == 'jahrgang' and t.hat_antrag }}" data-leihbar="{{ 0 if t.leihbar else 1 }}"

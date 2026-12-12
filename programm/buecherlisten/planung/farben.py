@@ -925,8 +925,9 @@ def verlag_markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | N
     „Die Tabelle der Verlags-Ansicht“).
 
     Das Fach ist dort, was in der Fach-Ansicht der Jahrgang ist: die Buchreihe
-    besteht aus einer **Teilzeile je (Fach, leihbar)** mit der Fach-Zelle und
-    den Jahrgängen dieses Fachs. Jede Teilzeile wird wie in der Fach-Ansicht
+    besteht aus einer **Teilzeile je (Fach, leihbar)** mit den Jahrgängen
+    dieses Fachs; die Fach-Zelle steht je Fach einmal da und reicht über seine
+    Teilzeilen (``Teilzeile.fach`` ist für beide derselbe Wert). Jede Teilzeile wird wie in der Fach-Ansicht
     gerechnet (:func:`markierung` mit :func:`im_fach`), so bleibt, welcher
     Jahrgang zu welchem Fach gehört und woran ein Antrag hängt. Was der ganzen
     Buchreihe gilt (Hintergrund der Zeile, ganz markierte Zeile, gelbe Felder,
@@ -961,9 +962,11 @@ def verlag_markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | N
                         ganz_je_im=True).teilzeilen
         if liste == STEHT_NOCH and abweichung is not None:
             je = _mit_iserv_jahrgaengen(je, fach, abweichung)
-        teilzeilen += [replace(teil, fach=_fach_wert(
-            fach, teil.werte, iserv=liste, anlegen=anlegen, unbekannt=gesamt.unbekannt))
-            for teil in je]
+        # Das Fach steht je Buchreihe einmal da, auch wenn es leihbare und nicht
+        # leihbare Jahrgänge hat: sein Wert gilt allen Jahrgängen des Fachs.
+        wert = _fach_wert(fach, tuple(w for teil in je for w in teil.werte), iserv=liste,
+                          anlegen=anlegen, unbekannt=gesamt.unbekannt)
+        teilzeilen += [replace(teil, fach=wert) for teil in je]
     # Wie static/sortieren.js sie beim Laden ordnet: Fach, dann leihbar zuerst.
     teilzeilen.sort(key=lambda teil: ((teil.fach.text if teil.fach else "").casefold(),
                                       not teil.leihbar))

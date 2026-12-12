@@ -2895,6 +2895,29 @@ def test_die_verlagsseite_hat_eine_teilzeile_je_fach_und_laesst_sich_nicht_bearb
     assert "planung-vorlage" not in text and "Buchreihe hinzufügen" not in text
 
 
+def test_das_fach_steht_einmal_da_und_reicht_ueber_seine_leihbar_und_kaufbuch_teilzeilen(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    """Erdkunde hat leihbare Jahrgänge (5, 6) und einen Kaufbuch-Jahrgang (7): in
+    Leihbar und Jahrgang zwei Teilzeilen, das Fach aber einmal, über beide."""
+    antwort = seiten.post("/api/buchplanung/buch", json={
+        "schuljahr": "2026/2027", "isbn": TERRA, "fach": "Erdkunde",
+        "zeilen": [{"jahrgang": 5, "bisher_ab": ""}, {"jahrgang": 6, "bisher_ab": ""},
+                   {"jahrgang": 7, "eingefuehrt_ab": "2028/2029", "leihbar": False, "neu": True}],
+        "mtime": abgeglichen["mtime"],
+    })
+    assert antwort.status_code == 200, antwort.text
+    zeile = " ".join(_zeile_von(seiten.get("/buecherliste/verlag/Klett").text, TERRA).split())
+    zellen = re.findall(r'<td data-wert="([^"]*)" class="teilzeilen">(.*?)</td>', zeile)
+    fach, leihbar, jahrgang, *_ = zellen
+    assert fach[0] == "Erdkunde|Politik"
+    assert re.findall(r'data-fach="([^"]*)"\s+data-umfasst="(\d)"', fach[1]) == [
+        ("Erdkunde", "2"), ("Politik", "1")]
+    assert fach[1].count("fachwert") == 2
+    assert re.findall(r'data-fach="([^"]*)"', leihbar[1]) == ["Erdkunde", "Erdkunde", "Politik"]
+    assert re.findall(r'data-fach="([^"]*)"', jahrgang[1]) == ["Erdkunde", "Erdkunde", "Politik"]
+
+
 def test_ein_fach_das_die_datei_nicht_mehr_fuehrt_iserv_aber_nennt_ist_rot_mit_strich_oben(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
