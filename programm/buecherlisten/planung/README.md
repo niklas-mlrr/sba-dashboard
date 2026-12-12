@@ -327,8 +327,9 @@ Neu eingetragen oder geändert wird:
   umschalten ein).
 
 Früheres stünde ohne Antrag als „im Einsatz“ bzw. „ausgemustert“ da, an der
-Änderungsliste vorbei. Ein Schuljahr darf als `2026/2027`, `2026/27` oder
-`26/27` kommen und wird als `2026/2027` gespeichert (`schuljahr_aus_eingabe`).
+Änderungsliste vorbei. Ein Schuljahr darf als `2026/2027` oder `2026/27`
+kommen und wird als `2026/2027` gespeichert (`schuljahr_aus_eingabe`); `26/27`
+wird nicht erkannt.
 Abgelehnt wird, wenn das zweite Jahr nicht auf das erste folgt (`2026/2030`),
 das Jahr nicht zwischen 2000 und 2099 liegt oder `vor …` getippt wird; das
 schreibt nur das Anlegen aus IServ. Gelesen wird aus Excel weiter großzügiger

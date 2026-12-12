@@ -6,8 +6,8 @@ stehen im Menü nur zum Lesen da, der Server lehnt eine Änderung ab, und ihre
 Entscheidung steht im Tooltip statt unter der Zeile. Neu eingetragen wird eine
 Einführung frühestens zum Schuljahr der Datei, eine Ausmusterung frühestens
 nach dem Vorjahr - alles Frühere stünde ohne Antrag da, an der Änderungsliste
-vorbei. Ein Schuljahr darf als „26/27“, „2026/27“ oder „2026/2027“ kommen und
-wird als „2026/2027“ gespeichert.
+vorbei. Ein Schuljahr darf als „2026/27“ oder „2026/2027“ kommen und wird als
+„2026/2027“ gespeichert; „26/27“ wird nicht erkannt.
 """
 from __future__ import annotations
 
@@ -75,8 +75,8 @@ VERGANGEN = _zeile(6, "2025/2026", bemerkung_einfuehrung="Probeklasse",
 
 
 @pytest.mark.parametrize(("eingabe", "gespeichert"), [
-    ("2026/2027", "2026/2027"), ("2026/27", "2026/2027"), ("26/27", "2026/2027"),
-    (" 26 / 27 ", "2026/2027"), ("2099/2100", "2099/2100"), ("99/00", "2099/2100"),
+    ("2026/2027", "2026/2027"), ("2026/27", "2026/2027"), (" 2026 / 27 ", "2026/2027"),
+    ("2099/2100", "2099/2100"), ("2099/00", "2099/2100"),
 ])
 def test_ein_schuljahr_wird_vereinheitlicht(eingabe: str, gespeichert: str) -> None:
     assert schuljahr_aus_eingabe(eingabe) == gespeichert
@@ -84,7 +84,8 @@ def test_ein_schuljahr_wird_vereinheitlicht(eingabe: str, gespeichert: str) -> N
 
 @pytest.mark.parametrize(("eingabe", "meldung"), [
     ("2026/2030", "auf 2026 folgt 2027"), ("2026/1999", "auf 2026 folgt 2027"),
-    ("26/28", "auf 2026 folgt 2027"), ("2026", "keine Schuljahresangabe"),
+    ("2026/28", "auf 2026 folgt 2027"), ("2026", "keine Schuljahresangabe"),
+    ("26/27", "keine Schuljahresangabe"), ("99/00", "keine Schuljahresangabe"),
     ("2026-2027", "keine Schuljahresangabe"), ("vor 2026/2027", "keine Schuljahresangabe"),
     ("202/203", "keine Schuljahresangabe"), ("1999/2000", "2000 bis 2099"),
     ("0001/02", "2000 bis 2099"),
@@ -95,7 +96,7 @@ def test_ein_falsches_schuljahr_wird_abgelehnt(eingabe: str, meldung: str) -> No
 
 
 def test_das_menue_speichert_ein_kurzes_schuljahr_ausgeschrieben() -> None:
-    neu = _speichere(_stand(), Jahrgangseingabe(jahrgang=7, eingefuehrt_ab="27/28",
+    neu = _speichere(_stand(), Jahrgangseingabe(jahrgang=7, eingefuehrt_ab="2027/28",
                                                 ausgemustert_nach="2030/31", neu=True))
     assert _zeilen(neu) == [(7, "2027/2028", "2030/2031", "", "")]
 
@@ -108,7 +109,7 @@ def test_ein_falsches_schuljahr_nennt_das_feld() -> None:
 # ── Frühestens: Einführung zum Schuljahr, Ausmusterung nach dem Vorjahr ──────
 
 
-@pytest.mark.parametrize("ab", ["2025/2026", "19/20", "vor 2026/2027"])
+@pytest.mark.parametrize("ab", ["2025/2026", "2019/20", "vor 2026/2027"])
 def test_eine_neue_einfuehrung_in_der_vergangenheit_wird_abgelehnt(ab: str) -> None:
     with pytest.raises(UngueltigeEingabe, match="Einführung|frühestens zum Schuljahr 2026/2027"):
         _speichere(_stand(), Jahrgangseingabe(jahrgang=7, eingefuehrt_ab=ab, neu=True))
@@ -126,7 +127,7 @@ def test_eine_geplante_einfuehrung_laesst_sich_nicht_in_die_vergangenheit_ziehen
 
 def test_ausgemustert_wird_fruehestens_nach_dem_vorjahr() -> None:
     neu = setze_buchplanung(_stand(), isbn=ISBN, fach=FACH, zeilen=[
-        Jahrgangseingabe(jahrgang=5, ausgemustert_nach="25/26", bisher_ab="")])
+        Jahrgangseingabe(jahrgang=5, ausgemustert_nach="2025/26", bisher_ab="")])
     assert neu.planungszeile(ISBN, FACH, 5, "").ausgemustert_nach == "2025/2026"
     with pytest.raises(UngueltigeEingabe, match="frühestens nach dem Schuljahr 2025/2026"):
         setze_buchplanung(_stand(), isbn=ISBN, fach=FACH, zeilen=[
