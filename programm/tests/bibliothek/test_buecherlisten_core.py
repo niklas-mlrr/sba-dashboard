@@ -155,7 +155,30 @@ def test_jahrgangstabelle_behaelt_die_reihenfolge_der_iserv_liste(daten):
 
 def test_mehrjahresband_steht_beim_verlag_einmal_mit_allen_klassen(daten):
     (terra,) = [z for z in daten.je_verlag["Klett"]["leih"] if z["titel"] == "Terra 5/6"]
-    assert terra["klasse"] == "5, 6"
+    assert [(t["leihbar"], t["klasse"]) for t in terra["teile"]] == [("ja", "5, 6")]
+
+
+def test_die_verlagsliste_aus_iserv_hat_eine_tabelle_und_teilzeilen_je_leihbar():
+    """Vorgabe vom 2026-12-12: eine Zeile je Buchreihe, die Fächer untereinander
+    über alle Teilzeilen, je „leihbar“ eine Teilzeile mit ihren Jahrgängen."""
+    from buecherlisten.core.daten import build_verlag_tables
+
+    def eintrag(titel: str, faecher: list[str], jahrgaenge: set[int], leihbar: set[int]) -> dict:
+        return {"title": titel, "publisher": "Klett", "subjects": faecher, "price": 20.0,
+                "fee": 5.0, "borrowable": bool(leihbar), "grades": jahrgaenge,
+                "borrowable_grades": leihbar}
+
+    tabellen = build_verlag_tables({
+        ("Klett", "9783127320009"): eintrag("Lambacher", ["Physik", "Mathe"], {5, 6, 7}, {5, 6}),
+        ("Klett", "9783126661103"): eintrag("Green Line", ["Englisch"], {5}, set()),
+    })
+    assert tabellen["Klett"]["kauf"] == []
+    green, lambacher = tabellen["Klett"]["leih"]
+    assert green["teile"] == ({"leihbar": "nein", "klasse": "5", "fach": "Englisch"},)
+    assert lambacher["teile"] == (
+        {"leihbar": "ja", "klasse": "5, 6", "fach": "Mathe\nPhysik"},
+        {"leihbar": "nein", "klasse": "7", "fach": None},
+    )
 
 
 def test_korrekturen_wirken_auf_titel_verlag_und_preis_im_pdf():
@@ -207,12 +230,14 @@ def test_auswahl_folgt_der_reihenfolge_der_ansicht(daten):
     assert unbekannt == ["Jahrgang 3"]
 
 
-@pytest.mark.parametrize("optionen", [
-    {"bestaetigung": True}, {"modus": "aufgabenfeld"}, {"iserv_stand": True},
+@pytest.mark.parametrize(("ansicht", "optionen"), [
+    ("verlag", {"bestaetigung": True}), ("verlag", {"modus": "aufgabenfeld"}),
+    ("jahrgang", {"iserv_stand": True}), ("jahrgang", {"antraege": True}),
+    ("verlag", {"iserv_stand": True, "antraege": True}),
 ])
-def test_bestaetigung_und_aufgabenfeld_nur_fuer_faecher(daten, optionen):
+def test_bestaetigung_und_aufgabenfeld_nur_fuer_faecher(daten, ansicht, optionen):
     with pytest.raises(ValueError):
-        erzeuge_buecherlisten_pdfs(daten, ansicht="verlag", zuordnungen=OHNE_NETZ, **optionen)
+        erzeuge_buecherlisten_pdfs(daten, ansicht=ansicht, zuordnungen=OHNE_NETZ, **optionen)
 
 
 # ── IServ-Stand (Vorgabe vom 2026-11-10) ─────────────────────────────────────

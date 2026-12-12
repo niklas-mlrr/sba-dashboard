@@ -48,9 +48,22 @@ def test_gesendet_gilt_nur_mit_genehmigungsaufforderung() -> None:
     assert not _auftrag(gesendet="1").gesendet
     assert _auftrag(gesendet="1", bestaetigung="1").gesendet
 
-    verlag = _auftrag("verlag", iserv_stand="1", bestaetigung="1")
-    assert not verlag.iserv_stand and not verlag.aus_planung
-    assert not verlag.bestaetigung_im_pdf
+    # Beim Verlag gibt es keine Genehmigungsaufforderung, auch ohne IServ-Stand.
+    verlag = _auftrag("verlag", bestaetigung="1", gesendet="1")
+    assert verlag.aus_planung
+    assert not verlag.bestaetigung_im_pdf and not verlag.gesendet
+
+
+def test_der_verlag_druckt_ohne_iserv_stand_die_planungsdatei() -> None:
+    """Wie das Fach (Vorgabe vom 2026-12-12): mit Häkchen IServ, wie es ist,
+    ohne die Planungsdatei samt Antragsangaben. Der Jahrgang hat keinen Stand."""
+    mit = _auftrag("verlag", iserv_stand="1", antrag_datum="1")
+    assert mit.iserv_stand and not mit.aus_planung and mit.angaben == ()
+    ohne = _auftrag("verlag", antrag_datum="1")
+    assert not ohne.iserv_stand and ohne.aus_planung
+    assert ohne.angaben == ("Bearbeitungsdatum",)
+    jahrgang = _auftrag("jahrgang", iserv_stand="1")
+    assert not jahrgang.iserv_stand and not jahrgang.aus_planung
 
 
 def test_leerzeichen_zaehlen_nicht_als_angabe() -> None:
@@ -184,13 +197,18 @@ def test_aufgabenfeld_gibt_es_nur_beim_fach() -> None:
     assert verlag == (["Klett"], "alphabet")
 
 
-def test_unbekannter_verlag_wird_genannt() -> None:
+def test_ein_verlag_den_die_gedruckte_quelle_nicht_kennt_faellt_weg() -> None:
+    """Wie beim Fach (Vorgabe vom 2026-12-12): ein Verlag nur in IServ (bzw. nur
+    in der Datei) hat in der anderen Quelle keine Liste."""
     daten = Buecherdaten(schuljahr_id="2026/2027", schuljahr_name="Schuljahr 26/27",
                          je_fach={}, je_verlag={"Klett": LEER})
     ergebnis = waehle_druckgruppen(_auftrag("verlag"), daten, ["Klett", "Duden"], "alphabet",
                                    {}, wort="Verlag")
-    assert isinstance(ergebnis, Hinweis) and ergebnis.status == 400
-    assert ergebnis.text == "Das kommt in keiner Bücherliste vor (Verlag): Duden"
+    assert ergebnis == (["Klett"], "alphabet")
+    allein = waehle_druckgruppen(_auftrag("verlag", iserv_stand="1"), daten, ["Duden"],
+                                 "alphabet", {}, wort="Verlag")
+    assert isinstance(allein, Hinweis) and allein.status == 400
+    assert allein.text == "Für die ausgewählten Verlage gibt es in IServ keine Bücherliste."
 
 
 def test_leere_auswahl_ist_400() -> None:

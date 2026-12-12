@@ -47,6 +47,7 @@ from .pdf.listen import (
     ISBN,
     JAHRGANG_LISTE,
     KLASSE,
+    LEIHBAR,
     LEIHGEBUEHR,
     NEUPREIS,
     PLANUNG_QUELLE,
@@ -58,6 +59,7 @@ from .pdf.listen import (
     Spalte,
     iserv_fach_liste,
     iserv_quelle,
+    iserv_verlag_liste,
 )
 from .pdf.masse import (
     ABSCHNITT_ABSTAND,
@@ -252,6 +254,7 @@ __all__ = [
     "KLASSE",
     "LEER_KOPF",
     "LEFT_MARGIN",
+    "LEIHBAR",
     "LEIHGEBUEHR",
     "LUECKE_GENAUIGKEIT",
     "Listenart",
@@ -355,6 +358,7 @@ __all__ = [
     "footer_context",
     "iserv_fach_liste",
     "iserv_quelle",
+    "iserv_verlag_liste",
     "leere_tabelle",
     "make_footer",
     "measure_subject_pages",

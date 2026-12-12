@@ -46,6 +46,9 @@ from .masse import (
     STIL_DURCH,
     STIL_GRAU,
     TABELLE_LUFT_UNTEN,
+    TEILZEILEN_DASH,
+    TEILZEILEN_RULE_COLOR,
+    TEILZEILEN_RULE_WIDTH,
     VPAD_SHIFT,
     WIDTH_EPSILON,
     luft_unten,
@@ -296,6 +299,131 @@ def _spaltenbreiten_rechnen(
 _spaltenbreiten_gemerkt = lru_cache(maxsize=512)(_spaltenbreiten_rechnen)
 
 
+def _teilzeilen(rows: list[dict], spalten: tuple[Spalte, ...]) -> tuple[
+        list[dict], list[tuple[int, int]], list[tuple[int, int, int]],
+        list[tuple[int, int, bool]]]:
+    """Buchreihen mit ``teile`` (die Verlagsliste, Vorgabe vom 2026-12-12) als
+    Zeilen der Tabelle, eine je Teilzeile.
+
+    Eine Teilzeile nennt ihre eigenen Spalten (Fach, Leihbar, Jahrgang); ``None``
+    heißt dort: die Zelle darüber reicht herunter. Alle anderen Spalten (Titel,
+    ISBN, Preise) stehen in der ersten Teilzeile und reichen über alle. Stile:
+    ``stil`` der Buchreihe für deren Spalten, ``stil`` der Teilzeile für Leihbar
+    und Jahrgang, ``fach_stil`` für das Fach.
+
+    Zurück kommen die Zeilen (eine Buchreihe ohne ``teile`` unverändert; eine
+    Teilzeile mit ``_stile`` je Spalte, gespannte Zellen leer), je Buchreihe ihre
+    erste und letzte Zeile, die verbundenen Zellen (Spalte, erste, letzte
+    Zeile) und die Teilungslinien (Spalte, Zeile darüber, ob ein neues Fach
+    beginnt): wo in einer Spalte eine neue Zelle beginnt - alle Indizes in die
+    zurückgegebenen Zeilen.
+    """
+    flach: list[dict] = []
+    bereiche: list[tuple[int, int]] = []
+    spannen: list[tuple[int, int, int]] = []
+    linien: list[tuple[int, int, bool]] = []
+    for r in rows:
+        anfang = len(flach)
+        teile = r.get("teile")
+        if not teile:
+            flach.append(r)
+            bereiche.append((anfang, anfang))
+            continue
+        offen: dict[int, int] = {}
+        for i, teil in enumerate(teile):
+            zeile: dict = {"_stile": {}, "klasse_teile": teil.get("klasse_teile") or ()}
+            neues_fach = teil.get("fach") is not None
+            for c, sp in enumerate(spalten):
+                if sp.key in teil:
+                    wert = teil[sp.key]
+                    stil = teil.get("fach_stil" if sp.key == "fach" else "stil") or ""
+                else:
+                    wert = r.get(sp.key, "") if i == 0 else None
+                    stil = r.get("stil") or ""
+                if wert is None:
+                    zeile[sp.key] = ""
+                    continue
+                # Eine neue Zelle beendet die, die in dieser Spalte lief.
+                hier = len(flach)
+                if c in offen:
+                    linien.append((c, hier - 1, neues_fach))
+                    if hier - 1 > offen[c]:
+                        spannen.append((c, offen[c], hier - 1))
+                offen[c] = hier
+                zeile[sp.key] = wert
+                zeile["_stile"][sp.key] = stil
+            flach.append(zeile)
+        ende = len(flach) - 1
+        spannen += [(c, beginn, ende) for c, beginn in offen.items() if ende > beginn]
+        bereiche.append((anfang, ende))
+    return flach, bereiche, spannen, linien
+
+
+def _datenzeilen(data: list[list], buchreihen_zeilen: list[dict], rows: list[dict],
+                 bereiche: list[tuple[int, int]], spalten: tuple[Spalte, ...],
+                 spann_breite: float) -> list[tuple[int, int, int, int]]:
+    """Hängt die Zeilen der Buchreihen an ``data`` an (siehe _teilzeilen).
+
+    Gibt je Buchreihe ihre erste Zeile, die letzte ihrer Zellen und die letzte
+    überhaupt in ``data`` zurück, dazu, um wie viel ihre Zeilen in ``data``
+    gegenüber ``rows`` verschoben sind; mit Anmerkungen (erst nach der
+    Breitenberechnung angehängt, sie machen keine Spalte breiter) ist die
+    letzte eine mehr.
+    """
+    buchreihen: list[tuple[int, int, int, int]] = []
+    for buchreihe, (erste, letzte) in zip(buchreihen_zeilen, bereiche, strict=True):
+        anfang = len(data)
+        for z in range(erste, letzte + 1):
+            zelle = _teilzelle if "_stile" in rows[z] else _zelle
+            data.append([zelle(rows[z], sp) for sp in spalten])
+        zellen_ende = len(data) - 1
+        if buchreihe.get("anmerkungen"):
+            data.append([_anmerkungen_tabelle(buchreihe["anmerkungen"], spann_breite)]
+                        + [""] * (len(spalten) - 1))
+        buchreihen.append((anfang, zellen_ende, len(data) - 1, anfang - erste))
+    return buchreihen
+
+
+def _buchreihen_stil(buchreihen: list[tuple[int, int, int, int]],
+                     spannen: list[tuple[int, int, int]],
+                     linien: list[tuple[int, int, bool]]) -> list[tuple]:
+    """Trennlinie, Anmerkungen, Zusammenhalt, verbundene Zellen und
+    Teilungslinien je Buchreihe (``buchreihen`` aus _datenzeilen, ``spannen``
+    und ``linien`` aus _teilzeilen)."""
+    stil: list[tuple] = []
+    versatz: dict[int, int] = {}
+    for anfang, zellen_ende, ende, verschoben in buchreihen:
+        stil.append(("LINEBELOW", (0, ende), (-1, ende), 1.0, ROW_RULE_COLOR))
+        if ende > zellen_ende:
+            # Die Anmerkungen gehören zur Buchreihe: keine Linie dazwischen.
+            stil += [
+                ("SPAN", (0, ende), (-1, ende)),
+                ("TOPPADDING", (0, ende), (-1, ende), 0),
+            ]
+        if ende > anfang:
+            # Nicht von ihren Teilzeilen und Anmerkungen getrennt auf die nächste Seite.
+            stil.append(("NOSPLIT", (0, anfang), (-1, ende)))
+        for z in range(anfang - verschoben, zellen_ende - verschoben + 1):
+            versatz[z] = verschoben
+    for spalte, erste, letzte in spannen:
+        stil.append(("SPAN", (spalte, erste + versatz[erste]), (spalte, letzte + versatz[letzte])))
+    # Zwischen Teilzeilen nur in den Spalten, die sich teilen: dünner, heller;
+    # innerhalb eines Fachs (leihbar - nicht leihbar) gestrichelt.
+    for spalte, zeile, neues_fach in linien:
+        stelle = (spalte, zeile + versatz[zeile])
+        stil.append(("LINEBELOW", stelle, stelle, TEILZEILEN_RULE_WIDTH, TEILZEILEN_RULE_COLOR,
+                     None, None if neues_fach else TEILZEILEN_DASH))
+    return stil
+
+
+def _teilzelle(zeile: dict, spalte: Spalte) -> Any:
+    """Eine Zelle einer Teilzeile (siehe _teilzeilen): mit dem Stil ihrer Spalte."""
+    return _zelle({spalte.key: zeile.get(spalte.key, ""),
+                   "stil": zeile["_stile"].get(spalte.key, ""),
+                   "klasse_teile": zeile["klasse_teile"] if spalte.key == "klasse" else ()},
+                  spalte)
+
+
 def render_table(
     rows: list[dict], *, with_fee: bool, spalten: tuple[Spalte, ...] | None = None,
     erklaerungen: list[tuple[str, str]] | None = None,
@@ -309,7 +437,11 @@ def render_table(
     ``weiter`` ebenso, als Raster (siehe _weiter_sterne, _weiter_tabelle).
     Die ``anmerkungen`` einer Zeile (app/planungsdruck.py) stehen als Raster
     in ihr unter ihren Zellen, über alle Spalten; die Trennlinie kommt erst
-    darunter (siehe _anmerkungen_tabelle)."""
+    darunter (siehe _anmerkungen_tabelle).
+
+    Eine Buchreihe mit ``teile`` steht in mehreren Zeilen, Zellen über ihre
+    Teilzeilen verbunden (siehe _teilzeilen); die Trennlinie steht erst unter
+    ihrer letzten, und sie wird nicht über einen Seitenumbruch geteilt."""
     if spalten is None:
         spalten = (KLASSE, TITEL, VERLAG, ISBN, NEUPREIS, LEIHGEBUEHR)
     spalten = tuple(sp for sp in spalten if with_fee or sp.key != "leihgebuehr")
@@ -327,6 +459,8 @@ def render_table(
     # mit mindestens MIN_GAP Luft pro Lücke in CONTENT_WIDTH.
     effective_width = CONTENT_WIDTH - MIN_GAP * n_gaps
 
+    buchreihen_zeilen = rows
+    rows, bereiche, spannen, linien = _teilzeilen(rows, spalten)
     werte, breiten, koepfe = _spaltenbreiten(spalten, rows, effective_width)
 
     # 4) Restplatz gleichmäßig auf alle Spaltenzwischenräume verteilen —
@@ -357,17 +491,7 @@ def render_table(
     # ersten Spalte.
     spann_breite = sum(col_widths) - (half_gap if n_cols > 1 else 0.0)
     data: list[list] = [list(koepfe)]
-    # Je Buchreihe ihre erste und letzte Zeile in data; mit Anmerkungen
-    # (erst nach der Breitenberechnung angehängt, sie machen keine Spalte
-    # breiter) sind es zwei.
-    buchreihen: list[tuple[int, int]] = []
-    for r in rows:
-        data.append([_zelle(r, sp) for sp in spalten])
-        anfang = len(data) - 1
-        if r.get("anmerkungen"):
-            data.append([_anmerkungen_tabelle(r["anmerkungen"], spann_breite)]
-                        + [""] * (n_cols - 1))
-        buchreihen.append((anfang, len(data) - 1))
+    buchreihen = _datenzeilen(data, buchreihen_zeilen, rows, bereiche, spalten, spann_breite)
 
     last_row = len(data) - 1
     # Tabellenbild wie im Original: keine Füllfarben, kein Gitternetz, 1.0pt
@@ -430,16 +554,7 @@ def render_table(
                 ("TOPPADDING", (i, 1), (i, -1), CELL_VPAD - VPAD_SHIFT + ISBN_VSHIFT),
                 ("BOTTOMPADDING", (i, 1), (i, -1), CELL_VPAD + VPAD_SHIFT - ISBN_VSHIFT),
             ]
-    for anfang, ende in buchreihen:
-        style.append(("LINEBELOW", (0, ende), (-1, ende), 1.0, ROW_RULE_COLOR))
-        if ende > anfang:
-            # Die Anmerkungen gehören zur Buchreihe: keine Linie dazwischen,
-            # nicht von ihr getrennt auf die nächste Seite.
-            style += [
-                ("SPAN", (0, ende), (-1, ende)),
-                ("TOPPADDING", (0, ende), (-1, ende), 0),
-                ("NOSPLIT", (0, anfang), (-1, ende)),
-            ]
+    style += _buchreihen_stil(buchreihen, spannen, linien)
     if erklaerungen or weiter:
         # Erst nach der Breitenberechnung angehängt: die Erklärzeilen spannen
         # über alle Spalten und sollen keine Spalte breiter machen.
@@ -466,7 +581,7 @@ def render_table(
     # Erklärzeilen ohne Polster darunter.
     if erklaerungen or weiter:
         table.luft_unten = luft_unten(ERKLAER_STYLE)
-    elif rows and rows[-1].get("anmerkungen"):
+    elif buchreihen_zeilen and buchreihen_zeilen[-1].get("anmerkungen"):
         table.luft_unten = CELL_VPAD + VPAD_SHIFT + luft_unten(ERKLAER_STYLE)
     else:
         table.luft_unten = TABELLE_LUFT_UNTEN

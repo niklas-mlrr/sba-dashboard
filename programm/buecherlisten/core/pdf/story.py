@@ -375,6 +375,11 @@ def _unter_ueberschrift(oben: float) -> Spacer:
     return Spacer(0, UEBERSCHRIFT_ABSTAND - luft_unten(SECTION_STYLE) - oben)
 
 
+def _marken(orte: dict | None, name: str) -> list:
+    """Die Marke ``name`` für subject_story, wenn sie Orte sammelt."""
+    return [_Marke(orte, name)] if orte is not None else []
+
+
 def _fach_story(
     subject: str, tables: dict[str, list[dict]], schoolyear_name: str, *,
     confirmation: bool, fkl_map: dict[str, str] | None,
@@ -431,8 +436,7 @@ def _fach_story(
     ueberschrift_oben = luft_oben(SECTION_STYLE)
     story.append(abstand(unten, ueberschrift_oben))
 
-    def marke(name: str) -> list:
-        return [_Marke(orte, name)] if orte is not None else []
+    marke = partial(_marken, orte)
 
     def leer(name: str, ueberschrift: str, text: str) -> tuple[list, float]:
         teile, unten = _leerer_abschnitt(ueberschrift, text, *marke(name),
@@ -461,16 +465,19 @@ def _fach_story(
 
     # "Buchreihen" statt "Bücher" in den Überschriften (Vorgabe vom 2026-11-10).
     unten = tabelle_oder_leer(
-        "leih", "Leihbare Buchreihen",
+        "leih", art.eine_tabelle or "Leihbare Buchreihen",
         lambda: render_table(tables["leih"], with_fee=True, spalten=leih_spalten(tables["leih"]),
                              erklaerungen=erklaerungen["leih"]),
         art.leer_leih)
-    story.append(abstand(unten, ueberschrift_oben, extra[0], "leih"))
-    unten = tabelle_oder_leer(
-        "kauf", "Selbst anzuschaffende Buchreihen",
-        lambda: render_table(tables["kauf"], with_fee=False, spalten=art.spalten,
-                             erklaerungen=erklaerungen["kauf"]),
-        art.leer_kauf)
+    # Die Verlagsliste hat eine Tabelle (Vorgabe vom 2026-12-12): „Leihbar“ steht
+    # dort je Teilzeile.
+    if not art.eine_tabelle:
+        story.append(abstand(unten, ueberschrift_oben, extra[0], "leih"))
+        unten = tabelle_oder_leer(
+            "kauf", "Selbst anzuschaffende Buchreihen",
+            lambda: render_table(tables["kauf"], with_fee=False, spalten=art.spalten,
+                                 erklaerungen=erklaerungen["kauf"]),
+            art.leer_kauf)
 
     # Nur aus der Planungsdatei (app/planungsdruck.py) und nur, wenn es welche
     # gibt; Spalten wie die leihbaren (Vorgabe vom 2026-11-10).

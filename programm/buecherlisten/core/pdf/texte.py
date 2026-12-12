@@ -135,7 +135,8 @@ def _hinweise(subject: str, tables: dict[str, list[dict]], *, ruecklagen: bool,
     Rücklagen (Vorgabe vom 2026-12-01)."""
     zeilen = [*tables["leih"], *tables["kauf"]]
     hinweise: list[str] = []
-    if _hat_jahreszahlen(zeilen):
+    # Die Jahrgänge einer Buchreihe mit Teilzeilen (Verlagsliste) stehen in diesen.
+    if _hat_jahreszahlen([teil for zeile in zeilen for teil in zeile.get("teile") or (zeile,)]):
         hinweise.append(JAHRESZAHLEN_HINWEIS)
     if any(zeile.get("anmerkungen") for zeile in (*zeilen, *tables.get("ausgemustert", ()))):
         verb, angaben = _anmerkung_angaben(anmerkung_angaben)

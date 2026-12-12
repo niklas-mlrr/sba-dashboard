@@ -293,6 +293,51 @@ def build_subject_tables(entries: dict[tuple[str, str], dict]) -> dict[str, dict
     return by_subject
 
 
+def isbn_zahl(isbn: str) -> tuple[int, ...]:
+    """Die ISBN zum Sortieren nach Zahl, ein „X“ am Ende zählt als 10 - wie
+    ``sortierIsbn`` in app/static/sortieren.js."""
+    return tuple(10 if z in "xX" else int(z) for z in isbn if z.isdigit() or z in "xX")
+
+
+def build_verlag_tables(entries: dict[tuple[str, str], dict]) -> dict[str, dict[str, list[dict]]]:
+    """Verlag -> {"leih": [Buchreihen...], "kauf": []}: die Verlagsliste aus IServ.
+
+    Eine Tabelle, eine Zeile je Buchreihe (Vorgabe vom 2026-12-12): die
+    Fächer untereinander in einer Zelle über die ganze Buchreihe, darunter je
+    „leihbar“ eine Teilzeile mit seinen Jahrgängen - IServ führt „leihbar“ je
+    Jahrgang, ordnet die Jahrgänge aber keinem Fach zu, sondern der Buchreihe.
+    Die Teilzeilen stehen in ``teile`` (``buecherlisten.core.layout``,
+    ``render_table``). Sortiert wie die Verlags-Seite zu Beginn: nach den
+    Fächern, dann den Jahrgängen, dann der ISBN.
+    """
+    je_verlag: dict[str, dict[str, list[dict]]] = defaultdict(lambda: {"leih": [], "kauf": []})
+    for (verlag, isbn), e in entries.items():
+        jahrgaenge = tuple(sorted(e["grades"]))
+        leihbar = tuple(sorted(e["borrowable_grades"]))
+        kauf = tuple(g for g in jahrgaenge if g not in e["borrowable_grades"])
+        faecher = tuple(sorted(e["subjects"], key=str.casefold)) or (OHNE_FACH,)
+        teile: list[dict[str, str | None]] = [
+            {"leihbar": wort, "klasse": fmt_grades(gruppe)}
+            for wort, gruppe in (("ja", leihbar), ("nein", kauf)) if gruppe]
+        # Das Fach steht in der ersten Teilzeile und reicht über alle (None);
+        # "\n" ist der erzwungene Zeilenumbruch (layout.ZEILENUMBRUCH).
+        teile = [{**teil, "fach": "\n".join(faecher) if i == 0 else None}
+                 for i, teil in enumerate(teile)]
+        je_verlag[verlag]["leih"].append({
+            "sort_key": (tuple(f.casefold() for f in faecher), jahrgaenge, isbn_zahl(isbn)),
+            "titel": e["title"],
+            "isbn": format_isbn(isbn),
+            "neupreis": fmt_price(e["price"]),
+            "leihgebuehr": fmt_price(e["fee"]),
+            "faecher": tuple(e["subjects"]),
+            "jahrgang_anzahl": len(jahrgaenge),
+            "teile": tuple(teile),
+        })
+    for tabellen in je_verlag.values():
+        tabellen["leih"].sort(key=lambda r: r["sort_key"])
+    return dict(je_verlag)
+
+
 def jahrgangsname(grade: int) -> str:
     return f"Jahrgang {grade}"
 
@@ -415,7 +460,7 @@ def lade_buecherdaten(
         schuljahr_id=schuljahr_id,
         schuljahr_name=name,
         je_fach=dict(build_subject_tables(_sammle(listen, _faecher_von))),
-        je_verlag=dict(build_subject_tables(_sammle(listen, _verlag_von))),
+        je_verlag=build_verlag_tables(_sammle(listen, _verlag_von)),
         je_jahrgang=build_grade_tables(listen),
         listen_ids={jahrgangsname(grade): bl_id for grade, bl_id, _ in listen},
         schule_name=schule_name,

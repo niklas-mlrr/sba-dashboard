@@ -9,8 +9,9 @@
   Name, für die URL) auf der Seite einer Gruppe. Verhalten in
   static/druckmenue.js; das Formular öffnet das PDF in einem neuen Tab.
 
-  Nur Fächer haben Stand, Bestätigung, Rückgabe, Status und Antragsinformationen, und
-  nur sie lassen sich nach Aufgabenfeld sortieren (Vorgabe vom 2026-11-06);
+  Nur Fächer haben Bestätigung, Rückgabe und Status, und nur sie lassen sich
+  nach Aufgabenfeld sortieren (Vorgabe vom 2026-11-06); Stand und
+  Antragsinformationen haben Fächer und Verlage (Verlage seit 2026-12-12);
   nur Jahrgänge haben die Schülerliste, also die Druckversion aus IServ.
   Reihenfolge der Fach-Felder: Stand, Fächer, Reihenfolge, Bestätigung,
   Rückgabe, Status, Antragsinformationen, Doppelseitig.
@@ -21,8 +22,11 @@
   Bestätigung und Anträge gibt es nur ohne "IServ-Stand benutzen"; ihre
   Felder sind sonst gesperrt (druckmenue.js). Fehlen in IServ die
   Bücherlisten, ist "IServ-Stand benutzen" selbst gesperrt (iserv_sperre).
-  Ohne "IServ-Stand benutzen" druckt das Fach die Planungsdatei; ohne Datei
-  ist schon der Druckknopf der Fächer gesperrt (druck_sperre). Die Fächer der
+  Ohne "IServ-Stand benutzen" drucken Fach und Verlag die Planungsdatei; ohne
+  Datei ist schon der Druckknopf der Fächer gesperrt (druck_sperre), beim
+  Verlag ist das Häkchen dann gesetzt und gesperrt (iserv_pflicht; ein
+  verstecktes Feld schickt es mit, gesperrte schickt der Browser nicht). Die
+  Fächer und Verlage der
   Auswahl tragen ihre Quellen (data-quellen: "iserv", "planung"); zur Wahl
   stehen nur die der gedruckten Quelle (druckmenue.js, Vorgabe vom 2026-11-10).
 
@@ -48,7 +52,7 @@
       <h3 class="modal-title" id="druckmenue-titel">Druck Bücherliste {{ druck_gruppe or wort }}</h3>
     </div>
     <div class="modal-body">
-      {% if druck_ansicht == "fach" %}
+      {% if druck_ansicht in ("fach", "verlag") %}
       <div class="form-group">
         <label class="control-label spalte-beschriftung" for="druck-iserv-stand">Stand:</label>
         <div class="spalte-inhalt">
@@ -57,15 +61,25 @@
             ist gesperrt und nennt den Grund dahinter (Vorgabe vom 2026-11-10;
             iserv_sperre aus app/api/buecherliste.py).
           #}
-          <div class="checkbox{% if iserv_sperre %} disabled{% endif %}">
+          {% set pflicht = iserv_pflicht and not iserv_sperre %}
+          <div class="checkbox{% if iserv_sperre or pflicht %} disabled{% endif %}">
             <label><input type="checkbox" name="iserv_stand" value="1" id="druck-iserv-stand"
-              {%- if iserv_sperre %} disabled{% endif %}>&nbsp;IServ-Stand benutzen
-              {%- if iserv_sperre %} ({{ iserv_sperre }}){% endif %}</label>
+              {%- if pflicht %} checked{% endif %}
+              {%- if iserv_sperre or pflicht %} disabled{% endif %}>&nbsp;IServ-Stand benutzen
+              {%- if iserv_sperre %} ({{ iserv_sperre }}){% elif pflicht %} (keine Planungsdatei){% endif %}</label>
+            {%- if pflicht %}<input type="hidden" name="iserv_stand" value="1">{% endif %}
           </div>
+          {% if druck_ansicht == "fach" %}
           <p class="small help-block">Da IServ Fächer und Jahrgänge nicht zusammen Buchreihen
             zuordnet, sondern einer Buchreihe allein, werden bei Buchreihen mit mehreren Fächern und
             Jahrgängen alle Jahrgänge mit allen Fächern zugeordnet, auch wenn einzelne Fächer die
             Buchreihe nicht für alle Jahrgänge möchten.</p>
+          {% else %}
+          <p class="small help-block">Da IServ Jahrgänge nicht einem Fach zuordnet, sondern der
+            Buchreihe, stehen Leihbar und Jahrgang dann je Buchreihe und die Fächer untereinander.
+            Ohne Häkchen kommt die Liste aus der Planungsdatei, mit allen künftigen Jahrgängen
+            samt Jahreszahlen.</p>
+          {% endif %}
         </div>
       </div>
       {% endif %}
@@ -199,6 +213,9 @@
         </div>
       </div>
 
+      {% endif %}
+
+      {% if druck_ansicht in ("fach", "verlag") %}
       {#
         Die Jahreszahlen der Anträge stehen ohne IServ-Stand immer im PDF
         (Vorgabe vom 2026-12-11); wählbar sind nur die Angaben zu entschiedenen

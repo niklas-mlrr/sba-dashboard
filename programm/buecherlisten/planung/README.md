@@ -837,6 +837,15 @@ Jahrgang Mathe (5, 6 vor 11), Chemie, Physik; nach Leihbar Physik, Mathe
 der Jahrgangsebene. Der Server liefert dieselbe Anfangsreihenfolge
 (`_verlag_reihenfolge`, `farben._verlag_teilzeilen_folge`).
 
+### Die PDF
+
+Die PDF eines Verlags folgt derselben Form (Vorgabe vom 2026-12-12): eine
+Tabelle, eine Zeile je Buchreihe, Fach, Leihbar und Jahrgang in Teilzeilen,
+das Fach einmal über seinen. Ohne „IServ-Stand benutzen“ kommt sie aus dieser
+Datei, mit allen Jahrgängen dieses und späterer Schuljahre samt Jahreszahlen
+(`app/planungsdruck.py`, `verlag_tabellen`), mit IServ-Stand aus IServ, wie es
+ist. Markierungen gegen IServ und Rücklagen hat sie nicht.
+
 ### Nicht bearbeitbar
 
 Die Verlags-Seite lässt sich nicht bearbeiten: keine Zeile ist ein Knopf, es gibt

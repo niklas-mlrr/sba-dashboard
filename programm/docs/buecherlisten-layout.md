@@ -82,8 +82,20 @@ Die Spaltenfolge ist Daten, nicht Code: `Spalte` und `Listenart` in
 | Ansicht | Spalten | umbrechend |
 |---------|---------|------------|
 | `fach` | Jahrgang, Titel, Verlag, ISBN, Neupreis, Leihgebühr | Jahrgang, Titel, Verlag |
-| `verlag` | Titel, Fach, Jahrgang, ISBN, Neupreis, Leihgebühr | Titel, Fach, Jahrgang |
+| `verlag` | Titel, ISBN, Neupreis, Leihgebühr, Fach, Leihbar, Jahrgang | Titel, Fach, Jahrgang |
 | `jahrgang` | Titel, Fach, Verlag, ISBN, Neupreis, Leihgebühr | Titel, Fach, Verlag |
+
+Die Verlagsliste hat **eine** Tabelle („Buchreihen“, `Listenart.eine_tabelle`)
+und eine Zeile je Buchreihe in mehreren Tabellenzeilen, je Teilzeile eine
+(`teile`, `render_table`): Titel, ISBN und Preise stehen in der ersten und
+reichen über alle (`SPAN`), ebenso das Fach über seine Teilzeilen; „Leihbar“
+(„ja“/„nein“) und Jahrgang stehen je Teilzeile. Die graue Trennlinie steht
+erst unter der letzten, und `NOSPLIT` hält die Buchreihe auf einer Seite.
+Zwischen den Teilzeilen steht eine dünnere, hellere Linie (0,5 pt,
+`TEILZEILEN_RULE_COLOR`), nur in den Spalten, in denen dort eine neue Zelle
+beginnt - nie unter Titel, ISBN und Preisen: durchgezogen, wo ein neues Fach
+beginnt, gestrichelt zwischen „ja“ und „nein“ desselben Fachs
+(`TEILZEILEN_DASH`, wie auf der Verlags-Seite).
 
 Aus der Planungsdatei kommt bei Bedarf als letzte Spalte „Rückl.“ dazu. Eine
 Zeile mit Anträgen (Datum, Bearbeitende, Begründung) bekommt darunter eine über

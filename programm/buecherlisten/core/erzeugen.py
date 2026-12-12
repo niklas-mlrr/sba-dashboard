@@ -38,6 +38,7 @@ from .layout import (
     footer_context,
     iserv_fach_liste,
     iserv_quelle,
+    iserv_verlag_liste,
     measure_subject_pages,
     sanitize_filename,
     subject_story,
@@ -141,13 +142,15 @@ def _bestaetigungs_zuordnungen(
 def _pruefe_kombination(ansicht: Ansicht, *, modus: Modus, bestaetigung: bool,
                         iserv_stand: bool, antraege: bool) -> None:
     """Wirft ``ValueError`` für Angaben, die zusammen keinen Sinn ergeben."""
-    if ansicht != "fach" and (bestaetigung or modus == "aufgabenfeld" or iserv_stand):
-        raise ValueError(
-            "Bestätigung, Sortierung nach Aufgabenfeld und IServ-Stand gibt es nur für Fächer.")
+    if ansicht != "fach" and (bestaetigung or modus == "aufgabenfeld"):
+        raise ValueError("Bestätigung und Sortierung nach Aufgabenfeld gibt es nur für Fächer.")
+    if ansicht == "jahrgang" and iserv_stand:
+        raise ValueError("IServ-Stand gibt es nur für Fächer und Verlage.")
     if iserv_stand and bestaetigung:
         raise ValueError("Mit IServ-Stand gibt es keine Bestätigung.")
-    if antraege and (ansicht != "fach" or iserv_stand):
-        raise ValueError("Antragsinformationen gibt es nur für Fächer ohne IServ-Stand.")
+    if antraege and (ansicht == "jahrgang" or iserv_stand):
+        raise ValueError(
+            "Antragsinformationen gibt es nur für Fächer und Verlage ohne IServ-Stand.")
 
 
 def _gruppen_in_reihenfolge(daten: Buecherdaten, ansicht: Ansicht,
@@ -189,7 +192,8 @@ def erzeuge_buecherlisten_pdfs(
     mit ``bestaetigung``. Im Sammel-PDF zählt jede Gruppe ihre Seiten selbst
     und nennt sich in der Fußzeile.
 
-    ``iserv_stand`` (nur Fächer, ohne Bestätigung; Vorgabe vom 2026-11-10):
+    ``iserv_stand`` (Fächer und Verlage, ohne Bestätigung; Vorgabe vom
+    2026-11-10, für Verlage vom 2026-12-12):
     der Satz "Folgende Buchreihen führen die IServ-Bücherlisten …" ersetzt die
     Einleitung, die Fußzeile nennt links unten "IServ-Bücherlisten" (bei
     genau einer Bücherliste im Schuljahr "IServ-Bücherliste") und
@@ -199,9 +203,9 @@ def erzeuge_buecherlisten_pdfs(
     "Planungsbücherliste" (immer Einzahl,
     :data:`~buecherlisten.core.layout.PLANUNG_QUELLE`).
 
-    ``antraege`` (nur Fächer, ohne ``iserv_stand``): die Tabellen kommen aus
-    der Planung und tragen deren Jahreszahlen (``app/planungsdruck.py``; das
-    Dashboard setzt es ohne IServ-Stand immer).
+    ``antraege`` (Fächer und Verlage, ohne ``iserv_stand``): die Tabellen
+    kommen aus der Planung und tragen deren Jahreszahlen
+    (``app/planungsdruck.py``; das Dashboard setzt es ohne IServ-Stand immer).
     ``antrag_angaben`` nennt, was deren Anmerkungen angeben
     („Bearbeitungsdatum“, „Bearbeitender“, „Begründung“); der Absatz vor den
     Tabellen führt sie auf.
@@ -212,7 +216,8 @@ def erzeuge_buecherlisten_pdfs(
     # Die Fußzeile nennt immer die Quelle, "Erstellt: <Datum>" steht darüber.
     quelle = PLANUNG_QUELLE
     if iserv_stand:
-        art = iserv_fach_liste(daten.schuljahr_name, len(daten.listen_ids))
+        art = (iserv_verlag_liste if ansicht == "verlag" else iserv_fach_liste)(
+            daten.schuljahr_name, len(daten.listen_ids))
         quelle = iserv_quelle(len(daten.listen_ids))
     if antraege and antrag_angaben:
         art = replace(art, anmerkung_angaben=antrag_angaben)

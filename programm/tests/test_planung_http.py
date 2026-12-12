@@ -942,11 +942,13 @@ def test_druckmenue_im_fach_hat_keine_auswahl_und_keine_reihenfolge(
 def test_druckmenue_von_verlag_und_jahrgang_hat_nur_ihre_felder(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
-    for ansicht in ("verlag", "jahrgang"):
+    """Genehmigung, Rückgabe und Status gibt es nur beim Fach; Stand und
+    Antragsinformationen auch beim Verlag (Vorgabe vom 2026-12-12)."""
+    for ansicht, eigene in (("verlag", ("Stand:", "Antragsinformationen:")), ("jahrgang", ())):
         menue = seiten.get(f"/buecherliste/{ansicht}").text.split('<dialog id="druckmenue"')[1] \
             .split("</dialog>")[0]
         for name in ("Stand:", "Genehmigung:", "Rückgabe:", "Status:", "Antragsinformationen:"):
-            assert f">{name}<" not in menue
+            assert (f">{name}<" in menue) == (name in eigene), (ansicht, name)
 
 
 def test_kaputte_datei_macht_die_buecherliste_nicht_unbrauchbar(

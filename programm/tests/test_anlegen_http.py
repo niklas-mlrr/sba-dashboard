@@ -211,9 +211,18 @@ def test_ohne_iserv_zeigen_die_seiten_die_datei_ohne_vergleich(seiten: TestClien
     liste = seiten.get("/buecherliste/jahrgang/5").text
     assert "Laut Planungsdatei" in liste and "Deutschbuch 5" in liste
     assert seiten.get("/buecherliste/aenderungen").status_code == 200
-    # Verlag und Jahrgang drucken IServ - das gibt es hier nicht.
-    antwort = seiten.get("/buecherliste/verlag/pdf?verlage_auswahl=alle")
+    # Der Jahrgang druckt IServ - das gibt es hier nicht.
+    antwort = seiten.get("/buecherliste/jahrgang/pdf?jahrgaenge_auswahl=alle")
     assert antwort.status_code == 409
+    # Der Verlag druckt ohne IServ-Stand die Datei, mit allem Künftigen
+    # (Vorgabe vom 2026-12-12); sein Druckmenü ist offen.
+    verlag = seiten.get("/buecherliste/verlag").text
+    assert "Planungsdatei oder die Bücherlisten" not in verlag
+    antwort = seiten.get("/buecherliste/verlag/pdf?verlage_auswahl=alle")
+    assert antwort.status_code == 200, antwort.text
+    assert antwort.content.startswith(b"%PDF")
+    assert seiten.get("/buecherliste/verlag/pdf?verlage_auswahl=alle&iserv_stand=1"
+                      ).status_code == 409
 
 
 # ── Verglichen wird mit dem Schuljahr der Datei ───────────────────────────

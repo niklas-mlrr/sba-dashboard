@@ -78,6 +78,14 @@ SCHOOL_CITY = "Osterode am Harz"
 ACCENT_COLOR = colors.Color(0.6627, 0.2667, 0.2588)  # Original-Rot der Abschnittstitel
 RULE_COLOR = colors.black                            # Linie unter der Kopfzeile (1.0pt schwarz)
 ROW_RULE_COLOR = colors.Color(0.6667, 0.6667, 0.6667)  # Zeilentrenner (1.0pt grau)
+# Zwischen den Teilzeilen einer Buchreihe (Verlagsliste, Vorgabe vom
+# 2026-12-12): dünner und heller als der Zeilentrenner, nur in den Spalten,
+# die sich teilen.
+TEILZEILEN_RULE_COLOR = colors.Color(0.82, 0.82, 0.82)
+TEILZEILEN_RULE_WIDTH = 0.5
+# Zwischen „leihbar“ und „nicht leihbar“ desselben Fachs gestrichelt, wie auf
+# der Verlags-Seite; zwischen Fächern durchgezogen.
+TEILZEILEN_DASH = (2, 2)
 GREY = colors.HexColor("#666666")
 # Planung mit Antragsinformationen (app/planungsdruck.py): offen ist grau,
 # abgelehnt durchgestrichen. Heller als GREY, damit es sich vom Schwarz der

@@ -5,7 +5,7 @@ die Regeln dazwischen stehen hier, ohne Request und ohne IServ:
 
 * :class:`Druckauftrag` liest die Angaben aus der URL (alle Angaben stehen in
   der URL, siehe ``pdf_gruppen``) und leitet ab, was daraus folgt - etwa dass
-  der IServ-Stand nur beim Fach gilt und dann ohne Bestätigung druckt.
+  der IServ-Stand nur bei Fach und Verlag gilt und dann ohne Bestätigung druckt.
 * :func:`waehle_druckgruppen` bestimmt aus den gewünschten Gruppen die
   gedruckten: ohne Fächer mit offenen Anträgen bei einer Bestätigung, ohne
   Fächer, die die gedruckte Quelle nicht kennt, und mit einer gültigen
@@ -32,6 +32,9 @@ AUSWAHLFELD: dict[str, str] = {"fach": "faecher", "verlag": "verlage", "jahrgang
 
 _MODI: frozenset[str] = frozenset({"alphabet", "aufgabenfeld", "split"})
 
+# Die Ansichten mit „IServ-Stand benutzen“: ohne drucken sie die Planungsdatei.
+_MIT_STAND: frozenset[str] = frozenset({"fach", "verlag"})
+
 
 @dataclass(frozen=True)
 class Hinweis:
@@ -46,9 +49,10 @@ class Hinweis:
 class Druckauftrag:
     """Die Angaben eines PDF-Aufrufs, einmal gelesen.
 
-    ``iserv_stand`` (nur Fach) druckt IServ, wie es ist: ohne die Korrekturen
-    der Buchplanung und ohne Bestätigung. Ohne druckt das Fach nur die
-    Planungsdatei (:attr:`aus_planung`), immer samt Jahreszahlen und Anträgen
+    ``iserv_stand`` (Fach und Verlag; beim Verlag seit 2026-12-12) druckt
+    IServ, wie es ist: ohne die Korrekturen der Buchplanung und ohne
+    Bestätigung. Ohne drucken beide nur die Planungsdatei
+    (:attr:`aus_planung`), immer samt Jahreszahlen und Anträgen
     (ein Häkchen „Jahreszahlen“ gibt es seit 2026-12-11 nicht mehr; alte
     Links mit ``antragsinfo`` drucken einfach so), mit ``details`` die
     Anmerkungen zu entschiedenen Anträgen.
@@ -90,7 +94,7 @@ class Druckauftrag:
             return bool(eins(name))
 
         fach = ansicht == "fach"
-        iserv_stand = fach and an("iserv_stand")
+        iserv_stand = ansicht in _MIT_STAND and an("iserv_stand")
         aus_planung = fach and not iserv_stand
         bis_text = eins("rueckgabe_bis")
         return cls(
@@ -113,8 +117,8 @@ class Druckauftrag:
 
     @property
     def aus_planung(self) -> bool:
-        """Das Fach druckt die Planungsdatei, nicht IServ."""
-        return self.ansicht == "fach" and not self.iserv_stand
+        """Fach oder Verlag druckt die Planungsdatei, nicht IServ."""
+        return self.ansicht in _MIT_STAND and not self.iserv_stand
 
     @property
     def rueckgabe_bis(self) -> str:
@@ -125,7 +129,7 @@ class Druckauftrag:
     @property
     def bestaetigung_im_pdf(self) -> bool:
         """Den Bestätigungsblock gibt es nur beim Fach aus der Planungsdatei."""
-        return self.aus_planung and self.bestaetigung
+        return self.ansicht == "fach" and self.aus_planung and self.bestaetigung
 
     @property
     def angaben(self) -> tuple[str, ...]:
@@ -178,14 +182,16 @@ def waehle_druckgruppen(auftrag: Druckauftrag, daten: Buecherdaten, gewuenscht: 
                            "Für diese Fächer sind noch Anträge für dieses Schuljahr offen: "
                            + ", ".join(blockiert) + ". Die Genehmigungsaufforderung gibt es "
                            "erst, wenn sie entschieden sind.", 409)
-    if ansicht == "fach":
-        # Ein Fach nur in IServ (bzw. nur in der Datei) braucht keine Liste.
+    if ansicht in _MIT_STAND:
+        # Ein Fach oder Verlag nur in IServ (bzw. nur in der Datei) braucht
+        # keine Liste.
         vorhanden = {fach.casefold() for fach in daten.gruppen(ansicht)}
         ohne_liste = bool(gewuenscht)
         gewuenscht = [fach for fach in gewuenscht if fach.casefold() in vorhanden]
         if ohne_liste and not gewuenscht:
             return Hinweis("Keine Bücherliste",
-                           "Für die ausgewählten Fächer gibt es "
+                           "Für die ausgewählten "
+                           + ("Fächer" if ansicht == "fach" else "Verlage") + " gibt es "
                            + ("in IServ" if auftrag.iserv_stand else "in der Planungsdatei")
                            + " keine Bücherliste.", 400)
     if modus not in _MODI or (ansicht != "fach" and modus == "aufgabenfeld"):

@@ -1,4 +1,5 @@
-"""Die Fach-Bücherlisten im PDF aus der Planungsdatei (Vorgabe vom 2026-11-10).
+"""Die Fach-Bücherlisten im PDF aus der Planungsdatei (Vorgabe vom 2026-11-10);
+die der Verlage ebenso (``verlag_tabellen``, Vorgabe vom 2026-12-12, am Ende).
 
 Ohne „IServ-Stand benutzen“ druckt die Fach-PDF nur die Planungsdatei; IServ
 liefert dann nur noch Schuljahr und Schulanschrift. Gibt es keine Datei, lässt
@@ -85,7 +86,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
-from buecherlisten.core.daten import fmt_grades, fmt_price, format_isbn
+from buecherlisten.core.daten import fmt_grades, fmt_price, format_isbn, isbn_zahl
 from buecherlisten.core.layout import EINZUG, STIL_DURCH, STIL_GRAU, ZEILENUMBRUCH
 from buecherlisten.planung import (
     ANTRAG_ABGELEHNT,
@@ -486,4 +487,103 @@ def fach_tabellen(planung: Buchplanung, *,
     for tabelle in tabellen.values():
         for zeilen in tabelle.values():
             zeilen.sort(key=lambda z: z["sort_key"])
+    return dict(sorted(tabellen.items(), key=lambda e: e[0].casefold()))
+
+
+def _gemeinsamer_stil(stile: Iterable[str]) -> str:
+    """Der Stil, den alle haben - sonst keiner."""
+    verschieden = set(stile)
+    return verschieden.pop() if len(verschieden) == 1 else ""
+
+
+def _verlag_teilzeilen(buch: Buch, eintraege: list[tuple[str, bool, list[_Wert]]], *,
+                       antraege: bool) -> list[dict]:
+    """Die Teilzeilen einer Buchreihe der Verlagsliste: je Fach ein Block, wie
+    die Verlags-Seite sie zu Beginn ordnet (``farben._verlag_teilzeilen_folge``)
+    - die Fächer alphabetisch, darin nach Jahrgang, dann leihbar zuerst. Das
+    Fach steht in seiner ersten Teilzeile und reicht über die übrigen."""
+    bloecke: dict[str, list[tuple[bool, dict]]] = defaultdict(list)
+    for fach, leihbar, werte in eintraege:
+        bloecke[fach].append((leihbar, _zeile(buch, werte, antraege=antraege)))
+    teilzeilen: list[dict] = []
+    for fach in sorted(bloecke, key=lambda f: (f.casefold(), f)):
+        zeilen = sorted(bloecke[fach], key=lambda t: (t[1]["sort_key"][0], not t[0]))
+        # Das Fach trägt den Stil, den alle seine Jahrgänge haben.
+        fach_stil = _gemeinsamer_stil(zeile.get("stil", "") for _, zeile in zeilen)
+        for i, (leihbar, zeile) in enumerate(zeilen):
+            teilzeilen.append({
+                "fach": fach if i == 0 else None, "fach_stil": fach_stil,
+                "leihbar": "ja" if leihbar else "nein",
+                "klasse": zeile["klasse"], "klasse_teile": zeile.get("klasse_teile", ()),
+                "stil": zeile.get("stil", ""), "_jahrgaenge": zeile["sort_key"][0],
+                "_schluessel": (fach, leihbar),
+            })
+    return teilzeilen
+
+
+def verlag_tabellen(planung: Buchplanung, *,
+                    details: Antragsdetails = KEINE_DETAILS) -> dict[str, dict[str, list[dict]]]:
+    """Verlag -> {"leih": [Buchreihen], "kauf": []}: die Verlagsliste aus der
+    Planungsdatei (ohne „IServ-Stand benutzen“, Vorgabe vom 2026-12-12).
+
+    Dieselben Einträge wie die Fach-PDF in ihren leihbaren und selbst
+    anzuschaffenden Buchreihen - alles, was dieses Schuljahr oder später gilt,
+    beantragt oder abgelehnt ist, mit Jahreszahlen und Stilen -, aber eine
+    Tabelle je Verlag (dem der Datei), eine Zeile je Buchreihe, darin je Fach
+    und „leihbar“ eine Teilzeile (``teile``, ``buecherlisten.core.layout``).
+    Ohne Rücklagen und ohne die ausgemusterten Buchreihen: die gehören der
+    Fachschaft. Titel, ISBN und Preise tragen den Stil, den alle Teilzeilen
+    haben (eine ganz neu beantragte Buchreihe ist ganz grau).
+
+    Mit gewählten ``details`` trägt eine Buchreihe ``anmerkungen``: die ihrer
+    Teilzeilen, in deren Reihenfolge, jede mit dem Fach vorneweg - eine
+    Buchreihe kann hier mehrere Fächer haben.
+
+    Sortiert wie die Verlags-Seite zu Beginn: nach den Fächern, dann den
+    Jahrgängen, dann der ISBN. Ist das Schuljahr der Datei unlesbar, steht nur
+    der genehmigte Stand da, ohne Jahreszahlen.
+    """
+    jetzt = _jahr(planung.schuljahr)
+    antraege = jetzt is not None
+    werte = _mit_antraegen(planung, jetzt) if jetzt is not None else _ohne_antraege(planung)
+    je_isbn: dict[str, list[tuple[str, bool, list[_Wert]]]] = defaultdict(list)
+    for (fach, isbn, leihbar), eintraege in werte.items():
+        je_isbn[isbn].append((fach, leihbar, eintraege))
+    je_buchreihe: dict[tuple[str, str, bool], list[Planungszeile]] = defaultdict(list)
+    if jetzt is not None and details.gewaehlt:
+        for planungszeile in planung.planung:
+            je_buchreihe[(planungszeile.fach, planungszeile.isbn,
+                          planungszeile.leihbar)].append(planungszeile)
+
+    tabellen: dict[str, dict[str, list[dict]]] = defaultdict(lambda: {"leih": [], "kauf": []})
+    for isbn, je_fach in je_isbn.items():
+        buch = planung.buch(isbn)
+        if buch is None:
+            continue
+        teile = _verlag_teilzeilen(buch, je_fach, antraege=antraege)
+        anmerkungen: list[tuple[str, ...]] = []
+        if jetzt is not None:
+            for teil in teile:
+                fach, leihbar = teil["_schluessel"]
+                zeilen = _anmerkungen(je_buchreihe.get((fach, isbn, leihbar), ()), jetzt, details)
+                erste = not any(a[0] == fach for a in anmerkungen)
+                anmerkungen += [((fach if erste and i == 0 else ""), *zeile)
+                                for i, zeile in enumerate(zeilen)]
+        faecher = sorted({teil["_schluessel"][0] for teil in teile}, key=str.casefold)
+        jahrgaenge = tuple(sorted({j for teil in teile for j in teil["_jahrgaenge"]}))
+        kopf = _zeile(buch, [], antraege=False)
+        zeile = {
+            "sort_key": (tuple(f.casefold() for f in faecher), jahrgaenge, isbn_zahl(isbn)),
+            "titel": kopf["titel"], "isbn": kopf["isbn"],
+            "neupreis": kopf["neupreis"], "leihgebuehr": kopf["leihgebuehr"],
+            "stil": _gemeinsamer_stil(teil["stil"] for teil in teile),
+            "faecher": tuple(faecher), "jahrgang_anzahl": len(jahrgaenge),
+            "teile": tuple({k: v for k, v in teil.items() if not k.startswith("_")}
+                           for teil in teile),
+        }
+        if anmerkungen:
+            zeile["anmerkungen"] = tuple(anmerkungen)
+        tabellen[buch.verlag or OHNE_VERLAG]["leih"].append(zeile)
+    for tabelle in tabellen.values():
+        tabelle["leih"].sort(key=lambda z: z["sort_key"])
     return dict(sorted(tabellen.items(), key=lambda e: e[0].casefold()))

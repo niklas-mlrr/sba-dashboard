@@ -1,9 +1,9 @@
 // Druckmenü der Bücherlisten (Vorlage: templates/_druckmenue.html).
 //
-// Dieselbe Datei für Fach, Verlag und Jahrgang: Stand, Bestätigung, Rückgabe,
-// Anträge und Reihenfolge gibt es nur bei Fach, die Schülerliste nur bei
-// Jahrgang, die Auswahl und "Doppelseitig" nur auf der Übersicht. Was fehlt, wird hier
-// übersprungen.
+// Dieselbe Datei für Fach, Verlag und Jahrgang: Bestätigung, Rückgabe und
+// Reihenfolge gibt es nur bei Fach, Stand und Anträge bei Fach und Verlag, die
+// Schülerliste nur bei Jahrgang, die Auswahl und "Doppelseitig" nur auf der
+// Übersicht. Was fehlt, wird hier übersprungen.
 //
 // Regeln, die hier und nirgends sonst stehen:
 //   * Mit "IServ-Stand benutzen" sind Bestätigung, Rückgabe, Status und
@@ -31,7 +31,7 @@
 //     Fächer: beim Absenden steht in der URL "individuell" samt Liste. So
 //     zeigt F5 im PDF-Tab dieselben Fächer, auch wenn sich danach ein Stand
 //     ändert.
-//   * Fächer: mit "IServ-Stand benutzen" stehen nur die aus IServ zur Wahl,
+//   * Fächer und Verlage: mit "IServ-Stand benutzen" stehen nur die aus IServ zur Wahl,
 //     ohne nur die der Planungsdatei (data-quellen am Listeneintrag). Die
 //     übrigen sind ausgeblendet und gesperrt, also nicht in der PDF-URL, und
 //     zählen in "n von m" nicht mit.
@@ -68,8 +68,10 @@
   const bestaetigungAktiv = () => Boolean(bestaetigung) && bestaetigung.checked && !bestaetigung.disabled;
 
   function sperren() {
-    if (iservStand) {
-      const ohneIserv = !iservStand.checked;
+    if (!iservStand) return;
+    const ohneIserv = !iservStand.checked;
+    // Die Genehmigungsaufforderung gibt es nur beim Fach.
+    if (bestaetigung) {
       const wegenAntraegen = bestaetigung.hasAttribute("data-gesperrt") || alleMitAntrag;
       bestaetigung.disabled = !ohneIserv || wegenAntraegen;
       bestaetigungZeile.classList.toggle("gesperrt", bestaetigung.disabled);
@@ -81,15 +83,17 @@
       gesendet.disabled = !mitBestaetigung;
       if (!mitBestaetigung) gesendet.checked = false;
       gesendetZeile.classList.toggle("gesperrt", !mitBestaetigung);
-      antraege.classList.toggle("gesperrt", !ohneIserv);
-      for (const { haekchen, zeile } of antragDetails) {
-        haekchen.disabled = !ohneIserv;
-        zeile.classList.toggle("disabled", !ohneIserv);
-      }
+    }
+    antraege.classList.toggle("gesperrt", !ohneIserv);
+    for (const { haekchen, zeile } of antragDetails) {
+      haekchen.disabled = !ohneIserv;
+      zeile.classList.toggle("disabled", !ohneIserv);
     }
   }
+  // Was "Stand" und "Genehmigungsaufforderung" umschalten: beim Verlag nur der Stand.
+  const schalter = [iservStand, bestaetigung].filter(Boolean);
   if (iservStand) {
-    for (const feld of [iservStand, bestaetigung]) feld.addEventListener("change", sperren);
+    for (const feld of schalter) feld.addEventListener("change", sperren);
   }
 
   // ── Auswahl (nur auf der Übersicht) ───────────────────────────────────────
@@ -156,7 +160,7 @@
       for (const h of sichtbare()) if (h.checked) ereignis.formData.append(h.name, h.value);
     });
     // Nach sperren(): das ist zuerst eingetragen.
-    if (iservStand) for (const feld of [iservStand, bestaetigung]) feld.addEventListener("change", () => auswahlPruefen());
+    if (iservStand) for (const feld of schalter) feld.addEventListener("change", () => auswahlPruefen());
 
     function listeOffen(offen) {
       liste.classList.toggle("open", offen);

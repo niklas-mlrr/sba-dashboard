@@ -80,7 +80,7 @@ from ..buecherlisten import (
 )
 from ..druckauftrag import AUSWAHLFELD, Druckauftrag, Hinweis, waehle_druckgruppen
 from ..planungsansicht import leerer_kontext, planungskontext
-from ..planungsdruck import fach_tabellen
+from ..planungsdruck import fach_tabellen, verlag_tabellen
 from ..schuljahr import Auswahl, Schuljahr, kurzname
 from ..sitzung import Abgelaufen, NichtAngemeldet
 from ..zustand import zustand
@@ -308,17 +308,21 @@ def _anlegen(request: Request, kennung: str, name: str, in_iserv: bool) -> dict[
             "in_iserv": in_iserv}
 
 
-def _druck_sperre(ansicht: str, stand: Buchplanung | None, in_iserv: bool = True) -> str | None:
+def _druck_sperre(ansicht: str, stand: Buchplanung | None, in_iserv: bool = True,
+                  iserv_sperre: str | None = None) -> str | None:
     """Warum sich das Druckmenü nicht öffnen lässt, sonst ``None``.
 
     Ohne „IServ-Stand benutzen“ druckt das Fach nur die Planungsdatei; ohne
-    sie ist das Menü der Fächer gesperrt (Vorgabe vom 2026-11-10). Verlag und
-    Jahrgang drucken IServ - für ein Schuljahr, das es dort noch nicht gibt,
-    nicht.
+    sie ist das Menü der Fächer gesperrt (Vorgabe vom 2026-11-10). Der Verlag
+    druckt ohne Datei nur IServ (Vorgabe vom 2026-12-12) - gibt es auch dort
+    nichts (``iserv_sperre``), ist sein Menü gesperrt. Der Jahrgang druckt
+    IServ - für ein Schuljahr, das es dort noch nicht gibt, nicht.
     """
     if ansicht == "fach" and stand is None:
         return "Drucken braucht die Planungsdatei dieses Schuljahrs"
-    if ansicht != "fach" and not in_iserv:
+    if ansicht == "verlag" and stand is None and (not in_iserv or iserv_sperre):
+        return "Drucken braucht die Planungsdatei oder die Bücherlisten in IServ"
+    if ansicht == "jahrgang" and not in_iserv:
         return "Schuljahr noch nicht in IServ"
     return None
 
@@ -580,10 +584,11 @@ async def _druckdaten(request: Request, client: Any,
                       auftrag: Druckauftrag) -> tuple[Buecherdaten, dict[str, int]] | Response:
     """Die Daten, aus denen gedruckt wird, und die Fächer mit offenen Anträgen.
 
-    Aus IServ (Verlag und Jahrgang mit den Korrekturen der Datei, das Fach mit
-    IServ-Stand ohne); das Fach ohne IServ-Stand ersetzt die Tabellen durch die
-    der Planungsdatei (``app/planungsdruck.py``) und hat ohne Datei kein PDF.
-    Offene Anträge zählen nur, wenn eine Bestätigung gedruckt wird.
+    Aus IServ (der Jahrgang mit den Korrekturen der Datei, Fach und Verlag mit
+    IServ-Stand ohne); Fach und Verlag ohne IServ-Stand ersetzen die Tabellen
+    durch die der Planungsdatei (``app/planungsdruck.py``) und haben ohne
+    Datei kein PDF. Offene Anträge zählen nur, wenn eine Bestätigung gedruckt
+    wird.
     """
     ansicht = auftrag.ansicht
     try:
@@ -592,8 +597,9 @@ async def _druckdaten(request: Request, client: Any,
             # Das Menü sperrt das dann schon; das hier fängt alte Links ab.
             return _hinweis(request, "Schuljahr noch nicht in IServ",
                             f"Das {schuljahr.name} gibt es in IServ noch nicht; gedruckt "
-                            "werden kann nur die Fachliste aus der Planungsdatei.", 409)
-        korrekturen = None if ansicht == "fach" else _korrekturen(request)
+                            "werden können nur Fach- und Verlagslisten aus der "
+                            "Planungsdatei.", 409)
+        korrekturen = _korrekturen(request) if ansicht == "jahrgang" else None
         if schuljahr.in_iserv:
             # Das laufende Schuljahr ohne Kennung: so fragt der Kern IServ
             # nach dem laufenden statt nach einem bestimmten.
@@ -618,8 +624,9 @@ async def _druckdaten(request: Request, client: Any,
                             "Bücherlisten angelegt.", 409)
         # Ein Fach ohne Buchreihe („Fach hinzufügen“) kennt IServ nicht; es
         # bekommt den Satz, dass die IServ-Bücherlisten keine Buchreihen führen.
-        datei = _planung_zum_druck(request, str(daten.schuljahr_id))
-        if not isinstance(datei, str) and datei.leere_faecher:
+        datei = _planung_zum_druck(request, str(daten.schuljahr_id)) \
+            if ansicht == "fach" else None
+        if isinstance(datei, Buchplanung) and datei.leere_faecher:
             bekannt = {fach.casefold() for fach in daten.je_fach}
             daten = replace(daten, je_fach={**daten.je_fach, **{
                 zeile.fach: {"leih": [], "kauf": []} for zeile in datei.leere_faecher
@@ -632,6 +639,8 @@ async def _druckdaten(request: Request, client: Any,
     if isinstance(planung, str):
         # Das Menü lässt sich dann gar nicht öffnen; das fängt alte Links ab.
         return _hinweis(request, "Keine Planungsdatei", planung, 409)
+    if ansicht == "verlag":
+        return replace(daten, je_verlag=verlag_tabellen(planung, details=auftrag.details)), {}
     daten = replace(daten, je_fach=fach_tabellen(planung, details=auftrag.details))
     gesperrt = _offene_antraege(planung, daten.gruppen(ansicht)) if auftrag.bestaetigung else {}
     return daten, gesperrt
@@ -699,6 +708,13 @@ def uebersicht(request: Request, ansicht: str) -> Response:
                                key=str.casefold)
         druck_offen = _offene_antraege(stand, druck_quellen["planung"])
         druck_stand_offen = _stand_offen(stand)
+    elif ansicht == "verlag":
+        # Wie beim Fach (Vorgabe vom 2026-12-12): mit IServ-Stand die Verlage
+        # aus IServ, ohne die der Datei.
+        druck_quellen = {"iserv": druck_gruppen if daten.in_iserv else [],
+                         "planung": list(verlag_tabellen(stand)) if stand else []}
+        druck_gruppen = sorted(set(druck_quellen["iserv"]) | set(druck_quellen["planung"]),
+                               key=str.casefold)
     vergleich = _vergleich(request, daten, stand, ansicht)
     gruppen = aus_datei(vergleich) if vergleich and aus_datei else iserv_gruppen
     return _seite(request, "buecherliste_uebersicht.html", {
@@ -706,8 +722,10 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         "ansicht": ansicht,
         # Jede Ansicht hat ein Druckmenü; nur sein Inhalt unterscheidet sich.
         "druckbar": True,
-        "druck_sperre": _druck_sperre(ansicht, stand, daten.in_iserv),
+        "druck_sperre": _druck_sperre(ansicht, stand, daten.in_iserv, _iserv_sperre(daten)),
         "iserv_sperre": _iserv_sperre(daten),
+        # Ohne Datei druckt der Verlag nur IServ: das Häkchen ist gesetzt und gesperrt.
+        "iserv_pflicht": ansicht == "verlag" and stand is None,
         "ansicht_name": name,
         "schuljahr": daten.schuljahr,
         "in_iserv": daten.in_iserv,
@@ -741,8 +759,10 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
         "anlegen": None if stand else _anlegen(request, daten.kennung, daten.schuljahr,
                                                daten.in_iserv),
         "druckbar": True,
-        "druck_sperre": _druck_sperre(ansicht, stand, daten.in_iserv),
+        "druck_sperre": _druck_sperre(ansicht, stand, daten.in_iserv, _iserv_sperre(daten)),
         "iserv_sperre": _iserv_sperre(daten),
+        # Ohne Datei druckt der Verlag nur IServ: das Häkchen ist gesetzt und gesperrt.
+        "iserv_pflicht": ansicht == "verlag" and stand is None,
         # Die Vorschläge für das Feld "Verlag" im Planungsmenü: die der
         # heutigen Listen und die der Datei (dort stehen auch die des Vorjahrs).
         "verlage": sorted(

@@ -826,15 +826,77 @@ def test_druckmenue_nennt_je_fach_seine_quellen(seiten: TestClient, planungsdate
         "Chemie": "iserv planung", "Geschichte": "iserv", "Physik": "planung"}
     assert [fach for fach, quelle in quellen.items() if "planung" in quelle] == [
         "Chemie", "Physik"]
-    # Verlage haben nur eine Quelle.
-    assert "data-quellen" not in seiten.get("/buecherliste/verlag").text
+    # Jahrgänge haben nur eine Quelle.
+    assert "data-quellen" not in seiten.get("/buecherliste/jahrgang").text
 
 
-def test_iserv_stand_gibt_es_nur_beim_fach(seiten: TestClient, erzeuger: _Erzeuger):
+def test_der_verlag_druckt_ohne_iserv_stand_die_planungsdatei(
+    seiten: TestClient, erzeuger: _Erzeuger,
+):
+    """Vorgabe vom 2026-12-12: wie das Fach - die Tabellen der Datei
+    (``verlag_tabellen``), mit Jahreszahlen und den gewählten Antragsangaben."""
+    _anmelden(seiten)
+    antwort = _drucken(seiten, [("verlage_auswahl", "alle"), ("antrag_datum", "1")],
+                       "/buecherliste/verlag/pdf")
+    assert antwort.status_code == 200, antwort.text
+    (aufruf,) = erzeuger.aufrufe
+    assert aufruf["iserv_stand"] is False and aufruf["antraege"] is True
+    assert aufruf["antrag_angaben"] == ("Bearbeitungsdatum",)
+    assert aufruf["bestaetigung"] is False
+    # Die Verlage der Datei, nicht die aus IServ (dort auch Westermann).
+    assert aufruf["faecher"] == ["Klett"]
+    (daten,) = erzeuger.daten
+    assert list(daten.je_verlag) == ["Klett"]
+    assert [z["titel"] for z in daten.je_verlag["Klett"]["leih"]] == [
+        "Chemiebuch", "Deutschbuch", "Mathematikbuch"]
+    assert erzeuger.korrekturen == [None]
+
+
+def test_ohne_planungsdatei_druckt_der_verlag_nur_iserv(
+    seiten: TestClient, erzeuger: _Erzeuger, planungsdatei,
+):
+    _anmelden(seiten)
+    planungsdatei["planung"] = None
+    text = seiten.get("/buecherliste/verlag").text
+    assert "disabled" not in _druckknopf(text)
+    haekchen = re.search(r'<input type="checkbox" name="iserv_stand"[^>]*>', text)
+    assert haekchen is not None
+    assert " checked" in haekchen.group(0) and " disabled" in haekchen.group(0)
+    # Gesperrt schickt der Browser es nicht mit: ein verstecktes Feld tut es.
+    assert '<input type="hidden" name="iserv_stand" value="1">' in text
+    assert "(keine Planungsdatei)" in text
+    # Eine alte URL ohne IServ-Stand findet keine Datei.
+    antwort = _drucken(seiten, [("verlage_auswahl", "alle")], "/buecherliste/verlag/pdf")
+    assert antwort.status_code == 409
+
+
+def test_das_druckmenue_des_verlags_hat_stand_und_antragsinformationen(
+    seiten: TestClient, planungsdatei,
+):
+    _anmelden(seiten)
+    text = seiten.get("/buecherliste/verlag").text
+    assert 'id="druck-iserv-stand"' in text and 'id="druck-antraege"' in text
+    assert "Genehmigungsaufforderung" not in text and 'id="druck-rueckgabe"' not in text
+    haekchen = re.search(r'<input type="checkbox" name="iserv_stand"[^>]*>', text)
+    assert haekchen is not None and " checked" not in haekchen.group(0)
+    quellen = dict((verlag, quelle) for quelle, verlag in re.findall(
+        r'<li data-quellen="([^"]*)"><label><input type="checkbox" name="verlage" '
+        r'value="([^"]+)"', text))
+    assert quellen["Klett"] == "iserv planung"
+    assert all(quelle == "iserv" for verlag, quelle in quellen.items() if verlag != "Klett")
+
+
+def test_iserv_stand_gibt_es_bei_fach_und_verlag(seiten: TestClient, erzeuger: _Erzeuger):
+    """Beim Verlag seit 2026-12-12: mit Häkchen IServ, wie es ist - ohne die
+    Korrekturen der Datei. Der Jahrgang druckt IServ mit ihnen."""
     _anmelden(seiten)
     assert _drucken(seiten, [("iserv_stand", "1")], "/buecherliste/verlag/pdf").status_code == 200
-    assert erzeuger.aufrufe[0]["iserv_stand"] is False
-    assert callable(erzeuger.korrekturen[0])
+    assert erzeuger.aufrufe[0]["iserv_stand"] is True
+    assert erzeuger.korrekturen[0] is None
+    assert _drucken(seiten, [("iserv_stand", "1")],
+                    "/buecherliste/jahrgang/pdf").status_code == 200
+    assert erzeuger.aufrufe[1]["iserv_stand"] is False
+    assert callable(erzeuger.korrekturen[1])
 
 
 def test_iserv_stand_ohne_buecherlisten_druckt_nicht(seiten: TestClient, erzeuger: _Erzeuger):

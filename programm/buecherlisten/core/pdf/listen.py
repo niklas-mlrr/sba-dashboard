@@ -51,6 +51,8 @@ LEIHGEBUEHR = Spalte("leihgebuehr", "Leihgebühr", kurz="Leihgeb.", rechts=True)
 RUECKLAGEN = Spalte("ruecklage", "Rücklagen", kurz="Rückl.", rechts=True)
 
 FACH = Spalte("fach", "Fach", umbruch=True)
+# „ja“ oder „nein“ je Teilzeile der Verlagsliste (Vorgabe vom 2026-12-12).
+LEIHBAR = Spalte("leihbar", "Leihbar")
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,10 @@ class Listenart:
     # Buchreihe (etwa ein Fach aus „Fach hinzufügen“); leer heißt: dieselbe wie
     # sonst. Mit Prüfauftrag gilt sie nicht.
     einleitung_leer: str = ""
+    # Eine Tabelle statt leihbarer und selbst anzuschaffender (die Verlagsliste,
+    # Vorgabe vom 2026-12-12): ihre Buchreihen stehen unter "leih", ihre
+    # Überschrift ist diese.
+    eine_tabelle: str = ""
 
 
 _ZWEITE_TABELLE = "Bücher, die selbst anzuschaffen sind, werden gesondert in der zweiten Tabelle ausgewiesen."
@@ -91,14 +97,17 @@ FACH_LISTE = Listenart(
     # Ohne leihbare und selbst anzuschaffende Buchreihe (Vorgabe vom 2026-12-05).
     einleitung_leer="Für das Fach {name} sind im {schuljahr} derzeit keine Buchreihen vorgesehen.",
 )
-# Verlag: der Verlag steht im Kopf, dafür das Fach - das neben dem Titel
-# umbrechen darf, weil fächerübergreifende Bücher mehrere Fächer tragen.
+# Verlag (Vorgabe vom 2026-12-12): der Verlag steht im Kopf; eine Tabelle, eine
+# Zeile je Buchreihe, ISBN und Preise gleich hinter dem Titel, dahinter Fach,
+# Leihbar und Jahrgang in Teilzeilen wie auf der Verlags-Seite.
 VERLAG_LISTE = Listenart(
-    "Die folgenden Bücher des Verlags {name} können über die Schule ausgeliehen werden. "
-    + _ZWEITE_TABELLE,
-    "Keine leihbaren Buchreihen dieses Verlags.",
-    "Keine selbst anzuschaffenden Buchreihen dieses Verlags.",
-    (TITEL, FACH, KLASSE, ISBN, NEUPREIS, LEIHGEBUEHR),
+    "{folgende_buchreihen} des Verlags {name} {sind} derzeit im {schuljahr} vorgesehen.",
+    "Keine Buchreihen dieses Verlags.",
+    "",
+    (TITEL, ISBN, NEUPREIS, LEIHGEBUEHR, FACH, LEIHBAR, KLASSE),
+    planung=True,
+    einleitung_leer="Für den Verlag {name} sind im {schuljahr} derzeit keine Buchreihen vorgesehen.",
+    eine_tabelle="Buchreihen",
 )
 # Jahrgang: Spalten wie in der IServ-Druckversion. Titel, Fach und Verlag
 # brechen um, aber nur, wo es Zeilen spart ("Werte und Normen" hielt sonst die
@@ -131,6 +140,21 @@ def iserv_fach_liste(schoolyear_name: str, listen_anzahl: int) -> Listenart:
         einleitung_leer=(f"Die {iserv_quelle(listen_anzahl)} {fuehren} für das Fach "
                          f"{{name}} im {schuljahr} keine Buchreihen."),
         sternchen=True,
+        planung=False,
+    )
+
+
+def iserv_verlag_liste(schoolyear_name: str, listen_anzahl: int) -> Listenart:
+    """Die Verlagsliste mit "IServ-Stand benutzen" (Vorgabe vom 2026-12-12),
+    im Wortlaut wie :func:`iserv_fach_liste`."""
+    fuehren = "führt" if listen_anzahl == 1 else "führen"
+    schuljahr = schoolyear_name.replace("{", "{{").replace("}", "}}")
+    return replace(
+        VERLAG_LISTE,
+        einleitung=(f"{{folgende_buchreihen}} des Verlags {{name}} {fuehren} die "
+                    f"{iserv_quelle(listen_anzahl)} im {schuljahr}."),
+        einleitung_leer=(f"Die {iserv_quelle(listen_anzahl)} {fuehren} im {schuljahr} keine "
+                         "Buchreihen des Verlags {name}."),
         planung=False,
     )
 

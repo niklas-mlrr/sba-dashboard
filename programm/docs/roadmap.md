@@ -8,6 +8,32 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## Verlags-PDF mit und ohne IServ-Stand (2026-12-12) — gebaut
+
+Das Druckmenü des Verlags hat wie das des Fachs „IServ-Stand benutzen“
+(zu Beginn aus) und die Antragsinformationen; Genehmigung, Rückgabe und Status
+bleiben beim Fach. Die PDF hat eine Tabelle je Verlag, eine Zeile je Buchreihe,
+die Spalten Titel, ISBN, Neupreis, Leihgebühr, Fach, Leihbar, Jahrgang - Fach,
+Leihbar und Jahrgang in Teilzeilen wie auf der Verlags-Seite
+(`docs/buecherlisten-layout.md`, „Spalten je Ansicht“).
+
+- *Mit IServ-Stand:* IServ, wie es ist, ohne die Korrekturen der Datei
+  (`daten.build_verlag_tables`). Die Fächer stehen untereinander über die ganze
+  Buchreihe, Leihbar und Jahrgang je „leihbar“ - IServ ordnet die Jahrgänge
+  keinem Fach zu.
+- *Ohne:* die Planungsdatei (`planungsdruck.verlag_tabellen`), dieselben
+  Einträge wie die Fach-PDF mit Jahreszahlen, also auch Künftiges; das Fach
+  steht einmal über seinen Teilzeilen; ohne Rücklagen und ohne die
+  ausgemusterten Buchreihen. Anmerkungen zu Anträgen tragen ihr Fach vorneweg.
+  Gedruckt werden kann so auch ein Schuljahr, das es in IServ noch nicht gibt.
+- Ohne Planungsdatei druckt der Verlag nur IServ: das Häkchen ist gesetzt und
+  gesperrt. Gibt es auch in IServ keine Bücherlisten, ist das Menü gesperrt.
+
+Hergang: Die Form wurde an zwei Beispielen abgestimmt (Vorgaben vom selben
+Tag): zuerst eine Zeile je Buchreihe und Fach, dann je Buchreihe mit
+Teilzeilen; die Trennung in leihbare und selbst anzuschaffende Tabellen fiel
+zugunsten der Spalte „Leihbar“ weg.
+
 ## Code-Qualität aus dem Review vom 2026-12-10
 
 Erledigt: Suite parallel (pytest-xdist, Tk-Tests in einem Worker), ESLint
@@ -58,8 +84,9 @@ nicht kennt, kommen nur aus IServ oder aus Excel - das Planungsmenü lässt nur
 Fächer der Buchreihe zu.
 
 **Offen:** die Jahrgangs-Ansicht auf demselben Weg (Wertspalte Fach, Teilzeile je
-(Jahrgang, leihbar)); PDF und Druck der Verlage drucken weiter IServ mit den
-Korrekturen der Datei, ohne Farben.
+(Jahrgang, leihbar)). Die PDF der Verlage ist seit 2026-12-12 neu (oben,
+„Verlags-PDF mit und ohne IServ-Stand“); sie hat Jahreszahlen, aber keine
+Markierungen gegen IServ.
 
 ## Fach hinzufügen (2026-12-05) — gebaut
 
@@ -458,8 +485,8 @@ In der Fußzeile steht links unten „IServ-Bücherlisten" (nach derselben Regel
 steht an derselben Stelle „Planungsbücherliste" (immer Einzahl) - das PDF zeigt
 dann den Stand der Buchplanung. Das gilt für jedes Bücherlisten-PDF (Fach,
 Verlag, Jahrgang, mit und ohne Bestätigung): „Erstellt: <Datum>" steht immer
-eine Zeile über der Quelle. Offen: „IServ-Stand benutzen" auch für Verlag und
-Jahrgang. Ohne Bücherlisten in IServ ist das Häkchen gesperrt
+eine Zeile über der Quelle. Offen: „IServ-Stand benutzen" auch für den
+Jahrgang (für den Verlag gebaut am 2026-12-12). Ohne Bücherlisten in IServ ist das Häkchen gesperrt
 („Bücherlisten noch nicht angelegt"). Für jeden Seriendruck, mit und ohne
 IServ-Stand, gilt: jedes Fach, jeder Verlag und jeder Jahrgang zählt seine
 Seiten selbst und nennt sich in der Fußzeile.
@@ -525,7 +552,8 @@ Buchreihen“, die Leertexte entsprechend („Keine leihbaren Buchreihen …“)
 **Erledigt am 2026-12-04: „Schuljahr noch nicht angelegt"** (Vorgabe vom
 2026-11-10). Das Druckmenü gilt für das ausgewählte Schuljahr. Ist es in IServ
 noch nicht angelegt, ist „IServ-Stand benutzen" gesperrt, mit „(Schuljahr noch
-nicht angelegt)" dahinter; Verlag und Jahrgang lassen sich dann nicht drucken.
+nicht angelegt)" dahinter; der Jahrgang lässt sich dann nicht drucken, der
+Verlag (seit 2026-12-12) nur aus der Planungsdatei.
 
 **Erledigt am 2026-12-04: Schuljahr-Reiter und drei Wege, die Planungsdatei
 anzulegen.** Rechts neben „Bestand“ öffnet der Reiter „Schuljahr“ sofort das
