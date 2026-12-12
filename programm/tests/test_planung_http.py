@@ -602,6 +602,21 @@ def test_die_ruecklagen_spalte_erscheint_erst_mit_einer_ruecklage(
     assert '<td data-wert="12">12</td>' in mit
 
 
+def test_die_verlagsseite_hat_keine_ruecklagen_spalte(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    """Eine Rücklage gehört einer Fachschaft: sie steht im Fach, nicht beim Verlag."""
+    antwort = seiten.post("/api/buchplanung/buch", json={
+        "schuljahr": "2026/2027", "isbn": TERRA, "fach": "Erdkunde",
+        "zeilen": [], "ruecklage": {"anzahl": 12}, "mtime": abgeglichen["mtime"],
+    })
+    assert antwort.status_code == 200, antwort.text
+    assert ">Rücklagen<" in seiten.get("/buecherliste/fach/Erdkunde").text
+    tabelle = _haupttabelle(seiten.get("/buecherliste/verlag/Klett").text)
+    assert ">Rücklagen<" not in tabelle
+    assert 'data-wert="12"' not in _zeile_von(tabelle, TERRA)
+
+
 def test_der_stand_einer_ruecklage_bleibt_beim_speichern_stehen(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:

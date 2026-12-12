@@ -727,10 +727,9 @@ rechnet ein Durchgang über alle Einträge.
 
 ### Spalten
 
-Titel, **Fach**, Leihbar, Jahrgang, ISBN, Neupreis, Leihgebühr, Rücklagen -
-ohne Verlag (er steht in der Überschrift). „Rücklagen“ nur, wenn in der Tabelle
-eine steht; sie gelten je Buch und Fach, stehen also in der ersten Teilzeile
-ihres Fachs und werden nie markiert.
+Titel, **Fach**, Leihbar, Jahrgang, ISBN, Neupreis, Leihgebühr - ohne Verlag
+(er steht in der Überschrift) und **ohne Rücklagen**: eine Rücklage gehört einer
+Fachschaft und steht in der Fach-Ansicht, wo sie auch eingetragen wird.
 
 ### Fach: Schrift
 
@@ -791,7 +790,7 @@ aufsteigend; ein Klick setzt die Spalte nach vorn, ein zweiter kehrt sie um.
 | Spalte | sortiert |
 |--------|----------|
 | Fach | alle Fächer der Zeile, ohne Beachtung der Schreibweise: das alphabetisch erste gegen das erste, bei Gleichstand das zweite; wer keines mehr hat, steht vor einem mit weiterem (`fachliste`) |
-| Jahrgang, ISBN, Leihbar, Preise, Rücklagen | wie in der Fach-Ansicht |
+| Jahrgang, ISBN, Leihbar, Preise | wie in der Fach-Ansicht |
 
 Jede Zeile ist **eine Buchreihe** und in ihre **Fächer** unterteilt, jedes Fach
 wenn nötig in leihbar und nicht leihbar. Die Teilzeilen sind **nur nach Fach

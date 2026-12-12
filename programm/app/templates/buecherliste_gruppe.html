@@ -185,9 +185,11 @@
 {#
   Die Spalte "Rücklagen" steht hinter "Leihbar" - und nur dann,
   wenn in dieser Tabelle überhaupt eine gewünscht ist. Ohne Rücklagen wäre sie
-  eine Spalte aus leeren Zellen, und das ist der Normalfall.
+  eine Spalte aus leeren Zellen, und das ist der Normalfall. Die Seite eines
+  Verlags hat sie nie: eine Rücklage gehört einer Fachschaft und wird in deren
+  Fach eingetragen und gelesen.
 #}
-{% set mit_ruecklagen = planung.mtime is not none
+{% set mit_ruecklagen = planung.mtime is not none and ansicht != "verlag"
    and bp.ruecklagen_vorhanden(planung, buecher, fach) | trim %}
 <div class="tabellenrahmen">
 <table class="iserv-tabelle sortierbar{% if fach or verlagsicht %} fach-tabelle{% endif %}"{% if gesamt %} data-gesamt{% endif %}{% if ebenen %} data-ebenen{% endif %}>
@@ -231,7 +233,7 @@
       {%- if buch.farben %}{{ strich_attribute(buch.farben) }}{% endif %}{% if menue %}
       data-planung="aufklappen" data-fach="{{ fach }}" role="button" tabindex="0"
       title="Buchreihe bearbeiten"{% endif %}>
-    {% if buch.farben and verlagsicht %}{{ verlagzeile(buch, iserv, mit_ruecklagen) }}
+    {% if buch.farben and verlagsicht %}{{ verlagzeile(buch, iserv) }}
     {% elif buch.farben %}{{ fachzeile(buch, iserv, mit_jahrgang, mit_ruecklagen, fach) }}{% else %}
       <td{{ feldabweichung(iserv, "titel") }}>{{ buch.titel }}
         {%- if buch.von_hand and not buch.art %} <span class="klein grau">nicht in IServ</span>{% endif %}
@@ -362,13 +364,11 @@
 {#
   Eine Spalte, die sich in Teilzeilen teilt: ``leihbar`` (das Häkchen),
   ``jahrgang`` (die Jahrgänge), in der Verlags-Ansicht dazu ``fach`` (der Wert
-  des Fachs der Teilzeile, ``teil.fach``) und ``ruecklage`` (die Rücklage des
-  Fachs, nur in dessen erster Teilzeile - sie gilt je Buch und Fach, nicht je
-  „leihbar“). Das Fach steht je Fach nur einmal und reicht über dessen
-  Teilzeilen (``data-umfasst``). Ist ein Buch in einigen Jahrgängen
-  leihbar und in anderen Kaufbuch, stehen zwei Teilzeilen da, gleich hoch
-  gemacht von static/buchplanung.js (``gleicheTeilzeilenAn``); in der
-  Verlags-Ansicht eine je (Fach, leihbar). Welche oben steht,
+  des Fachs der Teilzeile, ``teil.fach``). Das Fach steht je Fach nur einmal
+  und reicht über dessen Teilzeilen (``data-umfasst``). Ist ein Buch in
+  einigen Jahrgängen leihbar und in anderen Kaufbuch, stehen zwei Teilzeilen
+  da, gleich hoch gemacht von static/buchplanung.js (``gleicheTeilzeilenAn``);
+  in der Verlags-Ansicht eine je (Fach, leihbar). Welche oben steht,
   entscheidet die Sortierung: nach Leihbar und Jahrgang in der Reihenfolge der
   Sortierebenen (zu Beginn die mit den kleineren Jahrgängen); static/sortieren.js
   ordnet die Teilzeilen nach ``data-leihbar`` und ``data-jahrgaenge``, die
@@ -381,16 +381,14 @@
   Kaufbuch 1; die Jahrgänge als „5,6,7“ - alle, die dastehen, egal was mit
   ihnen geplant ist.
 #}
-{% macro teilspalte(f, art, buch=none) -%}
+{% macro teilspalte(f, art) -%}
 {%- set teile = f.teilzeilen -%}
-{#- Die erste Teilzeile je Fach trägt dessen Rücklage (nur ``ruecklage``). -#}
 {#- ``gruppen``: die erste Teilzeile je Fach, für die Zelle des Fachs. -#}
-{%- set ersten = [] -%}
 {%- set gesehen = [] -%}
 {%- set gruppen = [] -%}
 {%- for t in teile -%}
   {%- if t.fach and t.fach.text not in gesehen -%}
-    {%- set _ = gesehen.append(t.fach.text) -%}{%- set _ = ersten.append(t.fach.text ~ "|" ~ t.leihbar) -%}
+    {%- set _ = gesehen.append(t.fach.text) -%}
     {%- set _ = gruppen.append(t) -%}
   {%- endif -%}
 {%- endfor -%}
@@ -405,11 +403,6 @@
   {#- Alle Fächer der Zeile, das alphabetisch erste zuerst, mit „|“ getrennt. -#}
   {%- set sortwert = teile | map(attribute='fach') | map(attribute='text') | unique
         | sort(case_sensitive=false) | join('|') -%}
-{%- elif art == "ruecklage" -%}
-  {%- set zahlen = [] -%}
-  {%- for fach in gesehen -%}{%- set zurueck = bp.ruecklage_anzahl(planung, buch, fach) | trim -%}
-    {%- if zurueck -%}{%- set _ = zahlen.append(zurueck | int) -%}{%- endif -%}{%- endfor -%}
-  {%- set sortwert = zahlen | sum if zahlen else "" -%}
 {%- else -%}
   {%- set sortwert = f.werte | map(attribute='text') | unique | join(', ') -%}
 {%- endif -%}
@@ -421,8 +414,6 @@
 <span class="jahrgangswerte">{% for w in t.werte %}<span class="jahrgangswert" data-jahrgang="{{ w.jahrgang }}" data-farben="{{ w.lesefarben | join(' ') }}">{{ wert(w) }}</span>{{ ", " if not loop.last }}{% endfor %}</span>
 {%- elif art == "fach" -%}
 <span class="fachwert" data-farben="{{ t.fach.lesefarben | join(' ') }}">{{ wert(t.fach) }}</span>
-{%- elif art == "ruecklage" -%}
-{%- if (t.fach.text ~ "|" ~ t.leihbar) in ersten %}{{ bp.ruecklage_anzahl(planung, buch, t.fach.text) | trim }}{% endif -%}
 {%- else -%}
 <span>{% for w in t.werte %}{{ wert(w) }}{{ ", " if not loop.last }}{% endfor %}</span>
 {%- endif -%}
@@ -533,7 +524,7 @@
   steht in der Überschrift. Weicht der Verlag in IServ ab, steht das unter dem
   Titel (der gelbe Strich vorn sagt, dass ein Feld abweicht).
 #}
-{% macro verlagzeile(buch, iserv, mit_ruecklagen) %}
+{% macro verlagzeile(buch, iserv) %}
 {% set f = buch.farben %}
       <td>{{ titelfeld(buch, iserv, f) }}
         {%- if "verlag" in iserv %}<br><span class="hinweis-aenderung">Verlag in IServ: {{ iserv.verlag or "–" }}</span>{% endif %}</td>
@@ -544,8 +535,6 @@
       <td data-wert="{{ buch.isbn }}">{{ zeilenfeld(buch, f, isbn, isbn) }}</td>
       <td data-wert="{{ buch.neupreis if buch.neupreis is not none else '' }}">{{ zeilenfeld(buch, f, euro(buch.neupreis), iserv_feld(iserv, "neupreis", euro(buch.neupreis))) }}</td>
       <td data-wert="{{ buch.leihgebuehr if buch.leihgebuehr is not none else '' }}">{{ zeilenfeld(buch, f, euro(buch.leihgebuehr), iserv_feld(iserv, "leihgebuehr", euro(buch.leihgebuehr))) }}</td>
-      {#- Rücklagen werden nie markiert: sie stehen nicht in IServ. -#}
-      {% if mit_ruecklagen %}{{ teilspalte(f, "ruecklage", buch) }}{% endif %}
 {% endmacro %}
 {% macro euro(wert) -%}
 {%- if wert is not none -%}{{ "%.2f"|format(wert)|replace(".", ",") }}&nbsp;€{%- endif -%}
