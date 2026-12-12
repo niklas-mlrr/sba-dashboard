@@ -820,12 +820,22 @@ aufsteigend; ein Klick setzt die Spalte nach vorn, ein zweiter kehrt sie um.
 | Jahrgang, ISBN, Leihbar, Preise | wie in der Fach-Ansicht |
 
 Jede Zeile ist **eine Buchreihe** und in ihre **Fächer** unterteilt, jedes Fach
-wenn nötig in leihbar und nicht leihbar. Die Teilzeilen sind **nur nach Fach
-gruppiert** (gleich wo die Ebene Fach steht, nur ihre Richtung gilt) und darin
-nach Leihbar (leihbar zuerst, ohne eigene Ebene; sonst in deren Richtung). Die
-Jahrgänge ordnen die Zeilen untereinander, nicht die Teilzeilen; die einer Zelle
-folgen der Richtung der Jahrgangsebene. Der Server liefert dieselbe
-Anfangsreihenfolge (`_verlag_reihenfolge`).
+wenn nötig in leihbar und nicht leihbar. **Jedes Fach bleibt ein Block** (seine
+Zelle steht einmal). Dieselben Ebenen ordnen auch die Zeilen innerhalb der
+Buchreihe, in ihrer Reihenfolge und Richtung (`sortierTeilzeilenFolge`):
+
+1. die Fächer als Blöcke - nach Fach alphabetisch; nach Leihbar wie die Zeilen
+   über alle Teilzeilen des Fachs (nur leihbar, beides, nur Kaufbuch); nach
+   Jahrgang über alle seine Jahrgänge;
+2. darin die Teilzeilen des Fachs nach Leihbar und Jahrgang wie in der
+   Fach-Ansicht.
+
+Ein Kriterium ohne eigene Ebene zählt zuletzt, aufsteigend. Beispiel (Mathe
+leihbar 5, 6 und Kaufbuch 11, Physik leihbar 8, Chemie Kaufbuch 7): nach
+Jahrgang Mathe (5, 6 vor 11), Chemie, Physik; nach Leihbar Physik, Mathe
+(leihbar vor Kaufbuch), Chemie. Die Jahrgänge einer Zelle folgen der Richtung
+der Jahrgangsebene. Der Server liefert dieselbe Anfangsreihenfolge
+(`_verlag_reihenfolge`, `farben._verlag_teilzeilen_folge`).
 
 ### Nicht bearbeitbar
 

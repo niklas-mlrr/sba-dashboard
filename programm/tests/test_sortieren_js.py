@@ -176,24 +176,32 @@ def test_die_teilzeilen_eines_buches_folgen_der_sortierung_nach_leihbar():
     assert _folge(teile, "leihbar", True) == [0, 1]
 
 
-def test_die_teilzeilen_der_verlags_ansicht_folgen_nur_fach_und_leihbar():
-    """Eine Teilzeile je (Fach, leihbar): erst das Fach, darin leihbar zuerst; die
-    Jahrgänge ordnen die Zeilen, nicht die Teilzeilen."""
+def test_in_der_verlags_ansicht_bleibt_jedes_fach_ein_block():
+    """Mathe leihbar 5, 6 und Kaufbuch 11, Physik leihbar 8, Chemie Kaufbuch 7
+    (Beispiel, von Niklas bestätigt): die Fächer ordnen sich als Blöcke nach dem
+    Kriterium, darin ihre Teilzeilen ebenso."""
     teile = [
-        {"leihbar": 1, "jahrgaenge": [5], "fach": "Physik"},
-        {"leihbar": 0, "jahrgaenge": [9], "fach": "Mathe"},
-        {"leihbar": 1, "jahrgaenge": [7], "fach": "Mathe"},
-        {"leihbar": 0, "jahrgaenge": [6], "fach": "physik"},
+        {"leihbar": 0, "jahrgaenge": [5, 6], "fach": "Mathe"},
+        {"leihbar": 1, "jahrgaenge": [11], "fach": "Mathe"},
+        {"leihbar": 0, "jahrgaenge": [8], "fach": "Physik"},
+        {"leihbar": 1, "jahrgaenge": [7], "fach": "Chemie"},
     ]
-    assert _folge(teile, "fach") == [1, 2, 3, 0]
-    assert _folge(teile, "fach", True) == [3, 0, 1, 2]
-    # Das Fach gruppiert immer zuerst, gleich wo seine Ebene steht; darin gilt
-    # Leihbar (leihbar zuerst), der Jahrgang spielt keine Rolle.
-    assert _folge(teile, "jahrgang") == [1, 2, 3, 0]
-    assert _folge(teile, "jahrgang", False, ("fach", False)) == [1, 2, 3, 0]
-    assert _folge(teile, "leihbar", False, ("fach", False)) == [1, 2, 3, 0]
-    assert _folge(teile, "leihbar", True, ("fach", False)) == [2, 1, 0, 3]
-    assert _folge(teile, "jahrgang", False, ("fach", True)) == [3, 0, 1, 2]
+    # Nach Fach: alphabetisch, Mathe in sich nach Jahrgang (die nächste Ebene).
+    assert _folge(teile, "fach", False, ("jahrgang", False)) == [3, 0, 1, 2]
+    assert _folge(teile, "fach", True, ("jahrgang", False)) == [2, 0, 1, 3]
+    # Nach Jahrgang: Mathe (5, 6, 11) vor Chemie (7) vor Physik (8); absteigend
+    # umgekehrt, auch in Mathe.
+    assert _folge(teile, "jahrgang", False, ("fach", False)) == [0, 1, 3, 2]
+    assert _folge(teile, "jahrgang", True, ("fach", False)) == [2, 3, 1, 0]
+    # Nach Leihbar: nur leihbar (Physik), beides (Mathe), nur Kaufbuch (Chemie);
+    # in Mathe leihbar zuerst - absteigend alles umgekehrt.
+    assert _folge(teile, "leihbar", False, ("fach", False)) == [2, 0, 1, 3]
+    assert _folge(teile, "leihbar", True, ("fach", False)) == [3, 1, 0, 2]
+    # Gleich nach dem Kriterium: die nächste Ebene entscheidet.
+    gleich = [{"leihbar": 0, "jahrgaenge": [5], "fach": "Physik"},
+              {"leihbar": 0, "jahrgaenge": [7], "fach": "Mathe"}]
+    assert _folge(gleich, "leihbar", False, ("fach", False)) == [1, 0]
+    assert _folge(gleich, "leihbar", False, ("jahrgang", False)) == [0, 1]
     # Ohne ein Fach an den Teilzeilen bleibt die Fach-Ansicht, wie sie war.
     ohne = [{"leihbar": 1, "jahrgaenge": [5]}, {"leihbar": 0, "jahrgaenge": [5]}]
     assert _folge(ohne, "jahrgang") == [1, 0]

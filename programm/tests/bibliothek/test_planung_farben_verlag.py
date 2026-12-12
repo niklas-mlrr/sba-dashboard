@@ -64,6 +64,20 @@ def test_eine_teilzeile_je_fach_und_leihbar_nach_fach_geordnet():
     assert m.teilzeilen[0].fach is m.teilzeilen[1].fach
 
 
+def test_die_anfangsfolge_haelt_jedes_fach_als_block_wie_static_sortieren_js():
+    """Ebenen Fach, Jahrgang, ISBN: die Fächer alphabetisch, darin die Teilzeilen
+    nach Jahrgang - ein Kaufbuch mit kleinerem Jahrgang steht oben."""
+    m = _m(_zeile("Mathe", 5), _zeile("Mathe", 6), _zeile("Mathe", 11, leihbar=False),
+           _zeile("Physik", 8), _zeile("Chemie", 7, leihbar=False),
+           _zeile("Erdkunde", 9), _zeile("Erdkunde", 7, leihbar=False))
+    assert [(t.fach.text, t.leihbar, t.jahrgaenge) for t in m.teilzeilen] == [
+        ("Chemie", False, (7,)),
+        ("Erdkunde", False, (7,)), ("Erdkunde", True, (9,)),
+        ("Mathe", True, (5, 6)), ("Mathe", False, (11,)),
+        ("Physik", True, (8,)),
+    ]
+
+
 def test_das_fach_ist_gefaerbt_wenn_alle_jahrgaenge_beider_teilzeilen_es_sind():
     m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Mathe", 10, ab="2027/2028", leihbar=False))
     assert [t.fach.plan for t in m.teilzeilen] == [EINFUEHRUNG, EINFUEHRUNG]

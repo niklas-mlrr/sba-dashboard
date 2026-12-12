@@ -972,10 +972,27 @@ def verlag_markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | N
         wert = _fach_wert(fach, tuple(w for teil in je for w in teil.werte), iserv=liste,
                           anlegen=anlegen, unbekannt=gesamt.unbekannt)
         teilzeilen += [replace(teil, fach=wert) for teil in je]
-    # Wie static/sortieren.js sie beim Laden ordnet: Fach, dann leihbar zuerst.
-    teilzeilen.sort(key=lambda teil: ((teil.fach.text if teil.fach else "").casefold(),
-                                      not teil.leihbar))
-    return replace(gesamt, teilzeilen=tuple(teilzeilen))
+    return replace(gesamt, teilzeilen=_verlag_teilzeilen_folge(teilzeilen))
+
+
+def _verlag_teilzeilen_folge(teilzeilen: list[Teilzeile]) -> tuple[Teilzeile, ...]:
+    """Wie static/sortieren.js die Teilzeilen beim Laden ordnet (Ebenen Fach,
+    Jahrgang, ISBN; ``sortierTeilzeilenFolge``): jedes Fach ein Block, die
+    Blöcke nach dem Fach, dann nach allen ihren Jahrgängen, dann - ohne
+    eigene Ebene - nach Leihbar (nur leihbar, beides, nur Kaufbuch); darin
+    die Teilzeilen nach Jahrgang, dann leihbar zuerst."""
+    bloecke: dict[str, list[Teilzeile]] = {}
+    for teil in teilzeilen:
+        bloecke.setdefault(teil.fach.text if teil.fach else "", []).append(teil)
+
+    def block_schluessel(eintrag: tuple[str, list[Teilzeile]]) -> tuple[str, tuple[int, ...], float]:
+        fach, teile = eintrag
+        arten = {teil.leihbar for teil in teile}
+        leihbar = 0.5 if len(arten) > 1 else (0 if True in arten else 1)
+        return fach.casefold(), tuple(sorted(jg for teil in teile for jg in teil.jahrgaenge)), leihbar
+
+    return tuple(teil for _, teile in sorted(bloecke.items(), key=block_schluessel)
+                 for teil in sorted(teile, key=lambda teil: (teil.jahrgaenge, not teil.leihbar)))
 
 
 def _mit_iserv_jahrgaengen(teilzeilen: tuple[Teilzeile, ...], fach: str,

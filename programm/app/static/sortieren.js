@@ -54,11 +54,13 @@
 //   leihbar zuerst). Ohne eigene Ebene zählt Leihbar aufsteigend (leihbar
 //   zuerst). Nach Jahrgang steht die mit den kleineren Jahrgängen zuerst
 //   (absteigend umgekehrt).
-// * Verlags-Ansicht (je Fach leihbar und Kaufbuch): nur nach Fach, darin nach
-//   Leihbar. Die Jahrgänge ordnen die Zeilen des Buches untereinander, nicht
-//   die Teilzeilen. Das Fach gruppiert immer zuerst, gleich wo seine Ebene
-//   steht (nur ihre Richtung gilt); darin gilt die Richtung der Ebene Leihbar,
-//   ohne sie leihbar zuerst.
+// * Verlags-Ansicht (je Fach leihbar und Kaufbuch): das Fach bleibt ein Block
+//   (seine Zelle steht einmal über seinen Teilzeilen). Die Blöcke ordnen sich
+//   nach Fach, Leihbar und Jahrgang in der Reihenfolge und Richtung der
+//   Sortierebenen - Leihbar über alle Teilzeilen des Fachs wie bei den Zeilen
+//   (nur leihbar, beides, nur Kaufbuch), Jahrgang über alle seine Jahrgänge.
+//   Darin die Teilzeilen des Fachs wie in der Fach-Ansicht. Ohne eigene Ebene
+//   zählt jedes Kriterium zuletzt, aufsteigend.
 //
 // Danach die Jahrgänge in jeder Zelle (`.jahrgangswert` mit `data-jahrgang`):
 // sie folgen der Richtung der Jahrgangsebene, absteigend also „9, 7, 5“
@@ -161,32 +163,61 @@ function sortierNachEbenen(zeilen, ebenen, schluessel) {
   return mitSchluessel.map((eintrag) => eintrag.zeile);
 }
 
-// Die Reihenfolge der Teilzeilen eines Buches: ihre Indizes, wie sie stehen sollen.
-// `teile` sind { leihbar: 0|1, jahrgaenge: [..], fach?: "Mathe" }, `kriterien`
-// die Ebenen Fach, Leihbar und Jahrgang in ihrer Reihenfolge: [{ art: "fach" |
-// "jahrgang" | "leihbar", absteigend }, …]. Fehlt eine, zählt sie zuletzt
-// aufsteigend. Haben die Teilzeilen ein Fach, gilt nur Fach, dann Leihbar.
-function sortierTeilzeilenFolge(teile, kriterien) {
-  const mitFach = teile.some((teil) => teil.fach !== undefined);
-  const arten = mitFach ? ["fach", "leihbar"] : ["leihbar", "jahrgang"];
-  const alle = mitFach
-    ? ["fach", "leihbar"].map((art) => kriterien.find((kriterium) => kriterium.art === art)
-      ?? { art, absteigend: false })
-    : [...kriterien.filter((kriterium) => arten.includes(kriterium.art))];
+// Die Kriterien unter `arten` in der Reihenfolge der Ebenen, die ohne Ebene
+// dahinter, aufsteigend.
+function sortierKriterienFuer(kriterien, arten) {
+  const alle = kriterien.filter((kriterium) => arten.includes(kriterium.art));
   for (const art of arten) {
     if (!alle.some((kriterium) => kriterium.art === art)) alle.push({ art, absteigend: false });
   }
-  const reihenfolge = teile.map((_, i) => i);
+  return alle;
+}
+
+// Indizes von `eintraege`, sortiert nach `kriterien`; bei Gleichstand wie sie standen.
+// Ein Eintrag ist { leihbar: 0 | 0.5 | 1, jahrgaenge: [..], fach: "Mathe" }.
+function sortierNachKriterien(eintraege, kriterien) {
+  const reihenfolge = eintraege.map((_, i) => i);
   reihenfolge.sort((a, b) => {
-    for (const { art, absteigend } of alle) {
-      const folge = art === "leihbar" ? teile[a].leihbar - teile[b].leihbar
-        : art === "fach" ? sortierFachVergleich(teile[a].fach ?? "", teile[b].fach ?? "")
-          : sortierListenVergleich(teile[a].jahrgaenge, teile[b].jahrgaenge);
+    for (const { art, absteigend } of kriterien) {
+      const folge = art === "leihbar" ? eintraege[a].leihbar - eintraege[b].leihbar
+        : art === "fach" ? sortierFachVergleich(eintraege[a].fach ?? "", eintraege[b].fach ?? "")
+          : sortierListenVergleich(eintraege[a].jahrgaenge, eintraege[b].jahrgaenge);
       if (folge !== 0) return absteigend ? -folge : folge;
     }
     return a - b;
   });
   return reihenfolge;
+}
+
+// Die Reihenfolge der Teilzeilen eines Buches: ihre Indizes, wie sie stehen sollen.
+// `teile` sind { leihbar: 0|1, jahrgaenge: [..], fach?: "Mathe" }, `kriterien`
+// die Ebenen Fach, Leihbar und Jahrgang in ihrer Reihenfolge: [{ art: "fach" |
+// "jahrgang" | "leihbar", absteigend }, …]. Fehlt eine, zählt sie zuletzt
+// aufsteigend. Haben die Teilzeilen ein Fach, bleibt jedes Fach ein Block: erst
+// die Blöcke, dann die Teilzeilen darin.
+function sortierTeilzeilenFolge(teile, kriterien) {
+  const innen = sortierKriterienFuer(kriterien, ["leihbar", "jahrgang"]);
+  if (!teile.some((teil) => teil.fach !== undefined)) return sortierNachKriterien(teile, innen);
+  const bloecke = [];
+  teile.forEach((teil, i) => {
+    const block = bloecke.find((b) => b.fach === teil.fach);
+    if (block) block.teile.push(i); else bloecke.push({ fach: teil.fach, teile: [i] });
+  });
+  // Ein Block wie eine Zeile: Leihbar 0 (nur leihbar), 0,5 (beides), 1 (nur
+  // Kaufbuch); die Jahrgänge alle, aufsteigend.
+  const eintraege = bloecke.map(({ fach, teile: indizes }) => {
+    const arten = new Set(indizes.map((i) => teile[i].leihbar));
+    return {
+      fach,
+      leihbar: arten.size > 1 ? 0.5 : [...arten][0],
+      jahrgaenge: indizes.flatMap((i) => teile[i].jahrgaenge).sort((a, b) => a - b),
+    };
+  });
+  const aussen = sortierKriterienFuer(kriterien, ["fach", "leihbar", "jahrgang"]);
+  return sortierNachKriterien(eintraege, aussen).flatMap((b) => {
+    const indizes = bloecke[b].teile;
+    return sortierNachKriterien(indizes.map((i) => teile[i]), innen).map((j) => indizes[j]);
+  });
 }
 
 // Die Reihenfolge der Jahrgänge einer Zelle: ihre Indizes, aufsteigend oder
