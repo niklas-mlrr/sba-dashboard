@@ -210,6 +210,52 @@ def ist_eingefuehrt(zeile: Planungszeile, schuljahr: str) -> bool:
     return beginn is not None and jetzt is not None and beginn < jetzt
 
 
+def ausmusterung_vergangen(zeile: Planungszeile, schuljahr: str) -> bool:
+    """Liegt die Ausmusterung dieser Zeile vor dem Vorjahr - nichts mehr zu entscheiden?
+
+    Auf der Änderungsliste steht eine Ausmusterung nach dem Vorjahr oder
+    später; eine frühere ist vollzogen wie eine vergangene Einführung
+    (:func:`ist_eingefuehrt`). Das Planungsmenü zeigt sie nur noch zum Lesen.
+    """
+    ende = zeile.ende
+    jetzt = _jahr_oder_none(schuljahr)
+    return ende is not None and jetzt is not None and ende < jetzt - 1
+
+
+# Eingetippt werden darf ein Schuljahr als „2026/2027“, „2026/27“ oder
+# „26/27“; gespeichert wird es in der IServ-Schreibweise.
+_EINGABE_JAHRESPAAR = re.compile(r"^\s*(\d{2}|\d{4})\s*/\s*(\d{2}|\d{4})\s*$")
+
+
+def schuljahr_aus_eingabe(text: str) -> str:
+    """``"26/27"``, ``"2026/27"``, ``"2026/2027"`` → ``"2026/2027"``.
+
+    Strenger als :func:`schuljahr_zahl`, das auch Gelesenes aus Excel deuten
+    muss: das zweite Jahr muss auf das erste folgen, das erste zwischen 2000
+    und 2099 liegen (ein zweistelliges heißt 20..), und „vor …“ trägt nur das
+    Programm beim Anlegen ein, nicht wer im Menü tippt.
+    """
+    treffer = _EINGABE_JAHRESPAAR.match(text or "")
+    if treffer is None:
+        raise UngueltigesSchuljahr(
+            f"„{text.strip()}“ ist keine Schuljahresangabe. Erwartet wird "
+            "„2026/2027“, „2026/27“ oder „26/27“."
+        )
+    erstes, zweites = treffer.groups()
+    jahr = int(erstes) + (2000 if len(erstes) == 2 else 0)
+    if not 2000 <= jahr <= 2099:
+        raise UngueltigesSchuljahr(
+            f"„{text.strip()}“ liegt außerhalb der Jahre 2000 bis 2099."
+        )
+    folgt = int(zweites) == ((jahr + 1) % 100 if len(zweites) == 2 else jahr + 1)
+    if not folgt:
+        raise UngueltigesSchuljahr(
+            f"„{text.strip()}“ ist kein Schuljahr: auf {jahr} folgt {jahr + 1}. "
+            f"Gemeint ist wohl „{kennung_von(jahr)}“."
+        )
+    return kennung_von(jahr)
+
+
 def _jahr_oder_none(angabe: str) -> int | None:
     try:
         return schuljahr_zahl(angabe)

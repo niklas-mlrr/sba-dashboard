@@ -27,6 +27,7 @@ from buecherlisten.planung import (
     Buchplanung,
     Planungszeile,
     UngueltigesSchuljahr,
+    ausmusterung_vergangen,
     fach_bestaetigung,
     fach_status,
     ist_eingefuehrt,
@@ -131,6 +132,9 @@ def _zeilen_je_isbn_und_fach(planung: Buchplanung) -> dict[str, dict[str, list[d
                     # die Jahreszahl, ohne sie „eingeführt“. Ein geplanter
                     # Jahrgang lässt sich ganz ändern und entfernen.
                     "aktuell": ist_eingefuehrt(zeile, planung.schuljahr),
+                    # Ebenso vollzogen: eine Ausmusterung vor dem Vorjahr. Ihr
+                    # Schuljahr und ihre Bemerkung stehen nur noch zum Lesen da.
+                    "ausmusterung_vergangen": ausmusterung_vergangen(zeile, planung.schuljahr),
                     "leihbar": zeile.leihbar,
                     # Schaltet man „leihbar“ an einer Zeile um, die schon vor
                     # diesem Schuljahr galt, endet sie mit dem Vorjahr und eine

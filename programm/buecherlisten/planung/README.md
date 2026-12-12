@@ -308,6 +308,32 @@ einer aus IServ angelegten Datei an. Das Menü zeigt dann die Jahreszahl statt
 * Ein entfernter geplanter Jahrgang verschwindet wirklich, statt beim nächsten
   Lesen als leere Zeile zurückzukommen.
 
+### Vollzogen, und was eine Eingabe annimmt (Vorgabe vom 2026-12-12)
+
+Vollzogen ist eine Einführung vor dem Schuljahr der Datei (`ist_eingefuehrt`)
+und eine Ausmusterung vor dem Vorjahr (`ausmusterung_vergangen`). Ihr Schuljahr
+und ihre Bemerkung stehen im Menü als Text ohne Rahmen da, und der Server
+lehnt eine Änderung ab (`_gepruefte_einfuehrung`/`_gepruefte_ausmusterung` in
+`abgleich.py`; Leerraum zählt dabei nicht, Excel speichert `\r\n`). Ihre
+Entscheidung steht nicht unter der Zeile, sondern im Tooltip auf Schuljahr und
+Bemerkung; ein Klick darauf klappt die Bemerkung auf und zeigt die Entscheidung
+unter der Zeile, bis woanders hingeklickt wird. Die Entscheidung über die
+andere, offene Hälfte bleibt sichtbar.
+
+Neu eingetragen oder geändert wird:
+
+* eine Einführung frühestens zum Schuljahr der Datei,
+* eine Ausmusterung frühestens nach dem Vorjahr (das trägt auch „Leihbar“
+  umschalten ein).
+
+Früheres stünde ohne Antrag als „im Einsatz“ bzw. „ausgemustert“ da, an der
+Änderungsliste vorbei. Ein Schuljahr darf als `2026/2027`, `2026/27` oder
+`26/27` kommen und wird als `2026/2027` gespeichert (`schuljahr_aus_eingabe`).
+Abgelehnt wird, wenn das zweite Jahr nicht auf das erste folgt (`2026/2030`),
+das Jahr nicht zwischen 2000 und 2099 liegt oder `vor …` getippt wird; das
+schreibt nur das Anlegen aus IServ. Gelesen wird aus Excel weiter großzügiger
+(`schuljahr_zahl`).
+
 Ob ein Buch zu Recht in einem Jahrgang steht, sagt nicht die Datei, sondern
 der Vergleich mit IServ (`vergleich.py`).
 

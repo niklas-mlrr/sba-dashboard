@@ -21,6 +21,7 @@ from __future__ import annotations
 import io
 import json
 import re
+from dataclasses import replace
 from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
@@ -32,6 +33,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.settings import Einstellungen
+from buecherlisten.planung import lies_datei, schreibe_datei
 from conftest import TEST_BASIS_URL, OhneVerwalterrechte, nicht_gefunden
 
 pytestmark = pytest.mark.beide_ablagen
@@ -571,15 +573,15 @@ def test_ein_buch_fuer_nur_ein_schuljahr_zeigt_nur_dieses_jahr(
     """
     antwort = seiten.post("/api/buchplanung/buch", json={
         "schuljahr": "2026/2027", "isbn": TERRA, "fach": "Erdkunde",
-        "zeilen": [{"jahrgang": 6, "eingefuehrt_ab": "2026/2027",
-                    "ausgemustert_nach": "2026/2027"},
+        "zeilen": [{"jahrgang": 8, "eingefuehrt_ab": "2026/2027",
+                    "ausgemustert_nach": "2026/2027", "leihbar": True},
                    {"jahrgang": 7, "eingefuehrt_ab": "2028/2029",
                     "ausgemustert_nach": "2028/2029", "leihbar": True}],
         "mtime": abgeglichen["mtime"],
     })
     assert antwort.status_code == 200, antwort.text
     text = seiten.get("/buecherliste/fach/Erdkunde").text
-    assert ("6 (von Einführung2026/2027offen bis Ausmusterung2026/2027offen)"
+    assert ("8 (von Einführung2026/2027offen bis Ausmusterung2026/2027offen)"
             in _ohne_tags(text))
     assert "7 (von Einführung2028/2029offen bis Ausmusterung2028/2029offen)" in _ohne_tags(text)
 
@@ -996,7 +998,7 @@ def _mustere_terra_aus(seiten: TestClient, mtime: float, *faecher: str) -> float
 
 
 def test_ein_jahrgang_eines_anderen_fachs_steht_nicht_in_der_fachtabelle(
-    seiten: TestClient, abgeglichen: dict,
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
     """IServ kennt kein Fach je Jahrgang (Entscheidung 2026-11-06): Terra hat
     die Fächer Erdkunde und Politik, die Jg.-6-Liste führt es also für beide.
@@ -1004,19 +1006,19 @@ def test_ein_jahrgang_eines_anderen_fachs_steht_nicht_in_der_fachtabelle(
     markiert. Plant ihn kein Fach mehr, ist er in jedem Fach rot.
 
     Die aus IServ übernommene Zeile (Politik, 6) ist eingeführt und lässt sich
-    im Menü nicht löschen, nur ausmustern - hier lange vor dem Vorjahr."""
+    im Menü nicht löschen, nur ausmustern - hier lange vor dem Vorjahr, was
+    nur von Hand in Excel geht (``_wie_in_excel``)."""
     def zeile(fach: str) -> str:
         return _zeile_von(_haupttabelle(seiten.get(f"/buecherliste/fach/{fach}").text), TERRA)
 
     def nur_jahrgang_5(fach: str, mtime: float, jg6_bis: str) -> float:
         antwort = seiten.post("/api/buchplanung/buch", json={
             "schuljahr": "2026/2027", "isbn": TERRA, "fach": fach,
-            "zeilen": [{"jahrgang": 5, "ausgemustert_nach": "2025/2026"},
-                       {"jahrgang": 6, "ausgemustert_nach": jg6_bis}],
+            "zeilen": [{"jahrgang": 5, "ausgemustert_nach": "2025/2026"}],
             "mtime": mtime,
         })
         assert antwort.status_code == 200, antwort.text
-        return antwort.json()["mtime"]
+        return _wie_in_excel(seiten, einstellungen, TERRA, fach, 6, ausgemustert_nach=jg6_bis)
 
     mtime = nur_jahrgang_5("Politik", abgeglichen["mtime"], "2023/2024")
     politik = zeile("Politik")
@@ -1152,20 +1154,32 @@ def test_buch_das_im_selben_fach_weiterlaeuft_steht_in_der_normalen_liste(
     assert "5 (bis Ausmusterung2025/2026offen), 6" in _ohne_tags(text)
 
 
+def _wie_in_excel(seiten: TestClient, einstellungen: Einstellungen, isbn: str, fach: str,
+                  jahrgang: int, **felder: object) -> float:
+    """Eine Zeile, von Hand in Excel geändert - etwa eine Ausmusterung vor dem
+    Vorjahr, die das Menü nicht mehr annimmt. Gibt die neue ``mtime`` zurück,
+    wie die Anwendung sie sieht (über WebDAV auf die Sekunde)."""
+    pfad = _datei(einstellungen)
+    stand = lies_datei(pfad)
+    planung = tuple(replace(z, **felder) if (z.isbn, z.fach, z.jahrgang) == (isbn, fach, jahrgang)
+                    else z for z in stand.planung)
+    schreibe_datei(pfad, replace(stand, planung=planung))
+    antwort = seiten.get("/api/buchplanung", params={"schuljahr": "2026/2027"})
+    assert antwort.status_code == 200, antwort.text
+    return antwort.json()["mtime"]
+
+
 def test_handeingetragene_ausmusterung_bleibt_beim_naechsten_abgleich(
-    seiten: TestClient, abgeglichen: dict,
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
-    seiten.post("/api/buchplanung/planung", json={
-        "schuljahr": "2026/2027", "isbn": ALT, "fach": "Chemie", "jahrgang": 9,
-        "ausgemustert_nach": "2024/2025", "mtime": abgeglichen["mtime"],
-    })
+    _wie_in_excel(seiten, einstellungen, ALT, "Chemie", 9, ausgemustert_nach="2024/2025")
     neu = seiten.post("/api/buchplanung/abgleich", json={"schuljahr": "2026/2027"}).json()
     buch = next(b for b in neu["planung"]["buecher"] if b["isbn"] == ALT)
     assert next(z for z in buch["planung"] if z["jahrgang"] == 9)["ausgemustert_nach"] == "2024/2025"
 
 
 def test_die_fachtabelle_zeigt_iserv_und_die_datei_ab_dem_vorjahr(
-    seiten: TestClient, abgeglichen: dict,
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
     """Welche Buchreihen in der Tabelle eines Fachs stehen (Regel 2026-11-06):
     jede, die IServ dieses Schuljahr im Fach führt, und jede, die die Datei im
@@ -1177,19 +1191,13 @@ def test_die_fachtabelle_zeigt_iserv_und_die_datei_ab_dem_vorjahr(
         return set(re.findall(r'<tr data-isbn="([^"]+)"', _haupttabelle(antwort.text)))
 
     neu = "9783140000017"
-    mtime = _hinzufuegen(seiten, abgeglichen["mtime"], neu, "Chemie",
-                         **_buchreihe("Chemie 7", "Klett")).json()["mtime"]
+    _hinzufuegen(seiten, abgeglichen["mtime"], neu, "Chemie", **_buchreihe("Chemie 7", "Klett"))
     # IServ dieses Schuljahr; nach dem Vorjahr ausgemustert; erst ab 2027/2028.
     assert KAUF in isbns("Latein")
     assert isbns("Chemie") == {ALT, neu}
 
     for isbn, fach, jahrgang in ((ALT, "Chemie", 9), (DEUTSCH, "Deutsch", 5)):
-        antwort = seiten.post("/api/buchplanung/planung", json={
-            "schuljahr": "2026/2027", "isbn": isbn, "fach": fach, "jahrgang": jahrgang,
-            "ausgemustert_nach": "2024/2025", "mtime": mtime, "verfall_ok": True,
-        })
-        assert antwort.status_code == 200, antwort.text
-        mtime = antwort.json()["mtime"]
+        _wie_in_excel(seiten, einstellungen, isbn, fach, jahrgang, ausgemustert_nach="2024/2025")
     # Vor dem Vorjahr zu Ende und nicht in IServ: steht nicht mehr da.
     assert isbns("Chemie") == {neu}
     # Vor dem Vorjahr zu Ende, aber IServ führt es noch: steht da.
@@ -2109,7 +2117,8 @@ def test_ein_antrag_wird_genehmigt_und_zurueckgesetzt(
     menue = " ".join(_vorlage(seiten.get("/buecherliste/fach/Deutsch").text,
                               DEUTSCH, "Deutsch").split())
     assert ('<tr class="planung-entscheidung"><td colspan="7"><div class="entscheidungen"> '
-            '<div class="entscheidung entscheidung-genehmigt"><span>Einführung</span>'
+            '<div class="entscheidung entscheidung-genehmigt" data-art="einfuehrung">'
+            '<span>Einführung</span>'
             '<span><span class="label label-success">genehmigt</span></span>'
             f'<span>am {heute:%d.%m.%Y}</span><span>durch b.lehrer</span>'
             '<span>Begründung:</span><span>neuer Lehrplan</span></div> </div></td></tr>') in menue
@@ -2126,7 +2135,8 @@ def test_ein_antrag_wird_genehmigt_und_zurueckgesetzt(
     # Offen, aber begründet: das Menü zeigt die Begründung ohne Entscheidung.
     menue = " ".join(_vorlage(seiten.get("/buecherliste/fach/Deutsch").text,
                               DEUTSCH, "Deutsch").split())
-    assert ('<div class="entscheidung entscheidung-offen"><span>Einführung</span>'
+    assert ('<div class="entscheidung entscheidung-offen" data-art="einfuehrung">'
+            '<span>Einführung</span>'
             '<span></span><span></span><span></span>'
             '<span>Begründung:</span><span>neuer Lehrplan</span></div>') in menue
 
@@ -2380,7 +2390,7 @@ def test_eine_aenderung_an_einem_anderen_buch_stoert_nicht(
     vorher = _vorher(seiten.get("/buecherliste/fach/Deutsch").text, DEUTSCH, "Deutsch")
     anderes = seiten.post("/api/buchplanung/buch", json={
         "schuljahr": "2026/2027", "isbn": TERRA, "fach": "Erdkunde",
-        "zeilen": [{"jahrgang": 5, "bisher_ab": "", "bemerkung_einfuehrung": "neu"},
+        "zeilen": [{"jahrgang": 5, "bisher_ab": "", "bemerkung_ausmusterung": "neu"},
                    {"jahrgang": 6, "bisher_ab": ""}],
         "mtime": abgeglichen["mtime"],
     })

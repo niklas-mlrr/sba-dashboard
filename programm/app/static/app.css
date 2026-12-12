@@ -1339,7 +1339,7 @@ tr.aufklappbar:focus-visible { outline: 2px solid var(--akzent); outline-offset:
 .planung-entscheidung > td { padding-top: 0; font-size: 12px; white-space: normal; }
 /* Eingaben und ihre Entscheidungen sind eine Einheit (2026-10-31): zwischen
    ihnen keine Linie, erst unter den Entscheidungen. */
-.planung-tabelle .planung-eingabe:has(+ .planung-entscheidung) > td { border-bottom: 0; }
+.planung-tabelle .planung-eingabe:has(+ .planung-entscheidung:not(.nur-gesperrt)) > td { border-bottom: 0; }
 .planung-entscheidung .entscheidungen {
   display: grid;
   grid-template-columns: repeat(5, max-content) minmax(0, 1fr);
@@ -1353,6 +1353,59 @@ tr.aufklappbar:focus-visible { outline: 2px solid var(--akzent); outline-offset:
    eigenen Begründung). */
 .planung-entscheidung .entscheidung > span:first-child { grid-column: 1; }
 .planung-entscheidung .label { font-size: 10px; }
+
+/* Vollzogen - eine Einführung vor dem Schuljahr der Datei, eine Ausmusterung
+   vor dem Vorjahr: Schuljahr und Bemerkung stehen als Text ohne Rahmen da wie
+   „eingeführt“ (``gesperrter_text`` in templates/_buchplanung.html). Ihre
+   Entscheidung steht im Tooltip statt unter der Zeile. Ein Klick auf Schuljahr
+   oder Bemerkung fokussiert sie (``tabindex``): solange klappt die Bemerkung
+   derselben Hälfte auf und die Entscheidung steht unter der Zeile; ein Klick
+   woanders nimmt den Fokus und klappt beides wieder ein. Ohne Skript - nur
+   ``:focus`` und ``:has``. */
+.planung-gesperrt { cursor: default; }
+.planung-gesperrt:focus { outline: none; }
+.planung-gesperrt:focus-visible { outline: 1px dotted currentColor; outline-offset: 2px; }
+/* Eingeklappt eine Zeile mit "…"; der Text liegt absolut darüber, damit eine
+   lange Bemerkung die Tabelle nicht verbreitert (wie die Vorschau der Felder). */
+.planung-gesperrt-bemerkung {
+  position: relative;
+  display: block;
+  min-width: 7rem;
+  height: 1.4em;
+  line-height: 1.4;
+}
+.planung-gesperrt-bemerkung > span {
+  position: absolute;
+  inset: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.planung-entscheidung .entscheidung-gesperrt,
+.planung-tabelle .planung-entscheidung.nur-gesperrt { display: none; }
+tbody:has([data-gesperrt="einfuehrung"]:focus) .planung-gesperrt-bemerkung[data-gesperrt="einfuehrung"],
+tbody:has([data-gesperrt="ausmusterung"]:focus) .planung-gesperrt-bemerkung[data-gesperrt="ausmusterung"] {
+  height: auto;
+}
+tbody:has([data-gesperrt="einfuehrung"]:focus) .planung-gesperrt-bemerkung[data-gesperrt="einfuehrung"] > span,
+tbody:has([data-gesperrt="ausmusterung"]:focus) .planung-gesperrt-bemerkung[data-gesperrt="ausmusterung"] > span {
+  position: static;
+  display: block;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+tbody:has([data-gesperrt="einfuehrung"]:focus) .entscheidung-gesperrt[data-art="einfuehrung"],
+tbody:has([data-gesperrt="ausmusterung"]:focus) .entscheidung-gesperrt[data-art="ausmusterung"] {
+  display: contents;
+}
+tbody:has([data-gesperrt="einfuehrung"]:focus) > .nur-gesperrt:has([data-art="einfuehrung"]),
+tbody:has([data-gesperrt="ausmusterung"]:focus) > .nur-gesperrt:has([data-art="ausmusterung"]) {
+  display: table-row;
+}
+tbody:has([data-gesperrt="einfuehrung"]:focus) > .planung-eingabe:has(+ .nur-gesperrt [data-art="einfuehrung"]) > td,
+tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-gesperrt [data-art="ausmusterung"]) > td {
+  border-bottom: 0;
+}
 
 /* Die Bücherliste eines Fachs: ist ein Buch teils leihbar, teils nicht, stehen
    in „Leihbar“ und „Jahrgang“ zwei Teilzeilen übereinander, jede mit ihrer

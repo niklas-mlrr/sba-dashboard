@@ -118,7 +118,8 @@ def test_aus_iserv_mit_rueckblick_und_genehmigt_vom_system(seiten: TestClient) -
 def test_eine_eingefuehrte_zeile_zeigt_ihr_jahr_statt_eingefuehrt(seiten: TestClient) -> None:
     _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
     text = seiten.get("/buecherliste/fach/Deutsch").text
-    assert '<span class="klein grau">vor 2026/2027</span>' in text
+    assert ('<span class="planung-gesperrt klein grau" data-gesperrt="einfuehrung" '
+            'tabindex="0">vor 2026/2027</span>') in " ".join(text.split())
 
 
 def test_das_buchmenue_nennt_die_entscheidung_des_systems_nur_im_aenderungsbereich(

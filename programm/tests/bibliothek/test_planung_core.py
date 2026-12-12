@@ -677,9 +677,8 @@ def test_bestaetigung_bleibt_bei_einer_aenderung_fuer_ein_kuenftiges_jahr(stand)
     # Ab sofort weg: zugleich ein offener Antrag, der das Bestätigen aufhält …
     (Jahrgangseingabe(jahrgang=5, ausgemustert_nach="2025/2026"), FACH_AUSSTEHEND,
      "Jg. 5: Ausmusterung nach 2025/2026 (leihbar)"),
-    # … und ab sofort erst geplant: beides ändert die Liste dieses Schuljahrs.
-    (Jahrgangseingabe(jahrgang=5, eingefuehrt_ab="2028/2029"), FACH_OFFEN,
-     "Jg. 5: steht nicht mehr in der Liste dieses Schuljahrs (leihbar)"),
+    # Ein eingeführter Jahrgang wird nicht nachträglich „erst geplant“: seine
+    # Einführung ist vollzogen (tests/bibliothek/test_planung_vollzogen.py).
 ])
 def test_bestaetigung_faellt_weg_wenn_sich_das_laufende_schuljahr_aendert(
         stand, eingabe, status, grund):
@@ -694,8 +693,7 @@ def test_bestaetigung_faellt_weg_wenn_sich_das_laufende_schuljahr_aendert(
 def test_eine_bemerkung_laesst_die_bestaetigung_stehen(stand):
     stand, _ = bestaetige_fach(stand, fach="Deutsch", kuerzel="ABC", datum=date(2026, 9, 3))
     neu = halte_bestaetigung(stand, setze_buchplanung(stand, isbn=DEUTSCH, fach="Deutsch", zeilen=[
-        Jahrgangseingabe(jahrgang=5, bemerkung_einfuehrung="neue Auflage prüfen",
-                         bemerkung_ausmusterung="noch offen"),
+        Jahrgangseingabe(jahrgang=5, bemerkung_ausmusterung="noch offen"),
     ]))
     assert fach_status(neu, "Deutsch").status == FACH_BESTAETIGT
 
@@ -745,10 +743,13 @@ def test_auch_ein_kaufbuch_wird_eingefuehrt_und_ausgemustert(stand):
     steht bis zu einem Schuljahr auf der Liste und danach nicht mehr.
     """
     neu = setze_planung(stand, isbn=KAUF, fach="Latein", jahrgang=7,
-                        eingefuehrt_ab="2024/2025", ausgemustert_nach="2026/2027")
+                        ausgemustert_nach="2026/2027")
+    neu = setze_planung(neu, isbn=KAUF, fach="Latein", jahrgang=8,
+                        eingefuehrt_ab="2027/2028", ausgemustert_nach="2028/2029")
     zeile = neu.planungszeile(KAUF, "Latein", 7)
-    assert (zeile.eingefuehrt_ab, zeile.ausgemustert_nach) == ("2024/2025", "2026/2027")
     assert planungs_status(zeile, neu.schuljahr) == PLANUNG_LAEUFT_AUS
+    spaeter = neu.planungszeile(KAUF, "Latein", 8)
+    assert (spaeter.eingefuehrt_ab, spaeter.ausgemustert_nach) == ("2027/2028", "2028/2029")
 
 
 def test_fuer_ein_kaufbuch_gibt_es_keine_ruecklage(stand):
@@ -1076,10 +1077,10 @@ def test_ein_buch_aus_iserv_ohne_jahrgang_verschwindet_auch(tmp_path, stand):
     Entfernen lässt sich nur ein Jahrgang mit einer Einführung zu diesem
     Schuljahr oder später (seit 2026-12-04; eine ins Vorjahr oder früher ist
     eingeführt); bei einem Buch aus IServ ist das einer, dem jemand in Excel
-    eine Einführung eingetragen hat.
+    eine Einführung eingetragen hat - im Menü ginge das nicht mehr.
     """
-    stand = setze_planung(stand, isbn=DEUTSCH, fach="Deutsch", jahrgang=5,
-                          eingefuehrt_ab="2026/2027")
+    stand = _vollzogen(stand, Planungszeile(isbn=DEUTSCH, fach="Deutsch", jahrgang=5,
+                                            eingefuehrt_ab="2026/2027", leihbar=True))
     pfad = tmp_path / "Buchplanung.xlsx"
     schreibe_datei(pfad, stand)
     gelesen = lies_datei(pfad)
@@ -1206,19 +1207,34 @@ def test_ein_neues_buch_nimmt_leihbar_je_jahrgang_aus_dem_menue(stand):
 # ── Die Änderungsliste: Anträge genehmigen oder ablehnen ────────────────────
 
 
+def _vollzogen(stand: Buchplanung, zeile: Planungszeile) -> Buchplanung:
+    """Eine Zeile, wie sie das Anlegen oder Excel schreibt: im Menü ließe sich
+    Vollzogenes nicht mehr eintragen (``test_planung_vollzogen.py``)."""
+    paar = (zeile.isbn, zeile.fach, zeile.jahrgang)
+    andere = tuple(z for z in stand.planung if (z.isbn, z.fach, z.jahrgang) != paar)
+    # Mit Einführung ist das Paar nicht mehr „seit jeher“ eingeführt.
+    buecher = tuple(replace(b, kombinationen=tuple(
+        k for k in b.kombinationen if not (zeile.eingefuehrt_ab and (b.isbn, *k) == paar)))
+        for b in stand.buecher)
+    return replace(stand, planung=andere + (zeile,), buecher=buecher)
+
+
 def _mit_antraegen(stand: Buchplanung) -> Buchplanung:
     """Je eine Einführung und Ausmusterung an und hinter den Grenzen der Liste."""
     for jahrgang, ab, nach in (
             (7, "2026/2027", ""),           # Einführung im laufenden Jahr: drin
-            (8, "2025/2026", ""),           # Einführung im Vorjahr: vollzogen, raus
             (9, "2027/2028", "2027/2028"),  # beides: zwei Anträge
     ):
         stand = setze_planung(stand, isbn=DEUTSCH, fach="Deutsch", jahrgang=jahrgang,
                               eingefuehrt_ab=ab, ausgemustert_nach=nach)
+    # Einführung im Vorjahr: vollzogen, raus.
+    stand = _vollzogen(stand, Planungszeile(isbn=DEUTSCH, fach="Deutsch", jahrgang=8,
+                                            eingefuehrt_ab="2025/2026", leihbar=True))
     stand = setze_planung(stand, isbn=TERRA, fach="Erdkunde", jahrgang=5,
                           ausgemustert_nach="2025/2026")  # nach dem Vorjahr: drin
-    return setze_planung(stand, isbn=TERRA, fach="Erdkunde", jahrgang=6,
-                         ausgemustert_nach="2024/2025")   # vorvoriges Jahr: raus
+    # Vorvoriges Jahr: raus.
+    return _vollzogen(stand, Planungszeile(isbn=TERRA, fach="Erdkunde", jahrgang=6,
+                                           ausgemustert_nach="2024/2025", leihbar=True))
 
 
 def test_die_aenderungsliste_nimmt_einfuehrungen_ab_jetzt_und_ausmusterungen_ab_vorjahr(stand):
@@ -1808,7 +1824,7 @@ def test_ein_neuer_druck_ueberschreibt_die_werte(stand):
 def test_gesendet_laesst_bestaetigte_und_offene_antraege_in_ruhe(stand):
     bestaetigt, _ = bestaetige_fach(stand, fach="Deutsch", kuerzel="ABC", datum=HEUTE)
     mit_antrag = setze_buchplanung(bestaetigt, isbn=ALT, fach="Chemie", zeilen=[
-        Jahrgangseingabe(jahrgang=9, eingefuehrt_ab="2026/2027", leihbar=True)])
+        Jahrgangseingabe(jahrgang=8, eingefuehrt_ab="2026/2027", leihbar=True, neu=True)])
     neu, gesetzt, uebersprungen = sende_faecher(
         mit_antrag, faecher=["Deutsch", "Chemie", "Latein", "Unbekannt"], abgabe=None, heute=HEUTE)
     assert gesetzt == ["Latein"]
@@ -1847,9 +1863,10 @@ def test_ein_datum_als_excel_zelle_im_kuerzel_gilt_als_abgabedatum(tmp_path, sta
 def test_eintragung_fuer_das_laufende_jahr_beendet_das_warten_ohne_warnung(stand):
     neu = _wartend(stand, abgabe=date(2026, 12, 15))
     geaendert = setze_buchplanung(neu, isbn=DEUTSCH, fach="Deutsch", zeilen=[
-        Jahrgangseingabe(jahrgang=5, eingefuehrt_ab="2028/2029")])
+        Jahrgangseingabe(jahrgang=5),
+        Jahrgangseingabe(jahrgang=6, eingefuehrt_ab="2026/2027", neu=True)])
     nachher = halte_bestaetigung(neu, geaendert)
-    assert fach_status(nachher, "Deutsch").status == FACH_OFFEN
+    assert fach_status(nachher, "Deutsch").status == FACH_AUSSTEHEND
     assert all(z.kuerzel == "" and z.datum is None for z in nachher.planung_des_fachs("Deutsch"))
 
 
@@ -1879,5 +1896,5 @@ def test_eintragung_fuer_kommende_jahre_laesst_das_warten_stehen(stand):
     assert (zeile.kuerzel, zeile.datum) == ("15.12.2026", HEUTE)
     # Eine Bemerkung ändert ebenfalls nichts.
     bemerkt = halte_bestaetigung(neu, setze_buchplanung(neu, isbn=DEUTSCH, fach="Deutsch", zeilen=[
-        Jahrgangseingabe(jahrgang=5, bemerkung_einfuehrung="prüfen")]))
+        Jahrgangseingabe(jahrgang=5, bemerkung_ausmusterung="prüfen")]))
     assert fach_status(bemerkt, "Deutsch").status == FACH_WARTEN

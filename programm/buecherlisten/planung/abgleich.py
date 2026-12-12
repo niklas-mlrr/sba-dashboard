@@ -48,12 +48,15 @@ from .modelle import (
     Planungszeile,
     Ruecklage,
     UngueltigesSchuljahr,
+    ausmusterung_vergangen,
     blockierende_antraege,
     fach_bestaetigung,
     fach_status,
     fach_wartemarke,
     ist_eingefuehrt,
     ist_wartemarke,
+    kennung_von,
+    schuljahr_aus_eingabe,
     schuljahr_zahl,
     verfallsgruende,
     wartemarke,
@@ -246,7 +249,7 @@ def _finde_bisher(
 
 
 def _neue_zeile(
-    bisher: Planungszeile | None, *, isbn: str, fach: str, jahrgang: int,
+    bisher: Planungszeile | None, *, schuljahr: str, isbn: str, fach: str, jahrgang: int,
     eingefuehrt_ab: str = "", ausgemustert_nach: str = "", kuerzel: str = "",
     datum: date | None = None, bemerkung_einfuehrung: str = "",
     bemerkung_ausmusterung: str = "",
@@ -265,19 +268,20 @@ def _neue_zeile(
     anderer Jahrgang ist ohnehin eine andere Zeile (:func:`_finde_bisher`).
     Eine Bemerkung lässt sie stehen. Die Begründungen der Anträge bleiben
     immer stehen; sie ändert nur :func:`entscheide_antrag`.
+
+    Was ``schuljahr`` (das der Datei) zulässt, prüfen
+    :func:`_gepruefte_einfuehrung` und :func:`_gepruefte_ausmusterung`.
     """
     if not _JAHRGANG_VON <= jahrgang <= _JAHRGANG_BIS:
         raise UngueltigeEingabe(
             f"„{jahrgang}“ ist kein Jahrgang. Erwartet wird eine Zahl zwischen "
             f"{_JAHRGANG_VON} und {_JAHRGANG_BIS}."
         )
-    ab, nach = eingefuehrt_ab.strip(), ausgemustert_nach.strip()
-    for feld, wert in (("Einführung", ab), ("Ausmusterung nach Schuljahr", nach)):
-        if wert:
-            try:
-                schuljahr_zahl(wert)
-            except UngueltigesSchuljahr as exc:
-                raise UngueltigeEingabe(f"Feld „{feld}“: {exc}") from exc
+    ab, bemerkung_einfuehrung = _gepruefte_einfuehrung(
+        bisher, eingefuehrt_ab, bemerkung_einfuehrung, schuljahr=schuljahr, jahrgang=jahrgang)
+    nach, bemerkung_ausmusterung = _gepruefte_ausmusterung(
+        bisher, ausgemustert_nach, bemerkung_ausmusterung, schuljahr=schuljahr,
+        jahrgang=jahrgang)
     if ab and nach and schuljahr_zahl(nach) < schuljahr_zahl(ab):
         raise UngueltigeEingabe(
             f"Das Buch kann nicht nach {nach} ausgemustert werden, wenn es erst "
@@ -295,8 +299,8 @@ def _neue_zeile(
     return Planungszeile(
         isbn=isbn, fach=fach, jahrgang=jahrgang, eingefuehrt_ab=ab,
         ausgemustert_nach=nach, kuerzel=kuerzel.strip(), datum=datum,
-        bemerkung_einfuehrung=bemerkung_einfuehrung.strip(),
-        bemerkung_ausmusterung=bemerkung_ausmusterung.strip(),
+        bemerkung_einfuehrung=bemerkung_einfuehrung,
+        bemerkung_ausmusterung=bemerkung_ausmusterung,
         leihbar=(bisher.leihbar if bisher else False) if leihbar is None else leihbar,
         antrag_einfuehrung=behalten(ART_EINFUEHRUNG, ab)
         if antrag_einfuehrung is None else antrag_einfuehrung,
@@ -305,6 +309,93 @@ def _neue_zeile(
         begruendung_einfuehrung=bisher.begruendung_einfuehrung if bisher else "",
         begruendung_ausmusterung=bisher.begruendung_ausmusterung if bisher else "",
     )
+
+
+def _gleicher_text(eins: str, anderes: str) -> bool:
+    """Gleich bis auf Leerraum: ein Zeilenumbruch kommt aus dem Browser als
+    ``\\n`` zurück, auch wenn Excel ``\\r\\n`` gespeichert hat."""
+    return eins.split() == anderes.split()
+
+
+def _schuljahr_aus_feld(feld: str, wert: str) -> str:
+    try:
+        return schuljahr_aus_eingabe(wert)
+    except UngueltigesSchuljahr as exc:
+        raise UngueltigeEingabe(f"Feld „{feld}“: {exc}") from exc
+
+
+def _gepruefte_einfuehrung(
+    bisher: Planungszeile | None, eingefuehrt_ab: str, bemerkung: str, *,
+    schuljahr: str, jahrgang: int,
+) -> tuple[str, str]:
+    """Einführung und ihre Bemerkung, wie sie gespeichert werden.
+
+    Eine vergangene Einführung (:func:`ist_eingefuehrt`) ist vollzogen: an ihr
+    und ihrer Bemerkung ändert sich nichts mehr, das Menü zeigt beide nur zum
+    Lesen. Eine neue oder geplante beginnt frühestens mit dem Schuljahr der
+    Datei - eine frühere stünde ohne Antrag als „im Einsatz“ da, an der
+    Änderungsliste vorbei. Gespeichert wird sie als „2026/2027“.
+    """
+    if bisher is not None and ist_eingefuehrt(bisher, schuljahr):
+        if not (_gleiches_schuljahr(eingefuehrt_ab, bisher.eingefuehrt_ab)
+                and _gleicher_text(bemerkung, bisher.bemerkung_einfuehrung)):
+            seit = f"seit {bisher.eingefuehrt_ab}" if bisher.eingefuehrt_ab else "schon"
+            raise UngueltigeEingabe(
+                f"Jahrgang {jahrgang} ist {seit} eingeführt. Die Einführung und ihre "
+                "Bemerkung lassen sich nicht mehr ändern."
+            )
+        return bisher.eingefuehrt_ab, bisher.bemerkung_einfuehrung
+    bemerkung = bemerkung.strip()
+    if not eingefuehrt_ab.strip():
+        return "", bemerkung
+    ab = _schuljahr_aus_feld("Einführung", eingefuehrt_ab)
+    jetzt = _jahr_des_schuljahrs(schuljahr)
+    if jetzt is not None and schuljahr_zahl(ab) < jetzt:
+        raise UngueltigeEingabe(
+            f"Jahrgang {jahrgang}: eingeführt werden kann frühestens zum Schuljahr "
+            f"{kennung_von(jetzt)}, nicht zu {ab}."
+        )
+    return ab, bemerkung
+
+
+def _gepruefte_ausmusterung(
+    bisher: Planungszeile | None, ausgemustert_nach: str, bemerkung: str, *,
+    schuljahr: str, jahrgang: int,
+) -> tuple[str, str]:
+    """Ausmusterung und ihre Bemerkung, wie sie gespeichert werden.
+
+    Wie bei der Einführung: eine Ausmusterung vor dem Vorjahr
+    (:func:`ausmusterung_vergangen`) bleibt, wie sie ist, samt Bemerkung. Neu
+    eingetragen wird frühestens „nach dem Vorjahr“ - das ist die früheste, über
+    die die Änderungsliste noch entscheidet, und das, was „Leihbar“
+    umschalten einträgt.
+    """
+    if bisher is not None and ausmusterung_vergangen(bisher, schuljahr):
+        if not (_gleiches_schuljahr(ausgemustert_nach, bisher.ausgemustert_nach)
+                and _gleicher_text(bemerkung, bisher.bemerkung_ausmusterung)):
+            raise UngueltigeEingabe(
+                f"Jahrgang {jahrgang} ist nach {bisher.ausgemustert_nach} ausgemustert. Die "
+                "Ausmusterung und ihre Bemerkung lassen sich nicht mehr ändern."
+            )
+        return bisher.ausgemustert_nach, bisher.bemerkung_ausmusterung
+    bemerkung = bemerkung.strip()
+    if not ausgemustert_nach.strip():
+        return "", bemerkung
+    nach = _schuljahr_aus_feld("Ausmusterung nach Schuljahr", ausgemustert_nach)
+    jetzt = _jahr_des_schuljahrs(schuljahr)
+    if jetzt is not None and schuljahr_zahl(nach) < jetzt - 1:
+        raise UngueltigeEingabe(
+            f"Jahrgang {jahrgang}: ausgemustert werden kann frühestens nach dem Schuljahr "
+            f"{kennung_von(jetzt - 1)}, nicht nach {nach}."
+        )
+    return nach, bemerkung
+
+
+def _jahr_des_schuljahrs(schuljahr: str) -> int | None:
+    try:
+        return schuljahr_zahl(schuljahr)
+    except UngueltigesSchuljahr:
+        return None
 
 
 def _mit_planung(stand: Buchplanung, isbn: str,
@@ -370,7 +461,8 @@ def _setze_zeile(
     """
     bisher = _finde_bisher(stand, isbn, fach, jahrgang, eingefuehrt_ab.strip(), bisher_ab)
     zeile = _neue_zeile(
-        bisher, isbn=isbn, fach=fach, jahrgang=jahrgang, eingefuehrt_ab=eingefuehrt_ab,
+        bisher, schuljahr=stand.schuljahr, isbn=isbn, fach=fach, jahrgang=jahrgang,
+        eingefuehrt_ab=eingefuehrt_ab,
         ausgemustert_nach=ausgemustert_nach, kuerzel=kuerzel, datum=datum,
         bemerkung_einfuehrung=bemerkung_einfuehrung,
         bemerkung_ausmusterung=bemerkung_ausmusterung, antrag_einfuehrung=antrag_einfuehrung,
@@ -479,7 +571,8 @@ def setze_buchplanung(
                 "eintragen."
             )
         zeile = _neue_zeile(
-            bisher, isbn=isbn, fach=fach, jahrgang=eingabe.jahrgang, eingefuehrt_ab=ab,
+            bisher, schuljahr=stand.schuljahr, isbn=isbn, fach=fach,
+            jahrgang=eingabe.jahrgang, eingefuehrt_ab=ab,
             ausgemustert_nach=eingabe.ausgemustert_nach,
             kuerzel=bisher.kuerzel if bisher else "", datum=bisher.datum if bisher else None,
             bemerkung_einfuehrung=eingabe.bemerkung_einfuehrung,
@@ -782,7 +875,7 @@ def fuege_buch_hinzu(
                 "eintragen."
             )
         neue.append(_neue_zeile(
-            None, isbn=isbn, fach=fach, jahrgang=eingabe.jahrgang,
+            None, schuljahr=stand.schuljahr, isbn=isbn, fach=fach, jahrgang=eingabe.jahrgang,
             eingefuehrt_ab=eingabe.eingefuehrt_ab, ausgemustert_nach=eingabe.ausgemustert_nach,
             bemerkung_einfuehrung=eingabe.bemerkung_einfuehrung,
             bemerkung_ausmusterung=eingabe.bemerkung_ausmusterung, leihbar=bool(eingabe.leihbar),
