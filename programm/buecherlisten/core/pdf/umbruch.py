@@ -231,14 +231,43 @@ def _umbrueche(werte: list[str], kopf_w: float) -> list[_Umbruch]:
     return umbrueche
 
 
-def _aufteilen(werte: list[list[str]], koepfe: list[float], verfuegbar: float) -> list[float]:
+def _hoehe(je_spalte: tuple[tuple[int, ...], ...],
+           spannen: tuple[tuple[int, int, int], ...]) -> float:
+    """Die Höhe der Tabelle in Zeilen aus den Zeilen jeder umbrechenden Spalte
+    je Tabellenzeile.
+
+    Ohne ``spannen`` ist jede Tabellenzeile so hoch wie ihre höchste Zelle.
+    ``spannen`` sind verbundene Zellen (Spalte unter den umbrechenden, erste
+    und letzte Tabellenzeile; die Verlagsliste, Vorgabe vom 2026-12-12): sie
+    zählen in keiner ihrer Zeilen mit, sondern brauchen nur, dass ihre Zeilen
+    zusammen hoch genug sind - reichen sie nicht, wird jede gleich viel höher,
+    wie reportlab sie setzt (gemessen 2026-12-12). Ein Titel über zwei
+    Teilzeilen darf so zweizeilig sein, ohne dass die Buchreihe höher wird.
+    """
+    if not spannen:
+        return sum(max(z) for z in zip(*je_spalte, strict=True))
+    bedeckt = {(k, r) for k, a, b in spannen for r in range(a, b + 1)}
+    zeilen = len(je_spalte[0])
+    hoehen = [float(max([1, *(z[r] for k, z in enumerate(je_spalte) if (k, r) not in bedeckt)]))
+              for r in range(zeilen)]
+    for k, a, b in sorted(spannen, key=lambda s: (s[2], s[1])):
+        fehlt = je_spalte[k][a] - sum(hoehen[a:b + 1])
+        if fehlt > 0:
+            for r in range(a, b + 1):
+                hoehen[r] += fehlt / (b - a + 1)
+    return sum(hoehen)
+
+
+def _aufteilen(werte: list[list[str]], koepfe: list[float], verfuegbar: float,
+               spannen: tuple[tuple[int, int, int], ...] = ()) -> list[float]:
     """Die Breiten der umbrechenden Spalten (Vorgabe vom 2026-11-11).
 
     Probiert jeden Umbruch jeder Spalte außer der letzten (:func:`_umbrueche`);
     die letzte bekommt den Rest. Gewählt wird die Aufteilung, mit der die
-    Tabelle am wenigsten Zeilen hoch ist; bei Gleichstand die mit den wenigsten
-    Zellzeilen (keine Spalte bricht um, ohne dass es Höhe spart), dann die
-    schmalste. Jede Spalte ist nur so breit wie ihre breiteste Zeile.
+    Tabelle am wenigsten Zeilen hoch ist (:func:`_hoehe`, mit verbundenen
+    Zellen ``spannen``); bei Gleichstand die mit den wenigsten Zellzeilen (keine
+    Spalte bricht um, ohne dass es Höhe spart), dann die schmalste. Jede Spalte
+    ist nur so breit wie ihre breiteste Zeile.
 
     ``koepfe`` sind die Breiten der Köpfe. Passen nicht einmal die schmalsten
     Umbrüche, bekommt jede Spalte ihren schmalsten: die Tabelle wird dann
@@ -247,15 +276,16 @@ def _aufteilen(werte: list[list[str]], koepfe: list[float], verfuegbar: float) -
     umbrueche = [_umbrueche(w, k) for w, k in zip(werte, koepfe, strict=True)]
     *vorne, letzte = umbrueche
     letzte_breiten = [u.breite for u in letzte]
-    best: tuple[tuple[int, int, float], tuple[_Umbruch, ...]] | None = None
+    best: tuple[tuple[float, int, float], tuple[_Umbruch, ...]] | None = None
     for kombi in product(*vorne):
         rest = verfuegbar - sum(u.breite for u in kombi)
         i = bisect_right(letzte_breiten, rest) - 1
         if i < 0:
             continue
         wahl = (*kombi, letzte[i])
-        je_zeile = list(zip(*(u.zeilen for u in wahl), strict=True))
-        key = (sum(max(z) for z in je_zeile), sum(sum(z) for z in je_zeile),
+        je_spalte = tuple(u.zeilen for u in wahl)
+        # Gerundet: gleich hohe Aufteilungen sollen nicht an Kommastellen scheitern.
+        key = (round(_hoehe(je_spalte, spannen), 6), sum(sum(z) for z in je_spalte),
                sum(u.genutzt for u in wahl))
         if best is None or key < best[0]:
             best = (key, wahl)

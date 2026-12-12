@@ -50,13 +50,17 @@ bei IServ. Bewusste Abweichungen, und nur diese:
 
 **Spaltenbreiten:**
 
-- ISBN, Neupreis, Leihgebühr und Rücklagen brechen nie um und sind so breit wie
-  ihr breitester Wert oder Kopf.
+- ISBN, Neupreis, Leihgebühr, Rücklagen und Leihbar (Verlagsliste) brechen nie
+  um und sind so breit wie ihr breitester Wert oder Kopf.
 - Die umbrechenden Spalten (je Ansicht unten) beginnen so breit wie ihr
   breitestes Wort, nie schmaler als ihr Kopf, ohne feste Mindestbreite. Der
   Platz wird so verteilt, dass die Tabelle **insgesamt die wenigsten Zeilen**
-  braucht.
-- Alle Köpfe starten kurz („Jg.“, „Leihgeb.“, „Rückl.“). Bleibt Platz, gewinnt
+  braucht. In der Verlagsliste zählt eine verbundene Zelle (Titel über die
+  Teilzeilen einer Buchreihe, das Fach über seine) über alle ihre Zeilen: Ein
+  Titel über zwei Teilzeilen darf zweizeilig sein, ohne dass es Höhe kostet;
+  braucht er mehr, wachsen ihre Zeilen gleichmäßig, wie reportlab sie setzt
+  (`umbruch._hoehe`).
+- Alle Köpfe starten kurz („Jg.“, „Leihgeb.“, „Rückl.“, „Leihb.“). Bleibt Platz, gewinnt
   die Kombination mit den **meisten langen Köpfen**, bei Gleichstand die mit den
   vorderen Spalten. Der Rest geht gleichmäßig an die Zwischenräume.
 - **Mindestabstand 8 pt** zwischen zwei Spalten, nie unterschritten, auch nicht
@@ -180,7 +184,7 @@ verfügbar = CONTENT_WIDTH − MIN_GAP × (Spaltenzahl − 1)   # vor jeder Rech
     Stück, wird nur das breiteste zu lange Wort getrennt, dann neu geprüft.
 2) _aufteilen: je umbrechende Spalte alle verschiedenen Umbrüche; vollständige
    Suche über die Kombinationen, Schlüssel (Tabellenzeilen, Zellzeilen,
-   Gesamtbreite) minimal.
+   Gesamtbreite) minimal; Tabellenzeilen mit verbundenen Zellen nach _hoehe.
 3) _lange_koepfe: meiste lange Köpfe, die noch passen; Gleichstand: vordere.
 4) Rest gleichmäßig auf die Zwischenräume, nie unter MIN_GAP; lieber läuft
    die Tabelle rechts über.

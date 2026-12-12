@@ -234,3 +234,39 @@ def test_der_mindestabstand_wird_nie_unterschritten():
     assert sum(tabelle._colWidths) > CONTENT_WIDTH
     assert _abstand(tabelle) == pytest.approx(MIN_GAP)
     assert MIN_GAP == 8.0
+
+
+# ── Verlagsliste: Buchreihen mit Teilzeilen (Vorgabe vom 2026-12-12) ─────────
+
+
+def test_eine_verbundene_zelle_zaehlt_ueber_alle_ihre_zeilen():
+    """Ein Titel über zwei Teilzeilen darf zweizeilig sein, ohne dass die
+    Buchreihe höher wird; ist er höher, wachsen ihre Zeilen gleichmäßig."""
+    from buecherlisten.core.pdf.umbruch import _hoehe
+
+    # Spalte 0 Titel (verbunden über Zeile 0-1), Spalte 1 Jahrgang je Teilzeile.
+    assert _hoehe(((2, 1), (1, 1)), ()) == 3
+    assert _hoehe(((2, 1), (1, 1)), ((0, 0, 1),)) == 2
+    assert _hoehe(((3, 1), (1, 1)), ((0, 0, 1),)) == 3
+    assert _hoehe(((1, 1), (2, 1)), ((0, 0, 1),)) == 3
+
+
+def test_die_aufteilung_nutzt_verbundene_zellen():
+    """Zweizeilig kostet der Titel über zwei Teilzeilen nichts: der Jahrgang
+    bekommt die Breite, die ihn einzeilig hält."""
+    from buecherlisten.core.pdf.umbruch import _aufteilen
+
+    titel, jahrgang = "Alpha Beta Gamma Delta", "5, 6, 7, 8, 9, 10"
+    breit_t, breit_j = _raw_width("", [titel]), _raw_width("", [jahrgang])
+    verfuegbar = breit_j + breit_t * 0.6
+    werte = [[titel, ""], [jahrgang, "11"]]
+    t, j = _aufteilen(werte, [0.0, 0.0], verfuegbar, ((0, 0, 1),))
+    assert j == pytest.approx(breit_j, abs=1.0)
+    assert _wrap_info(titel, t)[0] == 2
+
+
+def test_leihbar_hat_einen_kurzen_kopf():
+    from buecherlisten.core.layout import LEIHBAR, VERLAG_LISTE
+
+    assert (LEIHBAR.kopf, LEIHBAR.kurz) == ("Leihbar", "Leihb.")
+    assert [sp.kurz for sp in VERLAG_LISTE.spalten if sp.kurz] == ["Leihgeb.", "Leihb.", "Jg."]

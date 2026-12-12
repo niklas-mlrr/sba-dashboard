@@ -234,11 +234,14 @@ def _zelle(zeile: dict, spalte: Spalte) -> Any:
 
 
 def _spaltenbreiten(spalten: tuple[Spalte, ...], rows: list[dict],
-                    effective_width: float) -> tuple[list[list[str]], list[float], list[str]]:
+                    effective_width: float, spannen: tuple[tuple[int, int, int], ...] = (),
+                    ) -> tuple[list[list[str]], list[float], list[str]]:
     """Schritte 1-3 von :func:`render_table`: Inhaltsbreite und Kopf je Spalte.
 
     Gibt die Zellwerte zurück (notfalls getrennt, siehe _notfall_trennen), die
     Inhaltsbreiten ohne Zwischenräume und die gewählten Köpfe (kurz oder lang).
+    ``spannen`` sind die verbundenen Zellen (Spalte, erste, letzte Zeile; siehe
+    _teilzeilen): sie zählen für die Höhe über alle ihre Zeilen.
 
     Gemerkt je Inhalt: Die Fach-PDF setzt dieselben Tabellen für jeden
     Probelauf der Anordnung neu (pdf/story.py), und das Messen der Texte war
@@ -246,16 +249,16 @@ def _spaltenbreiten(spalten: tuple[Spalte, ...], rows: list[dict],
     werte = tuple(tuple(r.get(sp.key, "") for r in rows) for sp in spalten)
     teile = tuple(bool(r.get("klasse_teile")) for r in rows)
     try:
-        ergebnis = _spaltenbreiten_gemerkt(spalten, werte, teile, effective_width)
+        ergebnis = _spaltenbreiten_gemerkt(spalten, werte, teile, effective_width, spannen)
     except TypeError:  # ein Wert ist nicht hashbar: ungemerkt rechnen
-        ergebnis = _spaltenbreiten_rechnen(spalten, werte, teile, effective_width)
+        ergebnis = _spaltenbreiten_rechnen(spalten, werte, teile, effective_width, spannen)
     getrennt, breiten, koepfe = ergebnis
     return [list(w) for w in getrennt], list(breiten), list(koepfe)
 
 
 def _spaltenbreiten_rechnen(
     spalten: tuple[Spalte, ...], zellen: tuple[tuple[Any, ...], ...], teile: tuple[bool, ...],
-    effective_width: float,
+    effective_width: float, spannen: tuple[tuple[int, int, int], ...] = (),
 ) -> tuple[tuple[tuple[str, ...], ...], tuple[float, ...], tuple[str, ...]]:
     """:func:`_spaltenbreiten` ohne Gedächtnis; ``zellen`` je Spalte die Werte,
     ``teile`` je Zeile, ob ihr Jahrgang Teile hat (``klasse_teile``)."""
@@ -281,8 +284,10 @@ def _spaltenbreiten_rechnen(
     for i, getrennt in zip(umbruch, _notfall_trennen(
             [werte[i] for i in umbruch], kopf_breiten, verfuegbar, teilbar), strict=True):
         werte[i] = getrennt
+    # Verbundene Zellen in den umbrechenden Spalten, gezählt unter diesen.
+    gespannt = tuple((umbruch.index(c), a, b) for c, a, b in spannen if c in umbruch)
     for i, breite in zip(umbruch, _aufteilen(
-            [werte[i] for i in umbruch], kopf_breiten, verfuegbar), strict=True):
+            [werte[i] for i in umbruch], kopf_breiten, verfuegbar, gespannt), strict=True):
         breiten[i] = breite
 
     # 3) Bleibt Platz, werden möglichst viele Köpfe lang geschrieben (siehe
@@ -461,7 +466,7 @@ def render_table(
 
     buchreihen_zeilen = rows
     rows, bereiche, spannen, linien = _teilzeilen(rows, spalten)
-    werte, breiten, koepfe = _spaltenbreiten(spalten, rows, effective_width)
+    werte, breiten, koepfe = _spaltenbreiten(spalten, rows, effective_width, tuple(spannen))
 
     # 4) Restplatz gleichmäßig auf alle Spaltenzwischenräume verteilen —
     #    jede Spalte bleibt exakt so breit wie ihr tatsächlich benötigter

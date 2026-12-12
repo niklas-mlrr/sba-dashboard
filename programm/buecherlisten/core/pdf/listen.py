@@ -51,8 +51,9 @@ LEIHGEBUEHR = Spalte("leihgebuehr", "Leihgebühr", kurz="Leihgeb.", rechts=True)
 RUECKLAGEN = Spalte("ruecklage", "Rücklagen", kurz="Rückl.", rechts=True)
 
 FACH = Spalte("fach", "Fach", umbruch=True)
-# „ja“ oder „nein“ je Teilzeile der Verlagsliste (Vorgabe vom 2026-12-12).
-LEIHBAR = Spalte("leihbar", "Leihbar")
+# „ja“ oder „nein“ je Teilzeile der Verlagsliste (Vorgabe vom 2026-12-12); eng
+# „Leihb.“ wie „Leihgeb.“.
+LEIHBAR = Spalte("leihbar", "Leihbar", kurz="Leihb.")
 
 
 @dataclass(frozen=True)
