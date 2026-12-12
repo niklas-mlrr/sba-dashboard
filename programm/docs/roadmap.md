@@ -42,6 +42,25 @@ Offene Entscheidungen (Niklas):
   ausdrücklich gewünscht und verweisen über das Datum auf das Wiki-Log;
   kürzen ließen sie sich auf „(Vorgabe)“ oder ganz.
 
+## Verlag-Ansicht wie die Fach-Ansicht (2026-12-11) — gebaut
+
+Die Seite eines Verlags hat mit Planungsdatei dieselben Spalten, Farben,
+Markierungen und Sortierregeln wie die eines Fachs; das Fach ist dort, was in
+der Fach-Ansicht der Jahrgang ist (eine Teilzeile je (Fach, leihbar)). Die
+Regeln stehen in `buecherlisten/planung/README.md`, „Die Tabelle der
+Verlags-Ansicht“. Vorgaben vom selben Tag: das Menü „Bücherlisten“ heißt Fach,
+Verlag, Anträge, Jahrgang; Fach und Jahrgang bekommen Schrift und Markierung;
+der Strich vorn folgt den Schriftfarben; die Seite lässt sich nicht bearbeiten.
+
+Hergang gegenüber dem Plan: Der Strich der Fach-Markierung ist nur oben (ein
+Fach gehört der Buchreihe, nicht einer Bücherliste), und Fächer, die die Datei
+nicht kennt, kommen nur aus IServ oder aus Excel - das Planungsmenü lässt nur
+Fächer der Buchreihe zu.
+
+**Offen:** die Jahrgangs-Ansicht auf demselben Weg (Wertspalte Fach, Teilzeile je
+(Jahrgang, leihbar)); PDF und Druck der Verlage drucken weiter IServ mit den
+Korrekturen der Datei, ohne Farben.
+
 ## Fach hinzufügen (2026-12-05) — gebaut
 
 „Fach hinzufügen“ in der Fach-Übersicht legt ein Fach ohne Buchreihe in der

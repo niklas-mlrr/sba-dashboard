@@ -1,0 +1,140 @@
+"""buecherlisten/planung/farben.py, ``verlag_markierung``: die Verlags-Ansicht.
+
+Das Fach ist dort, was in der Fach-Ansicht der Jahrgang ist: eine Teilzeile je
+(Fach, leihbar), Schrift und Markierung am Fach wie am Jahrgang. Die Regeln
+stehen im README des Pakets („Die Tabelle der Verlags-Ansicht“).
+"""
+from __future__ import annotations
+
+from buecherlisten.planung import Buch, Buchplanung, Planungszeile
+from buecherlisten.planung.farben import (
+    AUSMUSTERUNG,
+    EINFUEHRUNG,
+    FEHLT,
+    STEHT_NOCH,
+    verlag_markierung,
+)
+from buecherlisten.planung.vergleich import IservBuch, vergleiche
+
+ISBN = "9783060000005"
+
+
+def _stand(*zeilen: Planungszeile) -> Buchplanung:
+    return Buchplanung(
+        schuljahr="2026/2027", vorjahr="2025/2026",
+        buecher=(Buch(isbn=ISBN, titel="Lambacher", verlag="Klett", neupreis=20.0,
+                      leihgebuehr=5.0),),
+        planung=zeilen,
+    )
+
+
+def _zeile(fach: str, jahrgang: int, ab: str = "", nach: str = "",
+           leihbar: bool = True) -> Planungszeile:
+    return Planungszeile(isbn=ISBN, fach=fach, jahrgang=jahrgang, eingefuehrt_ab=ab,
+                         ausgemustert_nach=nach, leihbar=leihbar)
+
+
+def _iserv(*paare: tuple[str, int], leihbar: bool = True) -> IservBuch:
+    return IservBuch(isbn=ISBN, titel="Lambacher", verlag="Klett", neupreis=20.0,
+                     leihgebuehr=5.0, leihbar=leihbar, paare=frozenset(paare),
+                     buchreihe_jahrgaenge=frozenset(jg for _, jg in paare))
+
+
+def _m(*zeilen: Planungszeile, iserv: IservBuch | None = None):
+    stand = _stand(*zeilen)
+    abweichung = vergleiche(stand, {ISBN: iserv} if iserv else {}).get(ISBN) if iserv else None
+    return verlag_markierung(stand, stand.buecher[0], abweichung)
+
+
+def _fach(m) -> list[tuple[str, bool, str, str, tuple[int, ...]]]:
+    """(Fach, leihbar, Schrift, IServ, Jahrgänge) je Teilzeile."""
+    return [(t.fach.text, t.leihbar, t.fach.plan, t.fach.iserv, t.jahrgaenge)
+            for t in m.teilzeilen]
+
+
+def test_eine_teilzeile_je_fach_und_leihbar_nach_fach_geordnet():
+    m = _m(_zeile("Physik", 9, leihbar=False), _zeile("Mathe", 10), _zeile("Mathe", 9),
+           _zeile("Mathe", 11, leihbar=False))
+    assert _fach(m) == [("Mathe", True, "", "", (9, 10)),
+                        ("Mathe", False, "", "", (11,)),
+                        ("Physik", False, "", "", (9,))]
+    # Jede Teilzeile nennt nur die Jahrgänge ihres Fachs.
+    assert [t.leihbar for t in m.teilzeilen] == [True, False, False]
+
+
+def test_das_fach_ist_gefaerbt_wenn_alle_seine_jahrgaenge_es_sind():
+    m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Mathe", 10, ab="2027/2028"),
+           _zeile("Physik", 9, ab="2027/2028"), _zeile("Physik", 10))
+    assert [(t.fach.text, t.fach.plan) for t in m.teilzeilen] == [
+        ("Mathe", EINFUEHRUNG), ("Physik", "")]
+    # Der Tooltip fasst die Jahrgänge des Fachs zusammen.
+    assert m.teilzeilen[0].fach.hinweis == (
+        "Einführung der Buchreihe in Mathe (Jahrgänge 9-10) für 2027/2028 beantragt")
+    # Die Jahrgänge färben einzeln, auch wo das Fach neutral bleibt.
+    assert [w.plan for w in m.teilzeilen[1].werte] == [EINFUEHRUNG, ""]
+
+
+def test_ein_fach_nach_dem_vorjahr_ausgemustert_ist_durchgestrichen():
+    m = _m(_zeile("Mathe", 9, nach="2025/2026"), _zeile("Mathe", 10, nach="2025/2026"),
+           _zeile("Physik", 9))
+    mathe, physik = (t.fach for t in m.teilzeilen)
+    assert (mathe.plan, mathe.durch, mathe.hinweis) == (
+        AUSMUSTERUNG, True, "Ausmusterung der Buchreihe in Mathe (Jahrgänge 9-10) beantragt")
+    assert (physik.plan, physik.durch) == ("", False)
+
+
+def test_der_hintergrund_gilt_je_teilzeile_nicht_je_buchreihe():
+    m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Mathe", 10, ab="2027/2028"),
+           _zeile("Physik", 9, nach="2027/2028"))
+    # Die Buchreihe als Ganzes ist weder neu noch ganz weg; ihre Teilzeilen sind es.
+    assert m.ganz == ""
+    assert [t.ganz for t in m.teilzeilen] == [EINFUEHRUNG, AUSMUSTERUNG]
+    # Ist die ganze Zeile ganz neu, hinterlegt sie allein.
+    m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Physik", 9, ab="2027/2028"))
+    assert m.ganz == EINFUEHRUNG and [t.ganz for t in m.teilzeilen] == ["", ""]
+
+
+def test_ein_fach_das_iserv_nicht_nennt_ist_blau_mit_strich_oben():
+    m = _m(_zeile("Mathe", 9), _zeile("Physik", 9),
+           iserv=_iserv(("Mathe", 9)))
+    assert _fach(m) == [("Mathe", True, "", "", (9,)), ("Physik", True, "", FEHLT, (9,))]
+    physik = m.teilzeilen[1].fach
+    assert physik.markierung == EINFUEHRUNG and physik.striche == "oben"
+    assert physik.hinweis == "Fach Physik ist der Buchreihe hinzuzufügen"
+
+
+def test_ein_fach_das_nur_iserv_nennt_steht_rot_da_mit_den_jahrgaengen_aus_iserv():
+    m = _m(_zeile("Mathe", 9), iserv=_iserv(("Mathe", 9), ("Chemie", 9), ("Chemie", 10)))
+    assert _fach(m) == [("Chemie", True, "", STEHT_NOCH, (9, 10)),
+                        ("Mathe", True, "", "", (9,))]
+    chemie = m.teilzeilen[0].fach
+    assert chemie.markierung == AUSMUSTERUNG and chemie.striche == "oben"
+    assert chemie.hinweis == "Fach Chemie ist aus der Buchreihe zu entfernen"
+    # Die Jahrgänge folgen ihrer eigenen Regel: IServ vergleicht je Jahrgang. 9
+    # führt die Datei (in Mathe), 10 in keinem Fach - nur der ist rot.
+    assert [w.iserv for w in m.teilzeilen[0].werte] == ["", STEHT_NOCH]
+
+
+def test_fach_und_jahrgang_werden_getrennt_verglichen():
+    # Jahrgang 10 fehlt in IServ, das Fach ist dort bekannt: nur der Jahrgang ist blau.
+    m = _m(_zeile("Mathe", 9), _zeile("Mathe", 10), iserv=_iserv(("Mathe", 9)))
+    teil = m.teilzeilen[0]
+    assert teil.fach.iserv == "" and [w.iserv for w in teil.werte] == ["", FEHLT]
+
+
+def test_ohne_vergleich_und_ohne_fach_in_iserv_ist_nichts_rot():
+    assert _fach(_m(_zeile("Mathe", 9))) == [("Mathe", True, "", "", (9,))]
+    m = _m(_zeile("Mathe", 9), iserv=_iserv(("(ohne Fach)", 9)))
+    assert [(t.fach.text, t.fach.iserv) for t in m.teilzeilen] == [("Mathe", FEHLT)]
+
+
+def test_der_strich_vorn_liest_erst_das_fach_dann_die_jahrgaenge():
+    m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Mathe", 10, ab="2027/2028"),
+           _zeile("Physik", 9, nach="2027/2028"))
+    assert m.strich() == (EINFUEHRUNG, AUSMUSTERUNG)
+    assert m.teilzeilen[0].farben == (EINFUEHRUNG,)
+
+
+def test_zeilenweite_werte_rechnet_ein_durchgang_ueber_alle_faecher():
+    m = _m(_zeile("Mathe", 9), _zeile("Physik", 10), iserv=None)
+    assert m.jahrgaenge == (9, 10) and not m.felder_anders and m.zeile == ""

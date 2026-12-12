@@ -687,10 +687,114 @@ Der Jahrgang, je Aussage eine Zeile, erst die Schrift, dann IServ
 Jahrgang hatte die eigene Zeile „Jahrgang N ist aus der Buchreihe zu
 entfernen“.
 
-`markierung(stand, buch, abweichung, im=…, nach=…)` ist für Verlag und Jahrgang
-vorbereitet: `im` wählt die Einträge der Zeile, `nach` die Wertspalte
-(`jahrgang` oder `fach`); `strich("iserv")` gibt den Strich einer Ansicht mit
+`markierung(stand, buch, abweichung, im=…, nach=…)`: `im` wählt die Einträge der
+Zeile, `nach` die Wertspalte (`jahrgang` oder `fach`). Die Fach-Ansicht ruft es
+mit `im_fach`, die Verlags-Ansicht über `verlag_markierung` (nächster
+Abschnitt); für die Jahrgangs-Ansicht ist `nach` vorbereitet. `strich("iserv")` gibt den Strich einer Ansicht mit
 Schwerpunkt IServ.
+
+## Die Tabelle der Verlags-Ansicht
+
+Seit 2026-12-11 sieht die Seite eines Verlags (`/buecherliste/verlag/<Name>`),
+sobald es die Planungsdatei gibt, aus wie die eines Fachs: das **Fach** ist dort,
+was in der Fach-Ansicht der Jahrgang ist. Alle Regeln der Fach-Ansicht
+(„Schrift“, „Hintergrund“, „Markierung“, „Strich vorn“, „Tooltips“, Zusatz und
+Antragskästen) gelten unverändert; hier steht nur, was die Verlags-Ansicht
+anders oder zusätzlich macht. Ohne Datei bleibt die alte Tabelle aus IServ.
+Gerechnet wird in `farben.verlag_markierung`, die Zeilen baut
+`gruppen_nach_verlag_aus_datei` (`app/buecherlisten.py`), die Vorlage
+`verlagzeile` (`buecherliste_gruppe.html`).
+
+### Zeilen und Teilzeilen
+
+Eine Zeile ist eine Buchreihe. Welche dastehen, entscheidet dieselbe Regel wie
+in jedem Fach (`Vergleich.gezeigte_paare`), unter dem Verlag der Datei; dazu
+Bücher, die nur IServ in einem Fach führt - unter dem Verlag aus IServ, wenn die
+Datei das Buch nicht kennt. Führt IServ einen anderen Verlag als die Datei, steht
+das Buch unter dem der Datei, mit „Verlag in IServ: …“ unter dem Titel.
+
+Jede Zeile hat **eine Teilzeile je (Fach, leihbar)**: Häkchen, Fach und die
+Jahrgänge dieses Fachs mit diesem „leihbar“, gleich hoch (`gleicheTeilzeilenAn`).
+So bleibt, welcher Jahrgang zu welchem Fach gehört und woran ein Antrag hängt.
+Jede Teilzeile wird wie in der Fach-Ansicht gerechnet (`markierung` mit
+`im_fach`, Zusatz und Antragskästen je Jahrgang); was der ganzen Buchreihe gilt
+(Hintergrund der Zeile, ganz markierte Zeile, gelbe Felder, „nur in IServ“),
+rechnet ein Durchgang über alle Einträge.
+
+### Spalten
+
+Titel, Leihbar, **Fach**, Jahrgang, ISBN, Neupreis, Leihgebühr, Rücklagen -
+ohne Verlag (er steht in der Überschrift). „Rücklagen“ nur, wenn in der Tabelle
+eine steht; sie gelten je Buch und Fach, stehen also in der ersten Teilzeile
+ihres Fachs und werden nie markiert.
+
+### Fach: Schrift
+
+Das Fach hat die Farbe, die **alle** Jahrgänge seiner Teilzeile haben (blau,
+rot, rot durchgestrichen, grau); sind sie verschieden, bleibt es neutral und
+die Jahrgänge färben einzeln. Ein Fach ist kein eigener Eintrag der Planung,
+sondern ein Sammelname - es ist nur gefärbt, wenn es nichts verschweigt. Der
+Tooltip fasst die Jahrgänge zusammen: „Einführung der Buchreihe in Mathe
+(Jahrgänge 9-10) für 2027/2028 beantragt“.
+
+### Fach: Markierung
+
+IServ nennt der Buchreihe Fächer (`subjectsFlat`). Verglichen wird, anders als
+beim Jahrgang, **je Fach** gegen den entschiedenen Stand
+(`entschiedener_stand`): welche Fächer die Datei dieses Schuljahr führt, gegen
+die, die IServ nennt (`Abweichung.iserv_faecher`):
+
+| Fall | Markierung | Tooltip |
+|------|------------|---------|
+| die Datei führt das Fach, IServ nennt es nicht | blau | „Fach <F> ist der Buchreihe hinzuzufügen“ - gibt es die Buchreihe in IServ noch nicht: „Buchreihe muss in IServ angelegt werden“ |
+| IServ nennt das Fach, die Datei führt es nirgends mehr | rot | „Fach <F> ist aus der Buchreihe zu entfernen“ |
+
+Ein Fach gehört der Buchreihe, nicht einer Bücherliste: sein Strich ist **immer
+nur oben** (`Wert.striche`). Ein rotes Fach, das die Datei nicht mehr kennt,
+steht als Teilzeile da, mit allen Jahrgängen, die IServ in dem Fach führt; die
+Jahrgänge folgen ihrer eigenen Regel (rot ist nur, was die Datei in **keinem**
+Fach führt). Ein Buch ohne Fach in IServ (`(ohne Fach)`) nennt keines, ein
+solches Fach ist also nie rot. Eine Einführung, die noch nicht genehmigt ist,
+färbt die Schrift, markiert aber nicht - wie beim Jahrgang.
+
+### Hintergrund
+
+Wie in der Fach-Ansicht für die ganze Zeile; **die Teilzeile** (Fach, leihbar)
+ist ganz blau, rot oder grau, wenn jeder ihrer Jahrgänge dasselbe nächste
+Ereignis hat (`markierung(…, ganz_je_im=True)`). Die Zeile hinterlegt dann
+allein. Mathe ganz neu und Physik ganz weg: die Zeile ist es nicht, die zwei
+Teilzeilen sind es.
+
+### Strich vorn
+
+Wie in der Fach-Ansicht die Schriftfarben (nicht IServ): ein gleich hoher
+Abschnitt je Farbe in Lesefolge - jetzt Teilzeile für Teilzeile erst das Fach,
+dann die Jahrgänge, dann die Jahreszahlen. Gelb daneben, wenn ein Feld
+abweicht. Ändert die Sortierung die Lesefolge, ändert sich der Strich
+(`sortierLesefolge` in `static/sortieren.js`).
+
+### Sortierung
+
+Sortierebenen wie in der Fach-Ansicht, zu Beginn **Fach, Jahrgang, ISBN**
+aufsteigend; ein Klick setzt die Spalte nach vorn, ein zweiter kehrt sie um.
+
+| Spalte | sortiert |
+|--------|----------|
+| Fach | alle Fächer der Zeile, ohne Beachtung der Schreibweise: das alphabetisch erste gegen das erste, bei Gleichstand das zweite; wer keines mehr hat, steht vor einem mit weiterem (`fachliste`) |
+| Jahrgang, ISBN, Leihbar, Preise, Rücklagen | wie in der Fach-Ansicht |
+
+Die Teilzeilen einer Zeile folgen den Ebenen **Fach, Leihbar, Jahrgang** in ihrer
+Reihenfolge und Richtung; fehlt eine Ebene, zählt sie dahinter aufsteigend (Fach,
+dann leihbar zuerst, dann der kleinere Jahrgang). Die Jahrgänge einer Zelle
+folgen der Richtung der Jahrgangsebene. Der Server liefert dieselbe
+Anfangsreihenfolge (`_verlag_reihenfolge`).
+
+### Nicht bearbeitbar
+
+Die Verlags-Seite lässt sich nicht bearbeiten: keine Zeile ist ein Knopf, es gibt
+kein Planungsmenü, kein Genehmigen und kein „Buchreihe hinzufügen“. Einführung,
+Ausmusterung und Rücklage gehören je Fach und Jahrgang und werden dort
+eingetragen; Anträge entscheidet die Seite „Anträge“.
 
 ## Status werden gerechnet, nie eingetragen
 

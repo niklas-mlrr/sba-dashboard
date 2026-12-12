@@ -65,6 +65,7 @@ from buecherlisten.planung.farben import (
     im_fach,
     markierung,
     ohne_abgelehnte_ausmusterungen,
+    verlag_markierung,
 )
 
 OHNE_FACH = "(ohne Fach)"
@@ -782,24 +783,52 @@ def gruppen_nach_fach_aus_datei(v: Vergleich) -> tuple[Gruppe, ...]:
                  for name, je_isbn in sorted(zeilen.items(), key=lambda e: e[0].casefold()))
 
 
+def _verlag_reihenfolge(buch: Buch) -> tuple[Any, ...]:
+    """Die Anfangsreihenfolge der Verlags-Ansicht: Fach, Jahrgang, dann ISBN, alle aufsteigend.
+
+    Wie static/sortieren.js sie beim Laden herstellt: nach den Fächern der Zeile
+    (``data-wert`` der Fach-Zelle), das alphabetisch erste zuerst, bei
+    Gleichstand das zweite - wer keines hat, steht vor einem mit zweitem -,
+    dann wie in der Fach-Ansicht (:func:`_fach_reihenfolge`).
+    """
+    faecher = tuple(sorted(fach.casefold() for fach in (
+        teil.fach.text for teil in (buch.farben.teilzeilen if buch.farben else ()) if teil.fach)))
+    return (faecher, *_fach_reihenfolge(buch))
+
+
 def gruppen_nach_verlag_aus_datei(v: Vergleich) -> tuple[Gruppe, ...]:
-    """Eine Gruppe je Verlag: die Bücher, die laut Datei dieses Schuljahr geführt
-    werden, unter dem Verlag der Datei; dazu die, die nur IServ führt."""
-    zeilen: dict[str, list[Buch]] = {}
+    """Eine Gruppe je Verlag, aus der Datei - gefärbt nach Planung und IServ.
+
+    Die Bücher einer Gruppe sind dieselben, die die Fach-Ansicht in jedem ihrer
+    Fächer zeigt (``Vergleich.gezeigte_paare``), unter dem Verlag der Datei;
+    dazu die, die nur IServ in einem Fach führt - unter dem Verlag aus IServ,
+    wenn die Datei das Buch nicht kennt. Das Fach ist dort, was in der
+    Fach-Ansicht der Jahrgang ist (``verlag_markierung``): je (Fach, leihbar)
+    eine Teilzeile, gefärbt wie dort.
+    """
+    zeilen: dict[str, dict[str, Buch]] = {}
     for buch in v.planung.buecher:
-        aktiv = v.aktiv(buch)
-        if not aktiv:
+        paare = v.gezeigte_paare(buch)
+        if not paare:
             continue
-        abweichung = v.ergebnis.get(buch.isbn)
-        herkunft = NUR_EXCEL if abweichung and abweichung.art == NUR_EXCEL else BEIDE
-        zeilen.setdefault(buch.verlag or OHNE_VERLAG, []).append(
-            _aus_datei(v, buch, aktiv, lambda paar: True, herkunft))
+        farben = verlag_markierung(v.planung, buch, v.ergebnis.get(buch.isbn),
+                                   original=v.original)
+        zeilen.setdefault(buch.verlag or OHNE_VERLAG, {})[buch.isbn] = replace(_aus_datei(
+            v, buch, paare, lambda paar: True, BEIDE, jahrgaenge=farben.jahrgaenge,
+        ), farben=farben)
+    # Was nur IServ führt: die Datei kennt das Buch nicht, oder sie führt es
+    # dieses Schuljahr nirgends mehr.
+    gezeigt = {isbn for je_isbn in zeilen.values() for isbn in je_isbn}
     for isbn, abweichung in v.ergebnis.items():
-        if abweichung.art == NUR_ISERV:
-            ist = v.iserv[isbn]
-            zeilen.setdefault(ist.verlag or OHNE_VERLAG, []).append(_aus_iserv(v, ist, ist.paare))
-    return tuple(Gruppe(name=name, buecher=_sortiert(buecher))
-                 for name, buecher in sorted(zeilen.items(), key=lambda e: e[0].casefold()))
+        if isbn in gezeigt or not abweichung.eintraege_nur_iserv:
+            continue
+        ist = v.iserv[isbn]
+        eigenes = v.planung.buch(isbn) or PlanBuch(isbn=isbn, titel=ist.titel, verlag=ist.verlag)
+        farben = verlag_markierung(v.planung, eigenes, abweichung, original=v.original)
+        zeilen.setdefault(eigenes.verlag or ist.verlag or OHNE_VERLAG, {})[isbn] = replace(
+            _aus_iserv(v, ist, ist.paare), farben=farben)
+    return tuple(Gruppe(name=name, buecher=tuple(sorted(je_isbn.values(), key=_verlag_reihenfolge)))
+                 for name, je_isbn in sorted(zeilen.items(), key=lambda e: e[0].casefold()))
 
 
 def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]]:

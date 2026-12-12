@@ -133,6 +133,10 @@ class Abweichung:
     ``iserv_jahrgaenge`` ist, was IServ führt, je (Jahrgang, leihbar) - ohne
     Fach (:attr:`IservBuch.jahrgaenge`). Danach fragt die Schrift, ob IServ
     ein Ereignis schon umgesetzt hat.
+
+    ``iserv_eintraege`` sind alle Einträge, die IServ führt, mit Fach: daraus
+    liest die Verlags-Ansicht, welche **Fächer** die Buchreihe in IServ nennt
+    (:attr:`iserv_faecher`) und vergleicht sie mit denen der Datei.
     """
 
     isbn: str
@@ -146,6 +150,12 @@ class Abweichung:
     buchreihe_fehlt: tuple[int, ...] = ()
     buchreihe_angelegt: bool | None = None
     iserv_jahrgaenge: frozenset[Jahrgangseintrag] = frozenset()
+    iserv_eintraege: frozenset[Eintrag] = frozenset()
+
+    @property
+    def iserv_faecher(self) -> frozenset[str]:
+        """Die Fächer, die IServ der Buchreihe nennt."""
+        return frozenset(fach for fach, _, _ in self.iserv_eintraege)
 
     @property
     def gleich(self) -> bool:
@@ -284,6 +294,7 @@ def vergleiche(planung: Buchplanung, iserv: Mapping[str, IservBuch],
                  and ((e[0], e[1]) in soll or e[1] not in soll_jg)}),
             buchreihe_fehlt=_buchreihe_fehlt(soll_eintraege, zugewiesen),
             iserv_jahrgaenge=ist_jahrgaenge,
+            iserv_eintraege=ist.eintraege,
         )
     for isbn, ist in iserv.items():
         if isbn not in ergebnis:
@@ -294,4 +305,4 @@ def vergleiche(planung: Buchplanung, iserv: Mapping[str, IservBuch],
 def _nur_iserv(ist: IservBuch) -> Abweichung:
     return Abweichung(ist.isbn, NUR_ISERV, nur_in_iserv=_sortiert(ist.paare),
                       eintraege_nur_iserv=_eintraege_sortiert(ist.eintraege),
-                      iserv_jahrgaenge=ist.jahrgaenge)
+                      iserv_jahrgaenge=ist.jahrgaenge, iserv_eintraege=ist.eintraege)

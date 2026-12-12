@@ -59,6 +59,24 @@ def test_jahrgangslisten_werden_zahl_fuer_zahl_verglichen_die_kuerzere_zuerst():
     assert _sortiere(zeilen, [_ebene(0, "liste", True)]) == erwartet[::-1]
 
 
+def test_fachlisten_werden_fach_fuer_fach_verglichen_ohne_beachtung_der_schreibweise():
+    """Verlags-Ansicht: das alphabetisch erste Fach gegen das erste, bei Gleichstand
+    das zweite; wer keines mehr hat, steht vor einem mit weiterem."""
+    zeilen = [
+        {"name": "Physik", "werte": ["Physik"]},
+        {"name": "Chemie, Physik", "werte": ["Chemie|Physik"]},
+        {"name": "chemie", "werte": ["chemie"]},
+        {"name": "Biologie, Chemie", "werte": ["Biologie|Chemie"]},
+        {"name": "Mathe 5", "werte": ["Mathe 5"]},
+        {"name": "Mathe 10", "werte": ["Mathe 10"]},
+        {"name": "ohne", "werte": [""]},
+    ]
+    erwartet = ["ohne", "Biologie, Chemie", "chemie", "Chemie, Physik", "Mathe 5",
+                "Mathe 10", "Physik"]
+    assert _sortiere(zeilen, [_ebene(0, "fachliste")]) == erwartet
+    assert _sortiere(zeilen, [_ebene(0, "fachliste", True)]) == erwartet[::-1]
+
+
 def test_ein_buch_mit_kaufbuch_jahrgang_steht_nach_seinem_kleinsten_jahrgang():
     """Alle Jahrgänge der Zeile zählen, leihbar oder nicht - ein Kaufbuch-Jahrgang
     (hier 5) stellt das Buch nicht ans Ende oder an den Anfang."""
@@ -156,6 +174,26 @@ def test_die_teilzeilen_eines_buches_folgen_der_sortierung_nach_leihbar():
     teile = [{"leihbar": 1, "jahrgaenge": [5]}, {"leihbar": 0, "jahrgaenge": [7]}]
     assert _folge(teile, "leihbar") == [1, 0]
     assert _folge(teile, "leihbar", True) == [0, 1]
+
+
+def test_die_teilzeilen_der_verlags_ansicht_folgen_fach_leihbar_und_jahrgang():
+    """Eine Teilzeile je (Fach, leihbar): ohne Ebenen zuerst das Fach, dann leihbar
+    zuerst, dann der kleinere Jahrgang; die Richtung der Ebene gilt je Spalte."""
+    teile = [
+        {"leihbar": 1, "jahrgaenge": [5], "fach": "Physik"},
+        {"leihbar": 0, "jahrgaenge": [9], "fach": "Mathe"},
+        {"leihbar": 1, "jahrgaenge": [7], "fach": "Mathe"},
+        {"leihbar": 0, "jahrgaenge": [6], "fach": "physik"},
+    ]
+    assert _folge(teile, "fach") == [1, 2, 3, 0]
+    assert _folge(teile, "fach", True) == [3, 0, 1, 2]
+    # Das Fach steht vorn; ohne eigene Ebene folgen Leihbar und Jahrgang aufsteigend.
+    assert _folge(teile, "jahrgang") == [0, 3, 2, 1]
+    assert _folge(teile, "jahrgang", False, ("fach", False)) == [0, 3, 2, 1]
+    assert _folge(teile, "leihbar", True, ("fach", False)) == [2, 0, 1, 3]
+    # Ohne ein Fach an den Teilzeilen bleibt die Fach-Ansicht, wie sie war.
+    ohne = [{"leihbar": 1, "jahrgaenge": [5]}, {"leihbar": 0, "jahrgaenge": [5]}]
+    assert _folge(ohne, "jahrgang") == [1, 0]
 
 
 def test_die_jahrgaenge_einer_zelle_folgen_der_jahrgangsebene():

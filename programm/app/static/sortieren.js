@@ -39,14 +39,20 @@
 // kleinsten, bei Gleichstand der zweitkleinste gegen den zweitkleinsten. Wer
 // keinen zweiten hat, steht vor einem, der einen hat.
 //
-// Hat ein Buch zwei Teilzeilen (leihbar und Kaufbuch), ordnet dieselbe
-// Sortierung sie auch innerhalb des Buches - nach Leihbar und Jahrgang in der
-// Reihenfolge und Richtung, die beide in den Sortierebenen haben (Entscheidung
+// "fachliste" ist die Spalte Fach der Verlags-Ansicht: `data-wert="Chemie|Physik"`
+// nennt alle Fächer der Zeile, mit „|“ getrennt. Verglichen wird Fach für Fach
+// wie bei "liste": das alphabetisch erste gegen das erste, bei Gleichstand das
+// zweite; wer keines mehr hat, steht vor einem, der eines hat.
+//
+// Hat ein Buch mehrere Teilzeilen (in der Fach-Ansicht leihbar und Kaufbuch, in
+// der Verlags-Ansicht je Fach und leihbar), ordnet dieselbe
+// Sortierung sie auch innerhalb des Buches - nach Fach, Leihbar und Jahrgang in
+// der Reihenfolge und Richtung, die sie in den Sortierebenen haben (Entscheidung
 // 2026-11-06; bis dahin entschied nur die vordere, bei Gleichstand immer
-// leihbar zuerst). Ohne eigene Ebene zählt Leihbar aufsteigend (leihbar
-// zuerst). Nach Jahrgang steht die mit den kleineren Jahrgängen zuerst
-// (absteigend umgekehrt). Die Teilzeilen tragen dafür `data-leihbar`
-// (0 leihbar, 1 Kaufbuch) und `data-jahrgaenge`.
+// leihbar zuerst). Ohne eigene Ebene zählen sie aufsteigend, in der Folge Fach,
+// Leihbar (leihbar zuerst), Jahrgang. Nach Jahrgang steht die mit den kleineren
+// Jahrgängen zuerst (absteigend umgekehrt). Die Teilzeilen tragen dafür
+// `data-leihbar` (0 leihbar, 1 Kaufbuch), `data-jahrgaenge` und `data-fach`.
 //
 // Danach die Jahrgänge in jeder Zelle (`.jahrgangswert` mit `data-jahrgang`):
 // sie folgen der Richtung der Jahrgangsebene, absteigend also „9, 7, 5“
@@ -57,16 +63,25 @@
 // numeric: "Jahrgang 5" vor "Jahrgang 10", und "5, 6" vor "7, 8" vor "11".
 const sortierTextVergleich = new Intl.Collator("de", { numeric: true }).compare;
 
+// Bei den Fächern gilt Groß-/Kleinschreibung nicht (der Server ordnet mit casefold).
+const sortierFachVergleich = new Intl.Collator("de", { numeric: true, sensitivity: "accent" }).compare;
+
 function sortierZahlen(text) {
   return text === "" ? [] : text.split(",").map(Number);
 }
 
+function sortierFaecher(text) {
+  return text === "" ? [] : text.split("|");
+}
+
 // Vergleicht zwei Zahlenlisten Zahl für Zahl; die kürzere zuerst, wenn sie
 // der Anfang der längeren ist.
-function sortierListenVergleich(links, rechts) {
+function sortierListenVergleich(links, rechts, vergleich) {
   const gemeinsam = Math.min(links.length, rechts.length);
   for (let i = 0; i < gemeinsam; i += 1) {
-    if (links[i] !== rechts[i]) return links[i] < rechts[i] ? -1 : 1;
+    const folge = vergleich ? vergleich(links[i], rechts[i])
+      : links[i] === rechts[i] ? 0 : links[i] < rechts[i] ? -1 : 1;
+    if (folge !== 0) return folge;
   }
   return links.length === rechts.length ? 0 : links.length < rechts.length ? -1 : 1;
 }
@@ -83,6 +98,7 @@ function sortierIsbn(text) {
 function sortierSchluessel(roh, art) {
   const text = roh.trim();
   if (art === "liste") return sortierZahlen(text);
+  if (art === "fachliste") return sortierFaecher(text);
   if (text === "") return null;
   if (art === "isbn") return sortierIsbn(text);
   if (art === "zahl") {
@@ -99,6 +115,8 @@ function sortierVergleich(art, absteigend, links, rechts) {
   let folge;
   if (art === "liste") {
     folge = sortierListenVergleich(links, rechts);
+  } else if (art === "fachliste") {
+    folge = sortierListenVergleich(links, rechts, sortierFachVergleich);
   } else if (art === "zahl" || art === "isbn") {
     folge = links < rechts ? -1 : links > rechts ? 1 : 0;
   } else {
@@ -138,19 +156,22 @@ function sortierNachEbenen(zeilen, ebenen, schluessel) {
 }
 
 // Die Reihenfolge der Teilzeilen eines Buches: ihre Indizes, wie sie stehen sollen.
-// `teile` sind { leihbar: 0|1, jahrgaenge: [..] }, `kriterien` die Ebenen
-// Leihbar und Jahrgang in ihrer Reihenfolge: [{ art: "jahrgang" | "leihbar",
-// absteigend }, …]. Fehlt eine, zählt sie zuletzt aufsteigend.
+// `teile` sind { leihbar: 0|1, jahrgaenge: [..], fach?: "Mathe" }, `kriterien`
+// die Ebenen Fach, Leihbar und Jahrgang in ihrer Reihenfolge: [{ art: "fach" |
+// "jahrgang" | "leihbar", absteigend }, …]. Fehlt eine, zählt sie zuletzt
+// aufsteigend (das Fach nur, wo die Teilzeilen eines haben).
 function sortierTeilzeilenFolge(teile, kriterien) {
   const alle = [...kriterien];
-  for (const art of ["leihbar", "jahrgang"]) {
+  const mitFach = teile.some((teil) => teil.fach !== undefined);
+  for (const art of mitFach ? ["fach", "leihbar", "jahrgang"] : ["leihbar", "jahrgang"]) {
     if (!alle.some((kriterium) => kriterium.art === art)) alle.push({ art, absteigend: false });
   }
   const reihenfolge = teile.map((_, i) => i);
   reihenfolge.sort((a, b) => {
     for (const { art, absteigend } of alle) {
       const folge = art === "leihbar" ? teile[a].leihbar - teile[b].leihbar
-        : sortierListenVergleich(teile[a].jahrgaenge, teile[b].jahrgaenge);
+        : art === "fach" ? sortierFachVergleich(teile[a].fach ?? "", teile[b].fach ?? "")
+          : sortierListenVergleich(teile[a].jahrgaenge, teile[b].jahrgaenge);
       if (folge !== 0) return absteigend ? -folge : folge;
     }
     return a - b;
@@ -183,6 +204,22 @@ function sortierStrichStil(farbenFolge) {
   return "linear-gradient(" + farben.map((farbe, i) => (
     `var(--${farbe}-strich) ${prozent((100 * i) / farben.length)} ${prozent((100 * (i + 1)) / farben.length)}`
   )).join(", ") + ")";
+}
+
+// Die Werte einer Zeile in der Reihenfolge, in der man sie liest, für den
+// Strich vorn: Teilzeile für Teilzeile erst das Fach (`.fachwert`, nur in der
+// Verlags-Ansicht), dann die Jahrgänge (`.jahrgangswert`). `jahrgaenge` und
+// `faecher` sind die Zellen der Zeile.
+function sortierLesefolge(jahrgaenge, faecher) {
+  const teile = (zelle) => {
+    const je = Array.from(zelle.querySelectorAll(":scope > .teilzeile"));
+    return je.length > 0 ? je : [zelle];
+  };
+  const fachTeile = faecher ? teile(faecher) : [];
+  return teile(jahrgaenge).flatMap((teil, i) => [
+    ...(fachTeile[i] ? fachTeile[i].querySelectorAll(".fachwert") : []),
+    ...teil.querySelectorAll(".jahrgangswert"),
+  ]);
 }
 
 if (typeof module !== "undefined" && module.exports) {
@@ -229,6 +266,8 @@ if (typeof document !== "undefined") {
       const koepfe = Array.from(tabelle.tHead.rows[0].cells);
       const jahrgangIndex = koepfe.findIndex((kopf) => kopf.dataset.teilspalte === "jahrgang");
       if (jahrgangIndex < 0) return;
+      // Nur die Verlags-Ansicht hat eine Spalte Fach (Teilzeile je Fach und leihbar).
+      const fachIndex = koepfe.findIndex((kopf) => kopf.dataset.teilspalte === "fach");
       const kriterien = folge
         .filter((ebene) => koepfe[ebene.index].dataset.teilspalte)
         .map((ebene) => ({ art: koepfe[ebene.index].dataset.teilspalte, absteigend: ebene.absteigend }));
@@ -243,6 +282,7 @@ if (typeof document !== "undefined") {
           const reihenfolge = sortierTeilzeilenFolge(teile.map((teil) => ({
             leihbar: Number(teil.dataset.leihbar),
             jahrgaenge: sortierZahlen(teil.dataset.jahrgaenge ?? ""),
+            fach: fachIndex >= 0 ? (teil.dataset.fach ?? "") : undefined,
           })), kriterien);
           for (const andere of zellen) {
             const jede = Array.from(andere.querySelectorAll(":scope > .teilzeile"));
@@ -260,7 +300,7 @@ if (typeof document !== "undefined") {
           });
         }
         if (!zeile.classList.contains("strich")) continue;
-        const stil = sortierStrichStil(Array.from(zelle.querySelectorAll(".jahrgangswert"))
+        const stil = sortierStrichStil(sortierLesefolge(zelle, fachIndex >= 0 ? zeile.cells[fachIndex] : null)
           .map((wert) => (wert.dataset.farben ?? "").split(" ").filter(Boolean)));
         if (stil) zeile.style.setProperty("--strich", stil);
       }

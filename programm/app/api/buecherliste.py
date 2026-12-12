@@ -170,11 +170,14 @@ def _vergleich(request: Request, daten: Buecherlisten, stand: Buchplanung | None
     """Die Datei mit IServ verglichen - ohne Vergleich, wo IServ das Schuljahr nicht kennt."""
     if stand is None:
         return None
+    # Fach und Verlag färben nach Planung und IServ (``farben``): dort gilt eine
+    # abgelehnte Ausmusterung nicht, und die Buchreihen kommen aus dem Inventar.
+    farbig = ansicht in ("fach", "verlag")
     if not daten.in_iserv:
-        return ohne_vergleich(stand, abgelehnte_gelten_nicht=ansicht == "fach")
+        return ohne_vergleich(stand, abgelehnte_gelten_nicht=farbig)
     return vergleiche_mit_iserv(
-        daten, stand, _buchreihen(request) if ansicht == "fach" else None,
-        abgelehnte_gelten_nicht=ansicht == "fach")
+        daten, stand, _buchreihen(request) if farbig else None,
+        abgelehnte_gelten_nicht=farbig)
 
 
 def _listen(daten: Buecherlisten, stand: Buchplanung | None) -> tuple:

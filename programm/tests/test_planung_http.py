@@ -784,11 +784,24 @@ def test_nur_der_iserv_vergleich_ist_abschaltbar_und_nach_dem_start_aus(
     assert "body:not(.iserv-vergleich) .fach-tabelle tr.strich-gelb" in css
 
 
-@pytest.mark.parametrize("pfad", ["/buecherliste/verlag/Klett", "/buecherliste/fach"])
-def test_farblegende_nur_auf_der_fachseite(seiten: TestClient, abgeglichen: dict, pfad: str) -> None:
+@pytest.mark.parametrize("pfad", ["/buecherliste/verlag", "/buecherliste/fach",
+                                  "/buecherliste/jahrgang", "/buecherliste/jahrgang/5"])
+def test_farblegende_nur_auf_den_seiten_eines_fachs_oder_verlags(
+    seiten: TestClient, abgeglichen: dict, pfad: str,
+) -> None:
     text = seiten.get(pfad).text
     assert "farblegende" not in text
     assert "mit-mitte" not in text
+
+
+@pytest.mark.parametrize("pfad", ["/buecherliste/fach/Deutsch", "/buecherliste/verlag/Klett"])
+def test_die_farblegende_steht_auf_der_seite_eines_fachs_und_eines_verlags(
+    seiten: TestClient, abgeglichen: dict, pfad: str,
+) -> None:
+    text = seiten.get(pfad).text
+    assert 'class="kopfmitte farblegende"' in text
+    kopf = "Jahrgang" if "fach" in pfad else "Fach, Jahrgang"
+    assert f'<div class="farblegende-kopf">{kopf}</div>' in text
 
 
 def test_ohne_datei_keine_farblegende(seiten: TestClient) -> None:
@@ -2832,3 +2845,79 @@ def test_das_pdf_eines_neuen_fachs(seiten: TestClient, abgeglichen: dict) -> Non
     text = _pdf_text(seiten.get("/buecherliste/fach/pdf?iserv_stand=1&faecher_auswahl=alle"))
     assert "für das Fach Kunst im Schuljahr 26/27 keine Buchreihen" in text
     assert "Folgende Buchreihe führen die IServ-Bücherlisten für das Fach Deutsch" in text
+
+
+# ── Die Verlags-Seite: Fach wie in der Fach-Ansicht der Jahrgang ─────────────
+
+
+def test_das_menue_nennt_fach_verlag_antraege_jahrgang_in_dieser_reihenfolge(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    text = seiten.get("/buecherliste/fach").text
+    menue = text.split('aria-labelledby="buecherliste-oeffnen"')[1].split("</ul>")[0]
+    assert re.findall(r'href="([^"]+)"', menue) == [
+        "/buecherliste/fach", "/buecherliste/verlag",
+        "/buecherliste/aenderungen", "/buecherliste/jahrgang"]
+
+
+def _politik_ausmustern(seiten: TestClient, mtime: float, *, genehmigt: bool) -> float:
+    """Terra geht in Politik nach dem Vorjahr (Jg. 5 und 6); IServ nennt das Fach noch."""
+    mtime = _mustere_terra_aus(seiten, mtime, "Politik")
+    for jahrgang in (5, 6) if genehmigt else ():
+        antwort = seiten.post("/api/buchplanung/antrag", json={
+            "schuljahr": "2026/2027", "isbn": TERRA, "fach": "Politik", "jahrgang": jahrgang,
+            "art": "ausmusterung", "ergebnis": "genehmigt", "mtime": mtime})
+        assert antwort.status_code == 200, antwort.text
+        mtime = antwort.json()["mtime"]
+    return mtime
+
+
+def test_die_verlagsseite_hat_eine_teilzeile_je_fach_und_laesst_sich_nicht_bearbeiten(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    text = seiten.get("/buecherliste/verlag/Klett").text
+    tabelle = _haupttabelle(text)
+    kopf = tabelle.split("<thead>")[1].split("</thead>")[0]
+    assert re.findall(r"<th [^>]*>([^<]*)</th>", kopf) == [
+        "Titel", "Leihbar", "Fach", "Jahrgang", "ISBN", "Neupreis", "Leihgebühr"]
+    # Ebenen: Fach, Jahrgang, ISBN - wie die Fach-Ansicht, mit dem Fach davor.
+    assert re.findall(r'data-ebene="(\d)"[^>]*>([^<]*)</th>', kopf) == [
+        ("1", "Fach"), ("2", "Jahrgang"), ("3", "ISBN")]
+    assert " data-ebenen" in tabelle
+    zeile = _zeile_von(tabelle, TERRA)
+    # Terra steht in Erdkunde und Politik: je Fach eine Teilzeile in jeder Spalte.
+    assert re.findall(r'data-fach="([^"]*)"', zeile) == ["Erdkunde", "Politik"] * 3
+    assert '<td data-wert="Erdkunde|Politik" class="teilzeilen">' in zeile
+    assert '<td data-wert="5,6" class="teilzeilen">' in zeile
+    # Nichts zum Bearbeiten: keine Zeile als Knopf, kein Menü, kein Hinzufügen.
+    assert 'data-planung="aufklappen"' not in text and 'data-planung="buch-neu"' not in text
+    assert "aufklappbar" not in zeile and 'role="button"' not in zeile
+    assert "planung-vorlage" not in text and "Buchreihe hinzufügen" not in text
+
+
+def test_ein_fach_das_die_datei_nicht_mehr_fuehrt_iserv_aber_nennt_ist_rot_mit_strich_oben(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    _politik_ausmustern(seiten, abgeglichen["mtime"], genehmigt=True)
+    zeile = " ".join(_zeile_von(seiten.get("/buecherliste/verlag/Klett").text, TERRA).split())
+    politik = re.search(r'<span class="fachwert"[^>]*>(<span class="markierung[^"]*"[^>]*>'
+                        r'(?:(?!</span></span>).)*</span>)</span>', zeile)
+    assert politik is not None
+    assert 'class="markierung markierung-ausmusterung markierung-oben"' in politik.group(1)
+    assert "Fach Politik ist aus der Buchreihe zu entfernen" in politik.group(1)
+    # Schrift: beide Jahrgänge sind nach dem Vorjahr ausgemustert, also das Fach auch.
+    assert 'class="schrift-ausmusterung durch">Politik</span>' in politik.group(1)
+    # Erdkunde bleibt ungefärbt und unmarkiert.
+    assert '<span class="fachwert" data-farben="">Erdkunde</span>' in zeile
+
+
+def test_ein_fach_mit_offener_ausmusterung_ist_rot_geschrieben_aber_nicht_markiert(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    """Solange die Ausmusterung nicht genehmigt ist, läuft das Buch in IServ noch:
+    die Schrift zeigt die Planung, die Markierung schweigt."""
+    _politik_ausmustern(seiten, abgeglichen["mtime"], genehmigt=False)
+    zeile = " ".join(_zeile_von(seiten.get("/buecherliste/verlag/Klett").text, TERRA).split())
+    assert 'class="schrift-ausmusterung durch">Politik</span>' in zeile
+    assert "Fach Politik ist aus der Buchreihe zu entfernen" not in zeile
+    assert "Ausmusterung der Buchreihe in Politik (Jahrgänge 5-6) beantragt" in zeile
