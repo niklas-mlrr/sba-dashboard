@@ -196,10 +196,10 @@
       <th data-sort="text">Titel</th>
       {#- In der Fach-Ansicht steht „Leihbar“ vor dem Jahrgang (2026-10-31):
           die beiden Spalten teilen sich die Teilzeilen (``fachzeile``). -#}
-      {% if ebenen %}<th data-sort="zahl" data-teilspalte="leihbar">Leihbar</th>{% endif %}
-      {#- Die Verlags-Ansicht mit Datei hat das Fach vor dem Jahrgang
+      {#- Die Verlags-Ansicht mit Datei hat das Fach vor Leihbar und Jahrgang
           (``fachliste``: alle Fächer der Zeile, das alphabetisch erste zuerst). -#}
       {% if verlagsicht %}<th data-sort="fachliste" data-ebene="1" data-teilspalte="fach">Fach</th>{% endif %}
+      {% if ebenen %}<th data-sort="zahl" data-teilspalte="leihbar">Leihbar</th>{% endif %}
       {#- In der Fach-Ansicht mit Datei sortiert static/sortieren.js nach Ebenen:
           zu Beginn Jahrgang (``liste``), dann ISBN (``data-ebene``); in der
           Verlags-Ansicht davor das Fach. -#}
@@ -522,8 +522,8 @@
 {% set f = buch.farben %}
       <td>{{ titelfeld(buch, iserv, f) }}
         {%- if "verlag" in iserv %}<br><span class="hinweis-aenderung">Verlag in IServ: {{ iserv.verlag or "–" }}</span>{% endif %}</td>
-      {{ teilspalte(f, "leihbar") }}
       {{ teilspalte(f, "fach") }}
+      {{ teilspalte(f, "leihbar") }}
       {{ teilspalte(f, "jahrgang") }}
       {% set isbn %}<samp>{{ buch.isbn_anzeige }}</samp>{% endset %}
       <td data-wert="{{ buch.isbn }}">{{ zeilenfeld(buch, f, isbn, isbn) }}</td>

@@ -187,10 +187,13 @@ def test_die_teilzeilen_der_verlags_ansicht_folgen_fach_leihbar_und_jahrgang():
     ]
     assert _folge(teile, "fach") == [1, 2, 3, 0]
     assert _folge(teile, "fach", True) == [3, 0, 1, 2]
-    # Das Fach steht vorn; ohne eigene Ebene folgen Leihbar und Jahrgang aufsteigend.
-    assert _folge(teile, "jahrgang") == [0, 3, 2, 1]
-    assert _folge(teile, "jahrgang", False, ("fach", False)) == [0, 3, 2, 1]
-    assert _folge(teile, "leihbar", True, ("fach", False)) == [2, 0, 1, 3]
+    # Das Fach gruppiert immer zuerst, gleich wo seine Ebene steht; darin
+    # entscheidet, ob Jahrgang oder Leihbar weiter vorn steht.
+    assert _folge(teile, "jahrgang") == [2, 1, 0, 3]
+    assert _folge(teile, "jahrgang", False, ("fach", False)) == [2, 1, 0, 3]
+    assert _folge(teile, "leihbar", False, ("fach", False)) == [1, 2, 3, 0]
+    assert _folge(teile, "leihbar", True, ("fach", False)) == [2, 1, 0, 3]
+    assert _folge(teile, "jahrgang", False, ("fach", True)) == [0, 3, 2, 1]
     # Ohne ein Fach an den Teilzeilen bleibt die Fach-Ansicht, wie sie war.
     ohne = [{"leihbar": 1, "jahrgaenge": [5]}, {"leihbar": 0, "jahrgaenge": [5]}]
     assert _folge(ohne, "jahrgang") == [1, 0]

@@ -49,8 +49,9 @@
 // Sortierung sie auch innerhalb des Buches - nach Fach, Leihbar und Jahrgang in
 // der Reihenfolge und Richtung, die sie in den Sortierebenen haben (Entscheidung
 // 2026-11-06; bis dahin entschied nur die vordere, bei Gleichstand immer
-// leihbar zuerst). Ohne eigene Ebene zählen sie aufsteigend, in der Folge Fach,
-// Leihbar (leihbar zuerst), Jahrgang. Nach Jahrgang steht die mit den kleineren
+// leihbar zuerst). Das Fach gruppiert immer zuerst (nur seine Richtung gilt);
+// darin steht Leihbar oder Jahrgang vorn, je nachdem, welche Ebene weiter vorn
+// ist. Ohne eigene Ebene zählt eine aufsteigend, hinter den anderen. Nach Jahrgang steht die mit den kleineren
 // Jahrgängen zuerst (absteigend umgekehrt). Die Teilzeilen tragen dafür
 // `data-leihbar` (0 leihbar, 1 Kaufbuch), `data-jahrgaenge` und `data-fach`.
 //
@@ -159,11 +160,17 @@ function sortierNachEbenen(zeilen, ebenen, schluessel) {
 // `teile` sind { leihbar: 0|1, jahrgaenge: [..], fach?: "Mathe" }, `kriterien`
 // die Ebenen Fach, Leihbar und Jahrgang in ihrer Reihenfolge: [{ art: "fach" |
 // "jahrgang" | "leihbar", absteigend }, …]. Fehlt eine, zählt sie zuletzt
-// aufsteigend (das Fach nur, wo die Teilzeilen eines haben).
+// aufsteigend (das Fach nur, wo die Teilzeilen eines haben, und dann immer als
+// erstes: es gruppiert).
 function sortierTeilzeilenFolge(teile, kriterien) {
-  const alle = [...kriterien];
-  const mitFach = teile.some((teil) => teil.fach !== undefined);
-  for (const art of mitFach ? ["fach", "leihbar", "jahrgang"] : ["leihbar", "jahrgang"]) {
+  // Das Fach gruppiert: seine Teilzeilen stehen zusammen, gleich wo die Ebene
+  // Fach steht (nur ihre Richtung gilt). Innerhalb des Fachs entscheidet, ob
+  // Leihbar oder Jahrgang weiter vorn steht.
+  const fach = kriterien.find((kriterium) => kriterium.art === "fach")
+    ?? { art: "fach", absteigend: false };
+  const alle = teile.some((teil) => teil.fach !== undefined) ? [fach] : [];
+  alle.push(...kriterien.filter((kriterium) => kriterium.art !== "fach"));
+  for (const art of ["leihbar", "jahrgang"]) {
     if (!alle.some((kriterium) => kriterium.art === art)) alle.push({ art, absteigend: false });
   }
   const reihenfolge = teile.map((_, i) => i);

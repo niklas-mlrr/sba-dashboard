@@ -2879,7 +2879,7 @@ def test_die_verlagsseite_hat_eine_teilzeile_je_fach_und_laesst_sich_nicht_bearb
     tabelle = _haupttabelle(text)
     kopf = tabelle.split("<thead>")[1].split("</thead>")[0]
     assert re.findall(r"<th [^>]*>([^<]*)</th>", kopf) == [
-        "Titel", "Leihbar", "Fach", "Jahrgang", "ISBN", "Neupreis", "Leihgebühr"]
+        "Titel", "Fach", "Leihbar", "Jahrgang", "ISBN", "Neupreis", "Leihgebühr"]
     # Ebenen: Fach, Jahrgang, ISBN - wie die Fach-Ansicht, mit dem Fach davor.
     assert re.findall(r'data-ebene="(\d)"[^>]*>([^<]*)</th>', kopf) == [
         ("1", "Fach"), ("2", "Jahrgang"), ("3", "ISBN")]
