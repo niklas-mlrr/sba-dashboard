@@ -964,9 +964,9 @@ def verlag_markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | N
         teilzeilen += [replace(teil, fach=_fach_wert(
             fach, teil.werte, iserv=liste, anlegen=anlegen, unbekannt=gesamt.unbekannt))
             for teil in je]
-    # Wie static/sortieren.js sie beim Laden ordnet: Fach, Jahrgang, dann leihbar.
+    # Wie static/sortieren.js sie beim Laden ordnet: Fach, dann leihbar zuerst.
     teilzeilen.sort(key=lambda teil: ((teil.fach.text if teil.fach else "").casefold(),
-                                      teil.jahrgaenge, not teil.leihbar))
+                                      not teil.leihbar))
     return replace(gesamt, teilzeilen=tuple(teilzeilen))
 
 

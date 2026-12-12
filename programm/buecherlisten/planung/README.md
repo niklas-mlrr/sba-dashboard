@@ -783,14 +783,12 @@ aufsteigend; ein Klick setzt die Spalte nach vorn, ein zweiter kehrt sie um.
 | Fach | alle Fächer der Zeile, ohne Beachtung der Schreibweise: das alphabetisch erste gegen das erste, bei Gleichstand das zweite; wer keines mehr hat, steht vor einem mit weiterem (`fachliste`) |
 | Jahrgang, ISBN, Leihbar, Preise, Rücklagen | wie in der Fach-Ansicht |
 
-Die Teilzeilen einer Zeile sind **nach Fach gruppiert** - gleich wo die Ebene Fach
-steht, nur ihre Richtung gilt. Innerhalb des Fachs entscheidet, welche der Ebenen
-**Leihbar** oder **Jahrgang** weiter vorn steht: zuerst nach leihbar/nicht
-leihbar und darin nach Jahrgang, oder zuerst nach Jahrgang und darin nach
-leihbar/nicht leihbar. Zu Beginn (Jahrgang vor Leihbar) steht also je Fach der
-kleinere Jahrgang oben. Fehlt eine Ebene, zählt sie dahinter aufsteigend
-(leihbar zuerst). Die Jahrgänge einer Zelle folgen der Richtung der
-Jahrgangsebene. Der Server liefert dieselbe
+Jede Zeile ist **eine Buchreihe** und in ihre **Fächer** unterteilt, jedes Fach
+wenn nötig in leihbar und nicht leihbar. Die Teilzeilen sind **nur nach Fach
+gruppiert** (gleich wo die Ebene Fach steht, nur ihre Richtung gilt) und darin
+nach Leihbar (leihbar zuerst, ohne eigene Ebene; sonst in deren Richtung). Die
+Jahrgänge ordnen die Zeilen untereinander, nicht die Teilzeilen; die einer Zelle
+folgen der Richtung der Jahrgangsebene. Der Server liefert dieselbe
 Anfangsreihenfolge (`_verlag_reihenfolge`).
 
 ### Nicht bearbeitbar

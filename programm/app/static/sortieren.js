@@ -44,16 +44,21 @@
 // wie bei "liste": das alphabetisch erste gegen das erste, bei Gleichstand das
 // zweite; wer keines mehr hat, steht vor einem, der eines hat.
 //
-// Hat ein Buch mehrere Teilzeilen (in der Fach-Ansicht leihbar und Kaufbuch, in
-// der Verlags-Ansicht je Fach und leihbar), ordnet dieselbe
-// Sortierung sie auch innerhalb des Buches - nach Fach, Leihbar und Jahrgang in
-// der Reihenfolge und Richtung, die sie in den Sortierebenen haben (Entscheidung
-// 2026-11-06; bis dahin entschied nur die vordere, bei Gleichstand immer
-// leihbar zuerst). Das Fach gruppiert immer zuerst (nur seine Richtung gilt);
-// darin steht Leihbar oder Jahrgang vorn, je nachdem, welche Ebene weiter vorn
-// ist. Ohne eigene Ebene zählt eine aufsteigend, hinter den anderen. Nach Jahrgang steht die mit den kleineren
-// Jahrgängen zuerst (absteigend umgekehrt). Die Teilzeilen tragen dafür
-// `data-leihbar` (0 leihbar, 1 Kaufbuch), `data-jahrgaenge` und `data-fach`.
+// Hat ein Buch mehrere Teilzeilen, ordnet dieselbe Sortierung sie auch
+// innerhalb des Buches. Die Teilzeilen tragen dafür `data-leihbar` (0 leihbar,
+// 1 Kaufbuch), `data-jahrgaenge` und, in der Verlags-Ansicht, `data-fach`.
+//
+// * Fach-Ansicht (leihbar und Kaufbuch): nach Leihbar und Jahrgang in der
+//   Reihenfolge und Richtung, die beide in den Sortierebenen haben (Entscheidung
+//   2026-11-06; bis dahin entschied nur die vordere, bei Gleichstand immer
+//   leihbar zuerst). Ohne eigene Ebene zählt Leihbar aufsteigend (leihbar
+//   zuerst). Nach Jahrgang steht die mit den kleineren Jahrgängen zuerst
+//   (absteigend umgekehrt).
+// * Verlags-Ansicht (je Fach leihbar und Kaufbuch): nur nach Fach, darin nach
+//   Leihbar. Die Jahrgänge ordnen die Zeilen des Buches untereinander, nicht
+//   die Teilzeilen. Das Fach gruppiert immer zuerst, gleich wo seine Ebene
+//   steht (nur ihre Richtung gilt); darin gilt die Richtung der Ebene Leihbar,
+//   ohne sie leihbar zuerst.
 //
 // Danach die Jahrgänge in jeder Zelle (`.jahrgangswert` mit `data-jahrgang`):
 // sie folgen der Richtung der Jahrgangsebene, absteigend also „9, 7, 5“
@@ -160,17 +165,15 @@ function sortierNachEbenen(zeilen, ebenen, schluessel) {
 // `teile` sind { leihbar: 0|1, jahrgaenge: [..], fach?: "Mathe" }, `kriterien`
 // die Ebenen Fach, Leihbar und Jahrgang in ihrer Reihenfolge: [{ art: "fach" |
 // "jahrgang" | "leihbar", absteigend }, …]. Fehlt eine, zählt sie zuletzt
-// aufsteigend (das Fach nur, wo die Teilzeilen eines haben, und dann immer als
-// erstes: es gruppiert).
+// aufsteigend. Haben die Teilzeilen ein Fach, gilt nur Fach, dann Leihbar.
 function sortierTeilzeilenFolge(teile, kriterien) {
-  // Das Fach gruppiert: seine Teilzeilen stehen zusammen, gleich wo die Ebene
-  // Fach steht (nur ihre Richtung gilt). Innerhalb des Fachs entscheidet, ob
-  // Leihbar oder Jahrgang weiter vorn steht.
-  const fach = kriterien.find((kriterium) => kriterium.art === "fach")
-    ?? { art: "fach", absteigend: false };
-  const alle = teile.some((teil) => teil.fach !== undefined) ? [fach] : [];
-  alle.push(...kriterien.filter((kriterium) => kriterium.art !== "fach"));
-  for (const art of ["leihbar", "jahrgang"]) {
+  const mitFach = teile.some((teil) => teil.fach !== undefined);
+  const arten = mitFach ? ["fach", "leihbar"] : ["leihbar", "jahrgang"];
+  const alle = mitFach
+    ? ["fach", "leihbar"].map((art) => kriterien.find((kriterium) => kriterium.art === art)
+      ?? { art, absteigend: false })
+    : [...kriterien.filter((kriterium) => arten.includes(kriterium.art))];
+  for (const art of arten) {
     if (!alle.some((kriterium) => kriterium.art === art)) alle.push({ art, absteigend: false });
   }
   const reihenfolge = teile.map((_, i) => i);
