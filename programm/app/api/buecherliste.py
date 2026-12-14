@@ -482,6 +482,11 @@ def aenderungen(request: Request, sortierung: str = "") -> Response:
 # Die Filter der Übersicht in der Reihenfolge der Leiste (``Markierung.aenderungsarten``).
 _UEBERSICHTSFILTER = (("fach", "Fachänderungen"), ("jahrgang", "Jahrgangsänderungen"),
                       ("buchreihe", "Buchreihen"), ("iserv", "IServ-Vergleich"))
+# Welche Gruppe der Farblegende ein Filter der Übersicht markiert, als Klasse
+# am ``body`` (static/app.css); „Alle“ markiert jede. Fach und Jahrgang teilen
+# sich die Gruppe „Fach, Jahrgang“ (Schrift und Strich der Planung).
+_MARKIERUNG_JE_FILTER = {"fach": "zeigt-planung", "jahrgang": "zeigt-planung",
+                         "buchreihe": "zeigt-buchreihe", "iserv": "iserv-vergleich"}
 
 
 @router.get("/buecherliste/uebersicht")
@@ -495,8 +500,9 @@ def gesamtuebersicht(
     gruppiert nach Fach oder Verlag; sie ist nur zu lesen und hat kein
     Druckmenü.
 
-    ``filter`` (mehrfach) zeigt nur Zeilen, die für mindestens einen der
-    gewählten Filter zählen. Er steht in der URL, damit Neuladen ihn behält
+    ``filter`` zeigt nur Zeilen, die für diesen Filter zählen; es gilt nur
+    einer, steht er mehrfach da, der erste in der Reihenfolge der Leiste. Er
+    steht in der URL, damit Neuladen ihn behält
     und ein neuer Aufruf über das Menü ohne ihn beginnt
     (static/uebersichtsfilter.js hält die URL beim Umschalten nach). Filtern
     lässt sich nur mit Datei; den IServ-Vergleich gibt es nur, wenn IServ das
@@ -512,13 +518,17 @@ def gesamtuebersicht(
         buecher = _mit_inventar(request, buecher)
     filterarten = [(art, wort) for art, wort in _UEBERSICHTSFILTER
                    if art != "iserv" or daten.in_iserv] if vergleich else []
+    gewaehlt = [art for art, _ in filterarten if art in (auswahl or ())][:1]
+    markiert = ([_MARKIERUNG_JE_FILTER[art] for art in gewaehlt]
+                or sorted(set(_MARKIERUNG_JE_FILTER.values())))
     return _seite(request, "buecherliste_gruppe.html", {
         "planung": planung, "ansicht": "uebersicht", "ansicht_name": "Übersicht",
         "schuljahr": daten.schuljahr, "in_iserv": daten.in_iserv,
         "anlegen": None if stand else _anlegen(request, daten.kennung, daten.schuljahr,
                                                daten.in_iserv),
         "druckbar": False, "titel": "Übersicht", "filterarten": filterarten,
-        "filter": [art for art, _ in filterarten if art in (auswahl or ())],
+        "filter": gewaehlt, "markiert": markiert,
+        "markierung_je_filter": _MARKIERUNG_JE_FILTER,
         "filterzahlen": {art: sum(1 for buch in buecher if passt_zum_filter(buch, (art,)))
                          for art, _ in filterarten},
         "gruppe": Gruppe(name="Übersicht", buecher=buecher),

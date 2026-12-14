@@ -32,10 +32,10 @@ def _js(ausdruck: str) -> object:
 
 @pytest.mark.parametrize(("suche", "erwartet"), [
     ("", []),
-    ("?filter=iserv&filter=fach", ["fach", "iserv"]),
+    ("?filter=iserv&filter=fach", ["fach"]),
     ("?filter=quatsch&filter=jahrgang&filter=jahrgang", ["jahrgang"]),
 ])
-def test_die_filter_kommen_aus_der_url_in_der_reihenfolge_der_leiste(
+def test_der_filter_kommt_aus_der_url_bei_mehreren_der_erste_der_leiste(
     suche: str, erwartet: list[str],
 ) -> None:
     assert _js(f"(m) => m.filterAusSuche({json.dumps(suche)}, {json.dumps(ALLE)})") == erwartet
@@ -67,13 +67,31 @@ def test_eine_zeile_bleibt_wenn_sie_fuer_einen_gewaehlten_filter_zaehlt(
 
 @pytest.mark.parametrize(("auswahl", "art", "erwartet"), [
     ([], "iserv", ["iserv"]),
-    (["iserv"], "fach", ["fach", "iserv"]),
-    (["fach", "iserv"], "fach", ["iserv"]),
-    (["fach", "iserv"], "", []),
+    (["iserv"], "fach", ["fach"]),
+    (["fach"], "fach", ["fach"]),
+    (["fach"], "", []),
+    (["fach"], "quatsch", []),
 ])
-def test_ein_klick_schaltet_um_und_alle_hebt_die_auswahl_auf(
+def test_ein_klick_waehlt_genau_einen_reiter_und_alle_hebt_die_auswahl_auf(
     auswahl: list[str], art: str, erwartet: list[str],
 ) -> None:
     ausdruck = (f"(m) => m.filterUmschalten({json.dumps(auswahl)}, {json.dumps(art)}, "
                 f"{json.dumps(ALLE)})")
+    assert _js(ausdruck) == erwartet
+
+
+MARKIERUNGEN = {"fach": "zeigt-planung", "jahrgang": "zeigt-planung",
+                "buchreihe": "zeigt-buchreihe", "iserv": "iserv-vergleich"}
+
+
+@pytest.mark.parametrize(("auswahl", "erwartet"), [
+    ([], ["zeigt-planung", "zeigt-buchreihe", "iserv-vergleich"]),
+    (["jahrgang"], ["zeigt-planung"]),
+    (["buchreihe"], ["zeigt-buchreihe"]),
+    (["iserv"], ["iserv-vergleich"]),
+])
+def test_markiert_wird_was_der_reiter_zeigt_bei_alle_alles(
+    auswahl: list[str], erwartet: list[str],
+) -> None:
+    ausdruck = f"(m) => m.filterMarkiert({json.dumps(auswahl)}, {json.dumps(MARKIERUNGEN)})"
     assert _js(ausdruck) == erwartet

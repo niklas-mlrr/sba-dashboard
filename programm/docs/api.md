@@ -19,7 +19,7 @@ Mappe liest oder schreibt, die Anmeldung und antwortet sonst 401.
 | `GET /` | Bestandstabelle (serverseitig gerendert) |
 | `GET /buecherliste/{ansicht}` | Bücherlisten-Übersicht nach `fach`, `verlag` oder `jahrgang`, Abweichungen zu IServ markiert (braucht Anmeldung) |
 | `GET /buecherliste/aenderungen` | Änderungsliste: Einführungen und Ausmusterungen des Schuljahrs zum Genehmigen oder Ablehnen |
-| `GET /buecherliste/uebersicht` | Alle Buchreihen in einer Tabelle, Fach wie in der Verlags-, Verlag wie in der Fach-Ansicht; nur lesend, ohne Druck. `?filter=` (mehrfach: `fach`, `jahrgang`, `buchreihe`, `iserv`) zeigt nur Zeilen, die für mindestens einen zählen |
+| `GET /buecherliste/uebersicht` | Alle Buchreihen in einer Tabelle, Fach wie in der Verlags-, Verlag wie in der Fach-Ansicht; nur lesend, ohne Druck. `?filter=` (einer von `fach`, `jahrgang`, `buchreihe`, `iserv`) zeigt nur Zeilen, die dafür zählen, und nur dessen Markierungen |
 | `GET /buecherliste/{ansicht}/{name}` | Bücher eines Fachs, Verlags oder Jahrgangs |
 | `GET /buecherliste/{ansicht}/pdf` | Bücherlisten mehrerer Fächer, Verlage oder Jahrgänge als PDF (Druckmenü, Optionen in der URL, Antwort `inline`) |
 | `GET /buecherliste/{ansicht}/{name}/pdf` | Bücherliste eines Fachs, Verlags oder Jahrgangs als PDF |

@@ -803,16 +803,33 @@ def test_nur_der_iserv_vergleich_ist_abschaltbar_und_nach_dem_start_aus(
     assert "body:not(.iserv-vergleich) .fach-tabelle tr.strich-gelb" in css
 
 
-def test_uebersicht_vergleicht_immer_mit_iserv_ohne_haekchen(
-    seiten: TestClient, abgeglichen: dict,
+@pytest.mark.parametrize(("suche", "markiert"), [
+    ("", ["iserv-vergleich", "zeigt-buchreihe", "zeigt-planung"]),
+    ("?filter=fach", ["zeigt-planung"]),
+    ("?filter=jahrgang", ["zeigt-planung"]),
+    ("?filter=buchreihe", ["zeigt-buchreihe"]),
+    ("?filter=iserv", ["iserv-vergleich"]),
+])
+def test_uebersicht_markiert_nur_was_der_reiter_zeigt(
+    seiten: TestClient, abgeglichen: dict, suche: str, markiert: list[str],
 ) -> None:
-    """Auf der Übersicht ist der IServ-Vergleich nicht abschaltbar: die Legende
-    nennt ihn ohne Häkchen, und ``body.iserv-vergleich`` steht schon im HTML."""
-    text = seiten.get("/buecherliste/uebersicht").text
+    """Auf der Übersicht trägt jede Gruppe der Legende einen Haken, der nur
+    anzeigt, was der Reiter markiert; bei „Alle“ alles. Die Markierungen der
+    Tabelle schalten Klassen am ``body`` (static/app.css)."""
+    text = seiten.get("/buecherliste/uebersicht" + suche).text
+    assert f'<body class="uebersicht-markierung {" ".join(markiert)}">' in text
     legende = text[text.index('class="kopfmitte farblegende"'):text.index("</header>")]
-    assert "IServ-Vergleich für 2026/2027" in legende
-    assert 'type="checkbox"' not in legende and 'id="iserv-vergleich"' not in text
-    assert '<body class="iserv-vergleich">' in text
+    haken = re.findall(r'<input type="checkbox" class="farblegende-haken" '
+                       r'data-markierung="([^"]+)"[^>]*?( checked)?>', legende)
+    assert haken == [(k, " checked" if k in markiert else "")
+                     for k in ("zeigt-planung", "zeigt-buchreihe", "iserv-vergleich")]
+    assert 'id="iserv-vergleich"' not in text
+    assert 'data-filter="buchreihe" data-markiert="zeigt-buchreihe"' in _filterleiste(text)
+
+
+def test_fach_seite_hat_keine_haken_der_uebersicht(seiten: TestClient, abgeglichen: dict) -> None:
+    text = seiten.get("/buecherliste/fach/Deutsch").text
+    assert "farblegende-haken" not in text and "uebersicht-markierung" not in text
 
 
 @pytest.mark.parametrize("pfad", ["/buecherliste/verlag",
@@ -3083,7 +3100,7 @@ def test_uebersicht_zeigt_jede_buchreihe_in_einer_tabelle(
     assert tabelle.count(f'data-isbn="{TERRA}"') == 1
     assert ">Erdkunde<" in _zeile_von(tabelle, TERRA) and ">Politik<" in _zeile_von(tabelle, TERRA)
     # Farblegende wie beim Verlag; nur lesen, kein Druck, kein Zurück.
-    assert '<div class="farblegende-kopf">Fach, Jahrgang</div>' in text
+    assert re.search(r'<div class="farblegende-kopf"><input[^>]*> Fach, Jahrgang</div>', text)
     assert 'data-planung="aufklappen"' not in tabelle
     assert 'id="druck-oeffnen"' not in text
     assert "Zurück zur Übersicht" not in text
@@ -3125,7 +3142,8 @@ def _filterleiste(text: str) -> str:
 def _knoepfe(leiste: str) -> list[tuple[str, str, str]]:
     """(Filter, gewählt, Beschriftung mit Zahl) je Reiter; gewählt nur mit ``li.active``."""
     reiter = re.findall(r'<li( class="active")?><a href="#" role="button" data-filter="([^"]*)" '
-                        r'aria-pressed="(\w+)">([^&]*)&nbsp;<span class="badge">(\d+)</span>',
+                        r'(?:data-markiert="[^"]*" )?aria-pressed="(\w+)">'
+                        r'([^&]*)&nbsp;<span class="badge">(\d+)</span>',
                         leiste)
     for aktiv, _, gedrueckt, _, _ in reiter:
         assert bool(aktiv) == (gedrueckt == "true")
@@ -3157,10 +3175,10 @@ def test_der_filter_der_uebersicht_steht_unter_dem_titel_und_in_der_url(
     assert zeilen[ALT] == ("buchreihe iserv", False)
     assert "/static/uebersichtsfilter.js" in text
 
-    # Gefiltert: nur, was für mindestens einen gewählten Filter zählt.
+    # Gefiltert: nur ein Reiter, bei mehreren in der URL der erste der Leiste.
     text = seiten.get("/buecherliste/uebersicht?filter=jahrgang&filter=fach").text
     assert [gedrueckt for _, gedrueckt, _ in _knoepfe(_filterleiste(text))] == [
-        "false", "true", "true", "false", "false"]
+        "false", "true", "false", "false", "false"]
     zeilen = _filterzeilen(text)
     assert not zeilen[TERRA][1] and zeilen[DEUTSCH][1] and zeilen[KAUF][1] and zeilen[ALT][1]
     assert 'id="filter-leer" hidden' in text

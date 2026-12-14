@@ -29,26 +29,28 @@
 {# Knöpfe, Überschrift, „« Zurück“ und Strich wie bei IServ (app.css, .listenkopf) - in allen drei Ansichten. #}
 {% block kopfklasse %} listenkopf{% if mit_legende %} mit-mitte{% endif %}{% endblock %}
 {% block kopfmitte %}{% if mit_legende %}{% include "_farblegende.html" %}{% endif %}{% endblock %}
-{#- Die Übersicht vergleicht immer mit IServ, ohne Häkchen (_farblegende.html). -#}
-{% block koerperklasse %}{% if mit_legende and ansicht == "uebersicht" %} class="iserv-vergleich"{% endif %}{% endblock %}
+{#- Auf der Übersicht markiert die Tabelle nur, was der Reiter gewählt hat
+    (``markiert``, Klassen am ``body`` für static/app.css), bei „Alle“ alles. -#}
+{% block koerperklasse %}{% if mit_legende and ansicht == "uebersicht" %} class="uebersicht-markierung {{ markiert | join(' ') }}"{% endif %}{% endblock %}
 {#- Die Übersicht ist selbst die ganze Tabelle: über ihr gibt es keine Auswahl. -#}
 {% block unter_ueberschrift %}{% if ansicht != "uebersicht" %}<p class="zurueck"><a href="/buecherliste/{{ ansicht }}">« Zurück zur Übersicht</a></p>{% endif %}{% endblock %}
 {#
   Der Filter der Übersicht: Reiter über der Tabelle wie bei IServ unter
   „Anmeldungen“ (``group-list-tabfilter``: ``uib-tabset``, also Bootstraps
-  ``nav nav-tabs``, hinter dem Namen die Zahl als ``badge``) - nur lassen sich
-  hier mehrere Reiter wählen: dann bleiben die Zeilen, die für mindestens
-  einen zählen (``Markierung.aenderungsarten``, ``data-filter`` an der Zeile).
-  „Alle“ hebt jede Auswahl auf. Die Zahl zählt die Zeilen, die für den Reiter
-  zählen (``filterzahlen``). Die Auswahl steht als ``?filter=…`` in der URL;
+  ``nav nav-tabs``, hinter dem Namen die Zahl als ``badge``). Gewählt ist
+  genau ein Reiter: es bleiben die Zeilen, die für ihn zählen
+  (``Markierung.aenderungsarten``, ``data-filter`` an der Zeile), und die
+  Tabelle markiert nur, was zu ihm gehört (``data-markiert``, die Haken der
+  Legende). „Alle“ zeigt jede Zeile mit jeder Markierung. Die Zahl zählt die
+  Zeilen, die für den Reiter zählen (``filterzahlen``). Die Auswahl steht als ``?filter=…`` in der URL;
   static/uebersichtsfilter.js filtert ohne Neuladen und hält die URL nach.
 #}
 {% macro reiterfilter() %}
 <div class="reiterfilter" id="uebersichtsfilter">
-  <ul class="nav nav-tabs" role="group" aria-label="Filtern (mehrere wählbar)">
+  <ul class="nav nav-tabs" role="group" aria-label="Filtern">
     <li{% if not filter %} class="active"{% endif %}><a href="#" role="button" data-filter="" aria-pressed="{{ 'false' if filter else 'true' }}">Alle&nbsp;<span class="badge">{{ gruppe.buecher | length }}</span></a></li>
     {%- for art, wort in filterarten %}
-    <li{% if art in filter %} class="active"{% endif %}><a href="#" role="button" data-filter="{{ art }}" aria-pressed="{{ 'true' if art in filter else 'false' }}">{{ wort }}&nbsp;<span class="badge">{{ filterzahlen[art] }}</span></a></li>
+    <li{% if art in filter %} class="active"{% endif %}><a href="#" role="button" data-filter="{{ art }}" data-markiert="{{ markierung_je_filter[art] }}" aria-pressed="{{ 'true' if art in filter else 'false' }}">{{ wort }}&nbsp;<span class="badge">{{ filterzahlen[art] }}</span></a></li>
     {%- endfor %}
   </ul>
 </div>
