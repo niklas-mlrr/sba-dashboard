@@ -39,7 +39,7 @@
   „Anmeldungen“ (``group-list-tabfilter``: ``uib-tabset``, also Bootstraps
   ``nav nav-tabs``, hinter dem Namen die Zahl als ``badge``). Gewählt ist
   genau ein Reiter: es bleiben die Zeilen, die für ihn zählen
-  (``Markierung.aenderungsarten``, ``data-filter`` an der Zeile), und die
+  (``filterarten`` in app/buecherlisten.py, ``data-filter`` an der Zeile), und die
   Tabelle markiert nur, was zu ihm gehört (``data-markiert``, die Haken der
   Legende). „Alle“ zeigt jede Zeile mit jeder Markierung. Die Zahl zählt die
   Zeilen, die für den Reiter zählen (``filterzahlen``). Die Auswahl steht als ``?filter=…`` in der URL;
@@ -207,7 +207,7 @@
     {#- In der Übersicht: wofür die Zeile im Filter zählt, und ob sie gerade passt. -#}
     {% set filterbar = ansicht == "uebersicht" and buch.farben and filterarten %}
     <tr data-isbn="{{ buch.isbn }}"{% if klassen %} class="{{ klassen | join(' ') }}"{% endif %}
-      {%- if filterbar %} data-filter="{{ buch.farben.aenderungsarten | join(' ') }}"{% if buch is not passt_zum_filter(filter) %} hidden{% endif %}{% endif %}
+      {%- if filterbar %} data-filter="{{ buch | filterarten | join(' ') }}"{% if buch is not passt_zum_filter(filter) %} hidden{% endif %}{% endif %}
       {%- if buch.farben %}{{ strich_attribute(buch.farben) }}{% endif %}{% if menue %}
       data-planung="aufklappen" data-fach="{{ fach or '' }}" role="button" tabindex="0"
       title="Buchreihe bearbeiten"{% endif %}>

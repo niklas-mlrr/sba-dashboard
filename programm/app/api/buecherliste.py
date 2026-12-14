@@ -70,6 +70,7 @@ from ..buecherlisten import (
     alle_aus_datei,
     alle_buecher,
     buchreihe_jahrgaenge,
+    filterarten,
     finde_gruppe,
     gruppen_nach_fach,
     gruppen_nach_fach_aus_datei,
@@ -93,6 +94,7 @@ from .gemeinsam import aktuelle_einstellungen, vorlagen
 router = APIRouter()
 # Für die Vorlage der Übersicht: zeigt die Zeile, solange gefiltert wird?
 vorlagen.env.tests["passt_zum_filter"] = passt_zum_filter
+vorlagen.env.filters["filterarten"] = filterarten
 
 # Ansicht -> (Überschrift, Gruppierung aus IServ, Gruppierung aus der Datei).
 # Jahrgang hat keine Gruppierung, weil seine Zeilen die IServ-Listen selbst sind.
@@ -479,14 +481,13 @@ def aenderungen(request: Request, sortierung: str = "") -> Response:
     })
 
 
-# Die Filter der Übersicht in der Reihenfolge der Leiste (``Markierung.aenderungsarten``).
-_UEBERSICHTSFILTER = (("fach", "Fachänderungen"), ("jahrgang", "Jahrgangsänderungen"),
+# Die Filter der Übersicht in der Reihenfolge der Leiste (``filterarten``).
+_UEBERSICHTSFILTER = (("planung", "Fach- und Jahrgangsänderungen"),
                       ("buchreihe", "Buchreihen"), ("iserv", "IServ-Vergleich"))
 # Welche Gruppe der Farblegende ein Filter der Übersicht markiert, als Klasse
-# am ``body`` (static/app.css); „Alle“ markiert jede. Fach und Jahrgang teilen
-# sich die Gruppe „Fach, Jahrgang“ (Schrift und Strich der Planung).
-_MARKIERUNG_JE_FILTER = {"fach": "zeigt-planung", "jahrgang": "zeigt-planung",
-                         "buchreihe": "zeigt-buchreihe", "iserv": "iserv-vergleich"}
+# am ``body`` (static/app.css); „Alle“ markiert jede.
+_MARKIERUNG_JE_FILTER = {"planung": "zeigt-planung", "buchreihe": "zeigt-buchreihe",
+                         "iserv": "iserv-vergleich"}
 
 
 @router.get("/buecherliste/uebersicht")

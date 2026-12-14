@@ -60,6 +60,9 @@ from buecherlisten.planung import (
 )
 from buecherlisten.planung import Buch as PlanBuch
 from buecherlisten.planung.farben import (
+    FACH,
+    JAHRGANG,
+    PLANUNG,
     Fachmarkierung,
     Markierung,
     entschiedener_stand,
@@ -865,6 +868,24 @@ def alle_aus_datei(v: Vergleich) -> tuple[Buch, ...]:
                          for buch in gruppe.buecher), key=_verlag_reihenfolge))
 
 
+# Die Übersicht filtert Fach- und Jahrgangsänderungen zusammen: beide zeigt
+# dieselbe Gruppe der Farblegende („Fach, Jahrgang“, Schrift und Strich der
+# Planung). Die übrigen Arten (buchreihe, iserv) sind ihr eigener Filter.
+_FILTER_JE_ART = {FACH: PLANUNG, JAHRGANG: PLANUNG}
+
+
+def filterarten(buch: Buch) -> tuple[str, ...]:
+    """Wofür die Zeile im Filter der Übersicht zählt (``data-filter``).
+
+    Die Arten aus ``Markierung.aenderungsarten``, Fach und Jahrgang zu
+    ``planung`` zusammengefasst; ohne Farben (ohne Datei) keine.
+    """
+    if not buch.farben:
+        return ()
+    return tuple(dict.fromkeys(_FILTER_JE_ART.get(art, art)
+                               for art in buch.farben.aenderungsarten))
+
+
 def passt_zum_filter(buch: Buch, auswahl: Iterable[str]) -> bool:
     """Zählt die Zeile für mindestens einen gewählten Filter der Übersicht?
 
@@ -874,7 +895,7 @@ def passt_zum_filter(buch: Buch, auswahl: Iterable[str]) -> bool:
     gewaehlt = set(auswahl)
     if not gewaehlt:
         return True
-    return bool(buch.farben and gewaehlt & set(buch.farben.aenderungsarten))
+    return bool(gewaehlt & set(filterarten(buch)))
 
 
 def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]]:

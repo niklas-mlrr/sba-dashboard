@@ -805,8 +805,7 @@ def test_nur_der_iserv_vergleich_ist_abschaltbar_und_nach_dem_start_aus(
 
 @pytest.mark.parametrize(("suche", "markiert"), [
     ("", ["iserv-vergleich", "zeigt-buchreihe", "zeigt-planung"]),
-    ("?filter=fach", ["zeigt-planung"]),
-    ("?filter=jahrgang", ["zeigt-planung"]),
+    ("?filter=planung", ["zeigt-planung"]),
     ("?filter=buchreihe", ["zeigt-buchreihe"]),
     ("?filter=iserv", ["iserv-vergleich"]),
 ])
@@ -3169,31 +3168,31 @@ def test_der_filter_der_uebersicht_steht_unter_dem_titel_und_in_der_url(
     assert text.index('id="uebersichtsfilter"') > text.index("</header>")
     assert text.index('id="uebersichtsfilter"') < text.index("<table")
     assert _knoepfe(leiste) == [
-        ("", "true", "Alle (4)"), ("fach", "false", "Fachänderungen (1)"),
-        ("jahrgang", "false", "Jahrgangsänderungen (1)"), ("buchreihe", "false", "Buchreihen (1)"),
-        ("iserv", "false", "IServ-Vergleich (2)")]
+        ("", "true", "Alle (4)"), ("planung", "false", "Fach- und Jahrgangsänderungen (1)"),
+        ("buchreihe", "false", "Buchreihen (1)"), ("iserv", "false", "IServ-Vergleich (2)")]
     assert "Zurück" not in text
     zeilen = _filterzeilen(text)
-    # Politik geht ganz (Fach), in Erdkunde nur Jg. 5 (Jahrgang); IServ führt beides noch.
-    assert zeilen[TERRA] == ("fach jahrgang iserv", False)
+    # Politik geht ganz (Fach), in Erdkunde nur Jg. 5 (Jahrgang): beides zählt
+    # einmal für „Fach- und Jahrgangsänderungen“; IServ führt beides noch.
+    assert zeilen[TERRA] == ("planung iserv", False)
     assert zeilen[DEUTSCH] == ("", False) and zeilen[KAUF] == ("", False)
     # Chemie heute ist nach dem Vorjahr ganz ausgemustert: die Buchreihe geht.
     assert zeilen[ALT] == ("buchreihe iserv", False)
     assert "/static/uebersichtsfilter.js" in text
 
     # Gefiltert: nur ein Reiter, bei mehreren in der URL der erste der Leiste.
-    text = seiten.get("/buecherliste/uebersicht?filter=jahrgang&filter=fach").text
+    text = seiten.get("/buecherliste/uebersicht?filter=iserv&filter=planung").text
     assert [gedrueckt for _, gedrueckt, _ in _knoepfe(_filterleiste(text))] == [
-        "false", "true", "false", "false", "false"]
+        "false", "true", "false", "false"]
     zeilen = _filterzeilen(text)
     assert not zeilen[TERRA][1] and zeilen[DEUTSCH][1] and zeilen[KAUF][1] and zeilen[ALT][1]
     assert 'id="filter-leer" hidden' in text
 
     # Unbekanntes wird übergangen.
-    text = seiten.get("/buecherliste/uebersicht?filter=buchreihe&filter=quatsch").text
+    text = seiten.get("/buecherliste/uebersicht?filter=buchreihe&filter=fach").text
     assert [isbn for isbn, (_, verborgen) in _filterzeilen(text).items() if not verborgen] \
         == [ALT]
-    assert 'data-filter="quatsch"' not in text
+    assert 'data-filter="fach"' not in text
 
 
 def test_ohne_datei_hat_die_uebersicht_keinen_filter(seiten: TestClient) -> None:

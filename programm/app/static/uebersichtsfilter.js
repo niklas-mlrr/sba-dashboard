@@ -1,9 +1,9 @@
 // Filter der Bücherlisten-Übersicht (buecherliste_gruppe.html, #uebersichtsfilter).
 //
 // Reiter wie bei IServ unter „Anmeldungen“: gewählt ist genau einer. Jede
-// Zeile nennt in `data-filter`, wofür sie zählt (fach, jahrgang, buchreihe,
-// iserv; `Markierung.aenderungsarten`); es bleiben die Zeilen, die für den
-// gewählten zählen. „Alle“ (`data-filter=""`) zeigt jede Zeile. Markiert wird
+// Zeile nennt in `data-filter`, wofür sie zählt (planung für Fach- und
+// Jahrgangsänderungen, buchreihe, iserv; `filterarten` in
+// app/buecherlisten.py); es bleiben die Zeilen, die für den gewählten zählen. „Alle“ (`data-filter=""`) zeigt jede Zeile. Markiert wird
 // nur, was zum Reiter gehört: sein `data-markiert` ist eine Klasse am `body`
 // (static/app.css), die Haken der Legende (`data-markierung`) werden so
 // gesetzt; bei „Alle“ jede. Danach schaltet jeder Haken seine Markierung

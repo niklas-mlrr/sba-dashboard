@@ -18,7 +18,7 @@ NODE = shutil.which("node")
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node ist nicht installiert")
 
-ALLE = ["fach", "jahrgang", "buchreihe", "iserv"]
+ALLE = ["planung", "buchreihe", "iserv"]
 
 
 def _js(ausdruck: str) -> object:
@@ -32,8 +32,8 @@ def _js(ausdruck: str) -> object:
 
 @pytest.mark.parametrize(("suche", "erwartet"), [
     ("", []),
-    ("?filter=iserv&filter=fach", ["fach"]),
-    ("?filter=quatsch&filter=jahrgang&filter=jahrgang", ["jahrgang"]),
+    ("?filter=iserv&filter=planung", ["planung"]),
+    ("?filter=fach&filter=buchreihe&filter=buchreihe", ["buchreihe"]),
 ])
 def test_der_filter_kommt_aus_der_url_bei_mehreren_der_erste_der_leiste(
     suche: str, erwartet: list[str],
@@ -42,7 +42,7 @@ def test_der_filter_kommt_aus_der_url_bei_mehreren_der_erste_der_leiste(
 
 
 @pytest.mark.parametrize(("suche", "auswahl", "erwartet"), [
-    ("", ["fach", "iserv"], "?filter=fach&filter=iserv"),
+    ("", ["planung"], "?filter=planung"),
     ("?filter=fach", [], ""),
     ("?x=1&filter=fach", ["buchreihe"], "?x=1&filter=buchreihe"),
 ])
@@ -54,10 +54,10 @@ def test_die_url_traegt_die_auswahl_und_behaelt_den_rest(
 
 @pytest.mark.parametrize(("arten", "auswahl", "erwartet"), [
     ([], [], True),
-    (["fach"], [], True),
-    ([], ["fach"], False),
-    (["fach", "iserv"], ["jahrgang", "iserv"], True),
-    (["buchreihe"], ["fach", "jahrgang"], False),
+    (["planung"], [], True),
+    ([], ["planung"], False),
+    (["planung", "iserv"], ["iserv"], True),
+    (["buchreihe"], ["planung"], False),
 ])
 def test_eine_zeile_bleibt_wenn_sie_fuer_einen_gewaehlten_filter_zaehlt(
     arten: list[str], auswahl: list[str], erwartet: bool,
@@ -67,10 +67,10 @@ def test_eine_zeile_bleibt_wenn_sie_fuer_einen_gewaehlten_filter_zaehlt(
 
 @pytest.mark.parametrize(("auswahl", "art", "erwartet"), [
     ([], "iserv", ["iserv"]),
-    (["iserv"], "fach", ["fach"]),
-    (["fach"], "fach", ["fach"]),
-    (["fach"], "", []),
-    (["fach"], "quatsch", []),
+    (["iserv"], "planung", ["planung"]),
+    (["planung"], "planung", ["planung"]),
+    (["planung"], "", []),
+    (["planung"], "fach", []),
 ])
 def test_ein_klick_waehlt_genau_einen_reiter_und_alle_hebt_die_auswahl_auf(
     auswahl: list[str], art: str, erwartet: list[str],
@@ -80,13 +80,13 @@ def test_ein_klick_waehlt_genau_einen_reiter_und_alle_hebt_die_auswahl_auf(
     assert _js(ausdruck) == erwartet
 
 
-MARKIERUNGEN = {"fach": "zeigt-planung", "jahrgang": "zeigt-planung",
-                "buchreihe": "zeigt-buchreihe", "iserv": "iserv-vergleich"}
+MARKIERUNGEN = {"planung": "zeigt-planung", "buchreihe": "zeigt-buchreihe",
+                "iserv": "iserv-vergleich"}
 
 
 @pytest.mark.parametrize(("auswahl", "erwartet"), [
     ([], ["zeigt-planung", "zeigt-buchreihe", "iserv-vergleich"]),
-    (["jahrgang"], ["zeigt-planung"]),
+    (["planung"], ["zeigt-planung"]),
     (["buchreihe"], ["zeigt-buchreihe"]),
     (["iserv"], ["iserv-vergleich"]),
 ])
