@@ -678,7 +678,8 @@ td.frisch {
 .iserv-tabelle > tbody > tr > td.aenderung { background: var(--aenderung-grund); color: var(--aenderung); }
 .iserv-tabelle > tbody > tr > td.einfuehrung { background: var(--einfuehrung-grund); }
 .iserv-tabelle > tbody > tr > td.ausmusterung { background: var(--ausmusterung-grund); }
-td.aenderung[title], td.einfuehrung[title], td.ausmusterung[title] { cursor: help; }
+td.aenderung:is([title], [data-tooltip]), td.einfuehrung:is([title], [data-tooltip]),
+td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
 /* In Jahrgang und Fach ist nur der geänderte Wert farbig, nicht die ganze Zelle. */
 .wert-einfuehrung { color: var(--einfuehrung); }
 .wert-ausmusterung { color: var(--ausmusterung); text-decoration: line-through; }
@@ -709,7 +710,7 @@ td.aenderung[title], td.einfuehrung[title], td.ausmusterung[title] { cursor: hel
 /* Rot nur oben: jedes Feld einer Zeile „nur in IServ“ (2026-11-05). */
 .markierung-ausmusterung.markierung-oben { box-shadow: inset 0 2px 0 var(--ausmusterung-strich); }
 .markierung-aenderung { background: var(--aenderung-grund); box-shadow: inset 0 -2px 0 var(--aenderung-strich); }
-.markierung[title], span[title] > .markierung { cursor: help; }
+.markierung:is([title], [data-tooltip]), span:is([title], [data-tooltip]) > .markierung { cursor: help; }
 /* So spezifisch wie ".iserv-tabelle > tbody > tr > td" oben, das den Grund
    sonst auf transparent setzt. */
 .iserv-tabelle > tbody > tr.ganz-einfuehrung > td,
@@ -1867,3 +1868,65 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 .reiterfilter { margin-bottom: 10px; }
 .filter-leer { margin: 10px 0; color: #777; }
 .filter-leer[hidden], .iserv-tabelle tr[hidden] { display: none !important; }
+
+/* ── Tooltips im Stil der IServ-Popover ──────────────────────────────────────
+ * static/tooltip.js zeigt jedes title-Attribut so, wie IServ die Angaben unter
+ * den Knöpfen einer Bücherliste erklärt (uib-popover, unten, beim Überfahren).
+ * Werte aus Bootstrap 3.3.7 (.popover, .popover.bottom > .arrow, .fade), wie
+ * es ausleihe.<domain>/vendor/bootstrap/dist/css/bootstrap.min.css ausliefert.
+ * Ortsangaben setzt das Skript; position: fixed, weil es mit den Maßen aus
+ * getBoundingClientRect rechnet. */
+.popover {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1060;
+  max-width: 276px;
+  padding: 1px;
+  font-family: var(--iserv-schrift);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.42857143;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  word-wrap: normal;
+  white-space: pre-line;   /* Bootstrap: normal; so bleiben Zeilenumbrüche aus title stehen */
+  color: var(--iserv-text);
+  background-color: #fff;
+  background-clip: padding-box;
+  border: 1px solid rgba(0, 0, 0, .2);
+  border-radius: 6px;
+  box-shadow: 0 5px 10px rgba(0, 0, 0, .2);
+  pointer-events: none;
+}
+.popover.bottom { margin-top: 0; }   /* Abstand rechnet tooltip.js ein */
+.popover-content { padding: 9px 14px; overflow-wrap: break-word; }
+.popover > .arrow,
+.popover > .arrow::after {
+  position: absolute;
+  display: block;
+  width: 0;
+  height: 0;
+  border-color: transparent;
+  border-style: solid;
+}
+.popover > .arrow { border-width: 11px; margin-left: -11px; }
+.popover > .arrow::after { content: ""; border-width: 10px; margin-left: -10px; }
+.popover.bottom > .arrow {
+  top: -11px;
+  border-top-width: 0;
+  border-bottom-color: rgba(0, 0, 0, .25);
+}
+.popover.bottom > .arrow::after { top: 1px; border-top-width: 0; border-bottom-color: #fff; }
+.popover.top > .arrow {
+  bottom: -11px;
+  border-bottom-width: 0;
+  border-top-color: rgba(0, 0, 0, .25);
+}
+.popover.top > .arrow::after { bottom: 1px; border-bottom-width: 0; border-top-color: #fff; }
+.popover.fade { opacity: 0; transition: opacity .15s linear; }
+.popover.fade.in { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .popover.fade { transition: none; } }
+@media print { .popover { display: none !important; } }
