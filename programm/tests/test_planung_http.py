@@ -3055,3 +3055,52 @@ def test_uebersicht_ohne_datei_zeigt_iserv_mit_fach_und_verlag(seiten: TestClien
     assert "Erdkunde, Politik" in _zeile_von(tabelle, TERRA)
     assert "farblegende" not in text
     assert "Planungsdatei anlegen" in text
+
+
+def _filterzeilen(text: str) -> dict[str, tuple[str, bool]]:
+    """ISBN -> (``data-filter``, verborgen) je Zeile der Übersicht."""
+    return {isbn: (arten, bool(verborgen)) for isbn, arten, verborgen in re.findall(
+        r'<tr data-isbn="(\d+)"[^>]*?data-filter="([^"]*)"( hidden)?', _haupttabelle(text))}
+
+
+def test_der_filter_der_uebersicht_steht_unter_dem_titel_und_in_der_url(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    """Politik nach dem Vorjahr aus Terra: ein Fach geht, IServ nennt es noch."""
+    _mustere_terra_aus(seiten, abgeglichen["mtime"], "Politik")
+    text = seiten.get("/buecherliste/uebersicht").text
+    leiste = text.split('id="uebersichtsfilter"')[1].split("</form>")[0]
+    assert [wort for wort in re.findall(r"> (\w[\w-]*)</label>", leiste)] == [
+        "Fachänderungen", "Jahrgangsänderungen", "Buchreihen", "IServ-Vergleich"]
+    assert "checked" not in leiste and "Zurück" not in text
+    zeilen = _filterzeilen(text)
+    # Politik geht ganz (Fach), in Erdkunde nur Jg. 5 (Jahrgang); IServ führt beides noch.
+    assert zeilen[TERRA] == ("fach jahrgang iserv", False)
+    assert zeilen[DEUTSCH] == ("", False) and zeilen[KAUF] == ("", False)
+    # Chemie heute ist nach dem Vorjahr ganz ausgemustert: die Buchreihe geht.
+    assert zeilen[ALT] == ("buchreihe iserv", False)
+    assert "/static/uebersichtsfilter.js" in text
+
+    # Gefiltert: nur, was für mindestens einen gewählten Filter zählt.
+    text = seiten.get("/buecherliste/uebersicht?filter=jahrgang&filter=fach").text
+    leiste = text.split('id="uebersichtsfilter"')[1].split("</form>")[0]
+    assert 'value="fach" autocomplete="off" checked' in leiste
+    assert 'value="jahrgang" autocomplete="off" checked' in leiste
+    assert 'value="iserv" autocomplete="off">' in leiste
+    zeilen = _filterzeilen(text)
+    assert not zeilen[TERRA][1] and zeilen[DEUTSCH][1] and zeilen[KAUF][1] and zeilen[ALT][1]
+    assert ">1 von 4 Buchreihen<" in leiste
+    assert 'id="filter-leer" hidden' in text
+
+    # Unbekanntes wird übergangen.
+    text = seiten.get("/buecherliste/uebersicht?filter=buchreihe&filter=quatsch").text
+    assert [isbn for isbn, (_, verborgen) in _filterzeilen(text).items() if not verborgen] \
+        == [ALT]
+    assert 'value="quatsch"' not in text
+
+
+def test_ohne_datei_hat_die_uebersicht_keinen_filter(seiten: TestClient) -> None:
+    _anmelden(seiten)
+    text = seiten.get("/buecherliste/uebersicht?filter=fach").text
+    assert 'id="uebersichtsfilter"' not in text and "data-filter" not in text
+    assert "uebersichtsfilter.js" not in text

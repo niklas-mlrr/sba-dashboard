@@ -14,10 +14,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import replace
-from typing import Any, cast
+from typing import Annotated, Any, cast
 from urllib.parse import quote
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
@@ -79,6 +79,7 @@ from ..buecherlisten import (
     liste_aus_datei,
     listen_aus_datei,
     ohne_vergleich,
+    passt_zum_filter,
     vergleiche_mit_iserv,
 )
 from ..druckauftrag import AUSWAHLFELD, Druckauftrag, Hinweis, waehle_druckgruppen
@@ -90,6 +91,8 @@ from ..zustand import zustand
 from .gemeinsam import aktuelle_einstellungen, vorlagen
 
 router = APIRouter()
+# Für die Vorlage der Übersicht: zeigt die Zeile, solange gefiltert wird?
+vorlagen.env.tests["passt_zum_filter"] = passt_zum_filter
 
 # Ansicht -> (Überschrift, Gruppierung aus IServ, Gruppierung aus der Datei).
 # Jahrgang hat keine Gruppierung, weil seine Zeilen die IServ-Listen selbst sind.
@@ -476,14 +479,28 @@ def aenderungen(request: Request, sortierung: str = "") -> Response:
     })
 
 
+# Die Filter der Übersicht in der Reihenfolge der Leiste (``Markierung.aenderungsarten``).
+_UEBERSICHTSFILTER = (("fach", "Fachänderungen"), ("jahrgang", "Jahrgangsänderungen"),
+                      ("buchreihe", "Buchreihen"), ("iserv", "IServ-Vergleich"))
+
+
 @router.get("/buecherliste/uebersicht")
-def gesamtuebersicht(request: Request) -> Response:
+def gesamtuebersicht(
+    request: Request, auswahl: Annotated[list[str] | None, Query(alias="filter")] = None,
+) -> Response:
     """Alle Buchreihen in einer Tabelle: Fach wie in der Verlags-, Verlag wie in der Fach-Ansicht.
 
     Steht vor ``/buecherliste/{ansicht}``, sonst hielte die „uebersicht“ für
     eine Ansicht. Fach- und Verlags-Ansicht sind Ausschnitte dieser Tabelle,
     gruppiert nach Fach oder Verlag; sie ist nur zu lesen und hat kein
     Druckmenü.
+
+    ``filter`` (mehrfach) zeigt nur Zeilen, die für mindestens einen der
+    gewählten Filter zählen. Er steht in der URL, damit Neuladen ihn behält
+    und ein neuer Aufruf über das Menü ohne ihn beginnt
+    (static/uebersichtsfilter.js hält die URL beim Umschalten nach). Filtern
+    lässt sich nur mit Datei; den IServ-Vergleich gibt es nur, wenn IServ das
+    Schuljahr kennt.
     """
     daten = _laden(request)
     if isinstance(daten, Response):
@@ -493,12 +510,15 @@ def gesamtuebersicht(request: Request) -> Response:
     buecher = alle_aus_datei(vergleich) if vergleich else alle_buecher(daten)
     if daten.in_iserv:
         buecher = _mit_inventar(request, buecher)
+    filterarten = [(art, wort) for art, wort in _UEBERSICHTSFILTER
+                   if art != "iserv" or daten.in_iserv] if vergleich else []
     return _seite(request, "buecherliste_gruppe.html", {
         "planung": planung, "ansicht": "uebersicht", "ansicht_name": "Übersicht",
         "schuljahr": daten.schuljahr, "in_iserv": daten.in_iserv,
         "anlegen": None if stand else _anlegen(request, daten.kennung, daten.schuljahr,
                                                daten.in_iserv),
-        "druckbar": False, "titel": "Übersicht",
+        "druckbar": False, "titel": "Übersicht", "filterarten": filterarten,
+        "filter": [art for art, _ in filterarten if art in (auswahl or ())],
         "gruppe": Gruppe(name="Übersicht", buecher=buecher),
     })
 

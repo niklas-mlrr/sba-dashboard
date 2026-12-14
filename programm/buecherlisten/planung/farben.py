@@ -114,6 +114,7 @@ ISERV = "iserv"
 
 JAHRGANG = "jahrgang"
 FACH = "fach"
+BUCHREIHE = "buchreihe"
 
 
 def geordnet(*mengen: Iterable[str]) -> tuple[str, ...]:
@@ -330,6 +331,34 @@ class Markierung:
                 if farbe not in farben:
                     farben.append(farbe)
         return tuple(farben)
+
+    @property
+    def aenderungsarten(self) -> tuple[str, ...]:
+        """Wofür die Zeile im Filter der Übersicht zählt (Verlags-Ansicht, mit Fach).
+
+        Die Planung von grob nach fein, jede Ebene ohne das, was die gröbere
+        schon sagt: ``buchreihe``, wenn die ganze Zeile hinterlegt ist
+        (:attr:`ganz`); sonst ``fach``, wenn ein Fach gefärbt ist (alle seine
+        Jahrgänge neu, weg oder abgelehnt), und ``jahrgang``, wenn ein Jahrgang
+        eines anderen Fachs eine Schriftfarbe hat. ``iserv`` unabhängig davon,
+        sobald irgendetwas markiert ist: die ganze Zeile, ein Feld, ein Fach
+        oder ein Jahrgang.
+        """
+        arten: list[str] = []
+        if self.ganz:
+            arten.append(BUCHREIHE)
+        else:
+            faecher = {teil.fach.text for teil in self.teilzeilen
+                       if teil.fach and (teil.fach.plan or teil.fach.grau)}
+            if faecher:
+                arten.append(FACH)
+            if any(wert.lesefarben for teil in self.teilzeilen
+                   if not (teil.fach and teil.fach.text in faecher) for wert in teil.werte):
+                arten.append(JAHRGANG)
+        if (self.zeile or self.felder_anders or any(wert.markierung for wert in self.werte)
+                or any(teil.fach.markierung for teil in self.teilzeilen if teil.fach)):
+            arten.append(ISERV)
+        return tuple(arten)
 
     def strich(self, schwerpunkt: str = PLANUNG) -> tuple[str, ...]:
         """Die Farben des Strichs vorn - die des Schwerpunkts der Ansicht."""

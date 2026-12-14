@@ -9,8 +9,12 @@ from __future__ import annotations
 from buecherlisten.planung import Buch, Buchplanung, Planungszeile
 from buecherlisten.planung.farben import (
     AUSMUSTERUNG,
+    BUCHREIHE,
     EINFUEHRUNG,
+    FACH,
     FEHLT,
+    ISERV,
+    JAHRGANG,
     STEHT_NOCH,
     verlag_markierung,
 )
@@ -179,3 +183,41 @@ def test_der_strich_vorn_liest_erst_das_fach_dann_die_jahrgaenge():
 def test_zeilenweite_werte_rechnet_ein_durchgang_ueber_alle_faecher():
     m = _m(_zeile("Mathe", 9), _zeile("Physik", 10), iserv=None)
     assert m.jahrgaenge == (9, 10) and not m.felder_anders and m.zeile == ""
+
+
+# ── Filter der Übersicht ─────────────────────────────────────────────────────
+
+
+def test_ohne_planung_und_ohne_abweichung_zaehlt_die_zeile_fuer_keinen_filter():
+    assert _m(_zeile("Mathe", 9), _zeile("Physik", 10)).aenderungsarten == ()
+    assert _m(_zeile("Mathe", 9), iserv=_iserv(("Mathe", 9))).aenderungsarten == ()
+
+
+def test_eine_ganz_neue_buchreihe_ist_nur_buchreihe():
+    m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Physik", 9, ab="2027/2028"))
+    assert m.ganz == EINFUEHRUNG
+    assert m.aenderungsarten == (BUCHREIHE,)
+
+
+def test_ein_ganz_gefaerbtes_fach_ist_fach_nicht_jahrgang():
+    m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Mathe", 10, ab="2027/2028"),
+           _zeile("Physik", 9))
+    assert m.aenderungsarten == (FACH,)
+
+
+def test_ein_einzelner_jahrgang_ist_jahrgang():
+    m = _m(_zeile("Mathe", 9), _zeile("Mathe", 10, ab="2027/2028"))
+    assert m.aenderungsarten == (JAHRGANG,)
+    # Beides in derselben Zeile: ein Fach ganz, in einem anderen ein Jahrgang.
+    m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Physik", 9), _zeile("Physik", 10,
+                                                                           nach="2026/2027"))
+    assert m.aenderungsarten == (FACH, JAHRGANG)
+
+
+def test_jede_markierung_aus_iserv_zaehlt_fuer_den_iserv_vergleich():
+    # Ein Fach, das IServ nicht nennt.
+    assert _m(_zeile("Mathe", 9), _zeile("Physik", 9),
+              iserv=_iserv(("Mathe", 9))).aenderungsarten == (ISERV,)
+    # Ein Jahrgang, der in IServ fehlt.
+    assert _m(_zeile("Mathe", 9), _zeile("Mathe", 10),
+              iserv=_iserv(("Mathe", 9))).aenderungsarten == (ISERV,)

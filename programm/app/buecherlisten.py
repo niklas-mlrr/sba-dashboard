@@ -31,7 +31,7 @@ Seiten IServ wie bisher.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any, Protocol
@@ -851,6 +851,18 @@ def alle_aus_datei(v: Vergleich) -> tuple[Buch, ...]:
     """
     return tuple(sorted((buch for gruppe in gruppen_nach_verlag_aus_datei(v)
                          for buch in gruppe.buecher), key=_verlag_reihenfolge))
+
+
+def passt_zum_filter(buch: Buch, auswahl: Iterable[str]) -> bool:
+    """Zählt die Zeile für mindestens einen gewählten Filter der Übersicht?
+
+    Ohne Auswahl passt jede; eine Zeile ohne Farben (ohne Datei) für keinen
+    Filter. Dieselbe Regel wie ``filterPasst`` in static/uebersichtsfilter.js.
+    """
+    gewaehlt = set(auswahl)
+    if not gewaehlt:
+        return True
+    return bool(buch.farben and gewaehlt & set(buch.farben.aenderungsarten))
 
 
 def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]]:

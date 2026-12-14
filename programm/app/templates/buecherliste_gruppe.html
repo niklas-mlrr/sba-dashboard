@@ -89,8 +89,22 @@
   {% endif %}
 </div>
 {% endif %}{% endblock %}
-{#- Die Übersicht ist selbst die ganze Tabelle: über ihr gibt es keine Auswahl. -#}
-{% block unter_ueberschrift %}{% if ansicht != "uebersicht" %}<p class="zurueck"><a href="/buecherliste/{{ ansicht }}">« Zurück zur Übersicht</a></p>{% endif %}{% endblock %}
+{#
+  Die Übersicht ist selbst die ganze Tabelle; wo sonst „Zurück“ steht, steht
+  bei ihr der Filter: angehakt zeigt sie nur Zeilen, die für mindestens einen
+  gewählten Filter zählen (``Markierung.aenderungsarten``, ``data-filter`` an
+  der Zeile). Ein GET-Formular: die Auswahl steht als ``?filter=…`` in der URL,
+  static/uebersichtsfilter.js filtert ohne Neuladen und hält die URL nach.
+#}
+{% block unter_ueberschrift %}{% if ansicht != "uebersicht" %}<p class="zurueck"><a href="/buecherliste/{{ ansicht }}">« Zurück zur Übersicht</a></p>
+{%- elif filterarten %}<form class="zurueck uebersichtsfilter" id="uebersichtsfilter" method="get" role="group" aria-label="Filter">
+  <span class="filter-titel">Nur zeigen:</span>
+  {%- for art, wort in filterarten %}
+  <label><input type="checkbox" name="filter" value="{{ art }}" autocomplete="off"{% if art in filter %} checked{% endif %}> {{ wort }}</label>
+  {%- endfor %}
+  <noscript><button type="submit" class="btn btn-default">Filtern</button></noscript>
+  <span class="filter-anzahl" id="filter-anzahl"{% if not filter %} hidden{% endif %}>{{ gruppe.buecher | select("passt_zum_filter", filter) | list | length }} von {{ gruppe.buecher | length }} Buchreihen</span>
+</form>{% endif %}{% endblock %}
 
 {% block kopfzeile %}
 <div id="buchplanung" data-schuljahr="{{ planung.schuljahr }}"
@@ -240,7 +254,10 @@
     {% if buch.art %}{% set klassen = klassen + ["zeile-" ~ buch.art] %}{% endif %}
     {% if buch.reihe %}{% set klassen = klassen + ["reihe-" ~ buch.reihe] %}{% endif %}
     {% endif %}
+    {#- In der Übersicht: wofür die Zeile im Filter zählt, und ob sie gerade passt. -#}
+    {% set filterbar = ansicht == "uebersicht" and buch.farben and filterarten %}
     <tr data-isbn="{{ buch.isbn }}"{% if klassen %} class="{{ klassen | join(' ') }}"{% endif %}
+      {%- if filterbar %} data-filter="{{ buch.farben.aenderungsarten | join(' ') }}"{% if buch is not passt_zum_filter(filter) %} hidden{% endif %}{% endif %}
       {%- if buch.farben %}{{ strich_attribute(buch.farben) }}{% endif %}{% if menue %}
       data-planung="aufklappen" data-fach="{{ fach or '' }}" role="button" tabindex="0"
       title="Buchreihe bearbeiten"{% endif %}>
@@ -278,6 +295,8 @@
 {% if planbar %}{% for buch in buecher if buch.isbn in planung.isbns %}{{ bp.planungsvorlage(planung, buch, fach) }}{% endfor %}{% endif %}
 {#- Die Verlags-Seite hat je Buchreihe der Datei das Buchmenü des Verlags. -#}
 {% if verlagsmenue %}{% for buch in buecher if buch.isbn in planung.isbns and buch.herkunft != "nur_iserv" %}{{ bp.verlagsvorlage(planung, buch) }}{% endfor %}{% endif %}
+{% if ansicht == "uebersicht" and filterarten %}<p class="filter-leer" id="filter-leer"
+  {%- if buecher | select("passt_zum_filter", filter) | list %} hidden{% endif %}>Keine Buchreihe passt zum Filter.</p>{% endif %}
 </div>
 {% endmacro %}
 {#
@@ -612,4 +631,5 @@
 {% block skripte %}<script src="/static/sortieren.js"></script>
 {% if liste and liste.paket %}<script src="/static/paketansicht.js"></script>{% endif %}
 <script src="/static/buchplanung.js"></script>
-{% if druckbar %}<script src="/static/druckmenue.js"></script>{% endif %}{% endblock %}
+{% if druckbar %}<script src="/static/druckmenue.js"></script>{% endif %}
+{% if filterarten %}<script src="/static/uebersichtsfilter.js"></script>{% endif %}{% endblock %}

@@ -1,0 +1,65 @@
+"""Der Filter der Übersicht aus app/static/uebersichtsfilter.js - über node, wenn es da ist.
+
+Geprüft werden die reinen Funktionen: welche Filter in der URL stehen, wie die
+URL nach einem Umschalten aussieht und welche Zeile stehen bleibt. Die Regel
+für die Zeilen ist dieselbe wie ``passt_zum_filter`` in app/buecherlisten.py.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SKRIPT = Path(__file__).resolve().parent.parent / "app" / "static" / "uebersichtsfilter.js"
+NODE = shutil.which("node")
+
+pytestmark = pytest.mark.skipif(NODE is None, reason="node ist nicht installiert")
+
+ALLE = ["fach", "jahrgang", "buchreihe", "iserv"]
+
+
+def _js(ausdruck: str) -> object:
+    programm = (f"const m = require({json.dumps(str(SKRIPT))});"
+                f"const r = (({ausdruck}))(m);"
+                "console.log(JSON.stringify(r));")
+    ausgabe = subprocess.run([NODE, "-e", programm], capture_output=True, encoding="utf-8",
+                             check=True, timeout=20)
+    return json.loads(ausgabe.stdout)
+
+
+@pytest.mark.parametrize(("suche", "erwartet"), [
+    ("", []),
+    ("?filter=iserv&filter=fach", ["fach", "iserv"]),
+    ("?filter=quatsch&filter=jahrgang&filter=jahrgang", ["jahrgang"]),
+])
+def test_die_filter_kommen_aus_der_url_in_der_reihenfolge_der_leiste(
+    suche: str, erwartet: list[str],
+) -> None:
+    assert _js(f"(m) => m.filterAusSuche({json.dumps(suche)}, {json.dumps(ALLE)})") == erwartet
+
+
+@pytest.mark.parametrize(("suche", "auswahl", "erwartet"), [
+    ("", ["fach", "iserv"], "?filter=fach&filter=iserv"),
+    ("?filter=fach", [], ""),
+    ("?x=1&filter=fach", ["buchreihe"], "?x=1&filter=buchreihe"),
+])
+def test_die_url_traegt_die_auswahl_und_behaelt_den_rest(
+    suche: str, auswahl: list[str], erwartet: str,
+) -> None:
+    assert _js(f"(m) => m.filterSuche({json.dumps(suche)}, {json.dumps(auswahl)})") == erwartet
+
+
+@pytest.mark.parametrize(("arten", "auswahl", "erwartet"), [
+    ([], [], True),
+    (["fach"], [], True),
+    ([], ["fach"], False),
+    (["fach", "iserv"], ["jahrgang", "iserv"], True),
+    (["buchreihe"], ["fach", "jahrgang"], False),
+])
+def test_eine_zeile_bleibt_wenn_sie_fuer_einen_gewaehlten_filter_zaehlt(
+    arten: list[str], auswahl: list[str], erwartet: bool,
+) -> None:
+    assert _js(f"(m) => m.filterPasst({json.dumps(arten)}, {json.dumps(auswahl)})") is erwartet

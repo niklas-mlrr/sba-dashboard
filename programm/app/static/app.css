@@ -1840,3 +1840,13 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
   .antrag-angaben dt { text-align: left; }
   .antrag-angaben dd { margin-bottom: 6px; }
 }
+
+/* Der Filter der Übersicht steht, wo sonst „« Zurück“ steht (.zurueck). */
+.uebersichtsfilter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.uebersichtsfilter label { display: inline-flex; align-items: center; gap: 4px; margin: 0;
+  font-weight: 400; cursor: pointer; }
+.uebersichtsfilter input { margin: 0; cursor: pointer; }
+.uebersichtsfilter .filter-titel { font-weight: 600; }
+.uebersichtsfilter .filter-anzahl { color: #777; }
+.filter-leer { margin: 10px 0; color: #777; }
+.uebersichtsfilter [hidden], .filter-leer[hidden], .iserv-tabelle tr[hidden] { display: none !important; }
