@@ -2,8 +2,21 @@
 {% import "_buchplanung.html" as bp with context %}
 {% block titel %}Bücherliste nach {{ ansicht_name }} — SBA-Dashboard{% endblock %}
 {% block seitenklasse %}seite-voll{% endblock %}
+{#
+  Die Fachübersicht färbt wie die Bücherlisten, sobald die Fächer aus der
+  Datei kommen (``gruppe.farben``, eine ``Fachmarkierung`` aus
+  buecherlisten/planung/farben.py): der Strich vorn sammelt die Farben der
+  Buchreihen des Fachs, der Hintergrund steht, wenn jede Buchreihe als Ganzes
+  neu oder weg ist (ein Fach ohne Buchreihe ist neu), und die Markierung am
+  Namen sagt, dass in IServ etwas einzutragen (blau) oder zu entfernen (rot)
+  ist - der Tooltip zählt die Buchreihen. Dazu die Legende mit dem Häkchen
+  „IServ-Vergleich“ wie auf den Fach-Seiten.
+#}
+{% set mit_legende = ansicht == "fach" and planung.mtime is not none
+   and gruppen | selectattr("farben") | list %}
 {# Kopf wie bei IServ (app.css, .listenkopf): Knöpfe oben bündig rechts, Strich darunter. #}
-{% block kopfklasse %} listenkopf{% endblock %}
+{% block kopfklasse %} listenkopf{% if mit_legende %} mit-mitte{% endif %}{% endblock %}
+{% block kopfmitte %}{% if mit_legende %}{% include "_farblegende.html" %}{% endif %}{% endblock %}
 {% block ueberschrift %}Bücherliste nach {{ ansicht_name }}{% endblock %}
 {#
   „Fach hinzufügen“ (Vorgabe vom 2026-12-05) grün wie „Liste hinzufügen“ bei
@@ -43,7 +56,7 @@
 #}
 {% block inhalt %}
 <div class="tabellenrahmen">
-<table class="iserv-tabelle sortierbar">
+<table class="iserv-tabelle sortierbar{% if mit_legende %} fach-tabelle{% endif %}">
   {% if ansicht == "jahrgang" %}
   <thead>
     <tr>
@@ -82,8 +95,13 @@
   </thead>
   <tbody>
     {% for gruppe in gruppen %}
-    <tr>
-      <td><a href="/buecherliste/{{ ansicht }}/{{ gruppe.name|urlencode }}">{{ gruppe.name }}</a></td>
+    {% set f = gruppe.farben if ansicht == "fach" and planung.mtime is not none else none %}
+    {% set klassen = (f.strich_klassen | list + ["ganz-" ~ f.ganz if f.ganz else ""]) | select | list if f else [] %}
+    <tr{% if klassen %} class="{{ klassen | join(' ') }}"{% endif %}
+      {%- if f and f.strich_stil() %} style="--strich: {{ f.strich_stil() }}"{% endif %}>
+      <td><a href="/buecherliste/{{ ansicht }}/{{ gruppe.name|urlencode }}"{% if f and f.hinweis %} title="{{ f.hinweis }}"{% endif %}>
+        {%- if f and f.markierung %}<span class="markierung markierung-{{ f.markierung }}">{{ gruppe.name }}</span>
+        {%- else %}{{ gruppe.name }}{% endif %}</a></td>
       {% if ansicht == "fach" %}<td>{{ bp.fachlabel(planung, gruppe.name) }}</td>{% endif %}
     </tr>
     {% endfor %}

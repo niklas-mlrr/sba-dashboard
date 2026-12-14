@@ -60,8 +60,10 @@ from buecherlisten.planung import (
 )
 from buecherlisten.planung import Buch as PlanBuch
 from buecherlisten.planung.farben import (
+    Fachmarkierung,
     Markierung,
     entschiedener_stand,
+    fach_markierung,
     im_fach,
     markierung,
     ohne_abgelehnte_ausmusterungen,
@@ -265,10 +267,15 @@ class Liste:
 
 @dataclass(frozen=True)
 class Gruppe:
-    """Eine Zeile der Übersicht nach Fach oder Verlag."""
+    """Eine Zeile der Übersicht nach Fach oder Verlag.
+
+    ``farben`` färbt die Zeile der Fachübersicht, sobald die Gruppe aus der
+    Datei kommt (:func:`gruppen_nach_fach_aus_datei`).
+    """
 
     name: str
     buecher: tuple[Buch, ...]
+    farben: Fachmarkierung | None = None
 
 
 @dataclass(frozen=True)
@@ -748,7 +755,8 @@ def gruppen_nach_fach_aus_datei(v: Vergleich) -> tuple[Gruppe, ...]:
     Schuljahr nur in IServ, jedes Feld. Ein Planungsmenü haben sie nicht.
 
     Ein Fach ohne Buchreihe (``Buchplanung.leere_faecher``, „Fach
-    hinzufügen“) ist eine Gruppe ohne Bücher.
+    hinzufügen“) ist eine Gruppe ohne Bücher. Jede Gruppe trägt die Farben
+    ihrer Zeile in der Fachübersicht (:func:`fach_markierung`).
     """
     zeilen: dict[str, dict[str, Buch]] = {}
     gezeigt: set[tuple[str, str]] = set()
@@ -779,8 +787,12 @@ def gruppen_nach_fach_aus_datei(v: Vergleich) -> tuple[Gruppe, ...]:
     # Ein Fach ohne Buchreihe („Fach hinzufügen“) steht mit leerer Liste da.
     for leer in v.planung.leere_faecher:
         zeilen.setdefault(leer.fach, {})
-    return tuple(Gruppe(name=name, buecher=tuple(sorted(je_isbn.values(), key=_fach_reihenfolge)))
-                 for name, je_isbn in sorted(zeilen.items(), key=lambda e: e[0].casefold()))
+    gruppen = []
+    for name, je_isbn in sorted(zeilen.items(), key=lambda e: e[0].casefold()):
+        buecher = tuple(sorted(je_isbn.values(), key=_fach_reihenfolge))
+        gruppen.append(Gruppe(name=name, buecher=buecher, farben=fach_markierung(
+            buch.farben for buch in buecher if buch.farben)))
+    return tuple(gruppen)
 
 
 def _verlag_reihenfolge(buch: Buch) -> tuple[Any, ...]:

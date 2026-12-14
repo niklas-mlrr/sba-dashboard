@@ -863,6 +863,25 @@ dort die Bestätigung oder das Warten auf Rücklauf ohne Rückfrage
 geändert (`vorher`), antwortet der Server mit 409, und die Seite lädt neu - ein
 Menü „Unterschiede“ wie im Fach gibt es hier nicht.
 
+## Die Fachübersicht (Vorgabe vom 2026-12-14)
+
+Die Liste der Fächer (`/buecherliste/fach`) färbt mit Datei wie die
+Bücherlisten, je Fach zusammengefasst aus den Zeilen seiner Fach-Seite
+(`fach_markierung`), ohne eigene Regeln:
+
+- **Strich vorn:** jede Planungsfarbe, die eine Buchreihe des Fachs im Strich
+  hat, einmal, in der Reihenfolge der Fach-Seite; gelb daneben, wenn bei einer
+  Buchreihe ein Feld in IServ anders lautet.
+- **Hintergrund:** nur, wenn jede Buchreihe des Fachs als Ganzes dieselbe
+  Farbe hat (ganz neu, ganz weg, abgelehnt). Ein Fach ohne Buchreihe steht nur
+  in der Datei und ist blau hinterlegt.
+- **Markierung am Namen:** rot, wenn in IServ an einer Buchreihe etwas zu
+  entfernen ist, sonst blau, wenn etwas fehlt. Der Tooltip zählt die
+  Buchreihen je Art (einzutragen, zu entfernen, anders).
+
+Die Legende und das Häkchen „IServ-Vergleich“ sind dieselben wie auf der
+Fach-Seite; ohne Häkchen sind Markierung und gelber Strich aus.
+
 ## Verfügbarkeit beim Verlag: Erscheinen und Auslaufen
 
 Auf `Buchreihen` stehen hinter der Bemerkung `Einführung` (das Schuljahr, zu

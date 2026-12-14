@@ -803,7 +803,7 @@ def test_nur_der_iserv_vergleich_ist_abschaltbar_und_nach_dem_start_aus(
     assert "body:not(.iserv-vergleich) .fach-tabelle tr.strich-gelb" in css
 
 
-@pytest.mark.parametrize("pfad", ["/buecherliste/verlag", "/buecherliste/fach",
+@pytest.mark.parametrize("pfad", ["/buecherliste/verlag",
                                   "/buecherliste/jahrgang", "/buecherliste/jahrgang/5"])
 def test_farblegende_nur_auf_den_seiten_eines_fachs_oder_verlags(
     seiten: TestClient, abgeglichen: dict, pfad: str,
@@ -813,7 +813,8 @@ def test_farblegende_nur_auf_den_seiten_eines_fachs_oder_verlags(
     assert "mit-mitte" not in text
 
 
-@pytest.mark.parametrize("pfad", ["/buecherliste/fach/Deutsch", "/buecherliste/verlag/Klett"])
+@pytest.mark.parametrize("pfad", ["/buecherliste/fach/Deutsch", "/buecherliste/verlag/Klett",
+                                  "/buecherliste/fach"])
 def test_die_farblegende_steht_auf_der_seite_eines_fachs_und_eines_verlags(
     seiten: TestClient, abgeglichen: dict, pfad: str,
 ) -> None:
@@ -821,6 +822,48 @@ def test_die_farblegende_steht_auf_der_seite_eines_fachs_und_eines_verlags(
     assert 'class="kopfmitte farblegende"' in text
     kopf = "Jahrgang" if "fach" in pfad else "Fach, Jahrgang"
     assert f'<div class="farblegende-kopf">{kopf}</div>' in text
+
+
+def _fachzeile(text: str, fach: str) -> str:
+    """Die Zeile eines Fachs in der Fachübersicht, ab ``<tr``."""
+    tabelle = text.split("<tbody>")[1].split("</tbody>")[0]
+    return next(zeile for zeile in tabelle.split("<tr")[1:]
+                if f'href="/buecherliste/fach/{fach}"' in zeile)
+
+
+def test_die_fachuebersicht_faerbt_wie_die_buecherlisten(
+    seiten: TestClient, abgeglichen: dict, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Je Fach zusammengefasst, was seine Buchreihen zeigen (``fach_markierung``)."""
+    _mustere_terra_aus(seiten, abgeglichen["mtime"], "Erdkunde")
+    assert _fach_neu(seiten, "Musik").status_code == 200
+    _iserv_aendern(monkeypatch, 5, [
+        (DEUTSCH, "Deutschbuch 5", ["Deutsch"], "Cornelsen", 24.0, True),
+        (KAUF, "Wörterbuch Latein", ["Latein"], "Langenscheidt", 19.9, False)])
+    text = seiten.get("/buecherliste/fach").text
+    assert '<table class="iserv-tabelle sortierbar fach-tabelle">' in text
+    # Terra läuft in Erdkunde aus: roter Strich wie in der Buchzeile, und weil
+    # IServ Jg. 5 schon entfernt hat, ist dort etwas einzutragen (blau).
+    erdkunde = _fachzeile(text, "Erdkunde")
+    assert erdkunde.startswith(' class="strich" style="--strich: var(--ausmusterung-strich)">')
+    assert ('title="1 Buchreihe in IServ einzutragen"><span class="markierung '
+            'markierung-einfuehrung">Erdkunde</span></a>') in erdkunde
+    # Ein anderer Preis in IServ: nur der gelbe Strich, der Name bleibt.
+    deutsch = _fachzeile(text, "Deutsch")
+    assert deutsch.startswith(' class="strich-gelb">')
+    assert 'title="1 Buchreihe in IServ anders">Deutsch</a>' in deutsch
+    # Ein Fach ohne Buchreihe gibt es nur in der Datei: neu, blau hinterlegt.
+    assert _fachzeile(text, "Musik").startswith(' class="ganz-einfuehrung">')
+    # Was mit IServ übereinstimmt, bleibt ungefärbt.
+    assert _fachzeile(text, "Latein").startswith(">")
+
+
+def test_ohne_datei_faerbt_die_fachuebersicht_nicht(seiten: TestClient) -> None:
+    _anmelden(seiten)
+    text = seiten.get("/buecherliste/fach").text
+    tabelle = text.split("<tbody>")[1].split("</tbody>")[0]
+    assert "strich" not in tabelle and "ganz-" not in tabelle and "markierung" not in tabelle
+    assert "farblegende" not in text and "fach-tabelle" not in text
 
 
 def test_ohne_datei_keine_farblegende(seiten: TestClient) -> None:
