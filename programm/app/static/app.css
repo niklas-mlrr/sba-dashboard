@@ -1881,7 +1881,10 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
   top: 0;
   left: 0;
   z-index: 1060;
-  max-width: 276px;
+  /* Bootstrap: max-width 276px. Hier so breit wie der Text, damit die Zeilen
+     nicht umbrechen - erst am Fensterrand (RAND in tooltip.js, je 5px). */
+  width: max-content;
+  max-width: calc(100vw - 10px);
   padding: 1px;
   font-family: var(--iserv-schrift);
   font-size: 14px;
