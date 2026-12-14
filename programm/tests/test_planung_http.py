@@ -813,9 +813,10 @@ def test_nur_der_iserv_vergleich_ist_abschaltbar_und_nach_dem_start_aus(
 def test_uebersicht_markiert_nur_was_der_reiter_zeigt(
     seiten: TestClient, abgeglichen: dict, suche: str, markiert: list[str],
 ) -> None:
-    """Auf der Übersicht trägt jede Gruppe der Legende einen Haken, der nur
-    anzeigt, was der Reiter markiert; bei „Alle“ alles. Die Markierungen der
-    Tabelle schalten Klassen am ``body`` (static/app.css)."""
+    """Auf der Übersicht trägt jede Gruppe der Legende einen Haken, den der
+    Reiter so setzt, wie er markiert (bei „Alle“ alles); umschalten lässt er
+    sich danach trotzdem. Die Markierungen der Tabelle schalten Klassen am
+    ``body`` (static/app.css, static/uebersichtsfilter.js)."""
     text = seiten.get("/buecherliste/uebersicht" + suche).text
     assert f'<body class="uebersicht-markierung {" ".join(markiert)}">' in text
     legende = text[text.index('class="kopfmitte farblegende"'):text.index("</header>")]
@@ -824,6 +825,10 @@ def test_uebersicht_markiert_nur_was_der_reiter_zeigt(
     assert haken == [(k, " checked" if k in markiert else "")
                      for k in ("zeigt-planung", "zeigt-buchreihe", "iserv-vergleich")]
     assert 'id="iserv-vergleich"' not in text
+    # Anklickbar: im Label, nicht gesperrt.
+    assert legende.count('<label class="farblegende-kopf farblegende-schalter"><input type="checkbox" '
+                         'class="farblegende-haken"') == 3
+    assert "disabled" not in legende
     assert 'data-filter="buchreihe" data-markiert="zeigt-buchreihe"' in _filterleiste(text)
 
 
@@ -3100,7 +3105,8 @@ def test_uebersicht_zeigt_jede_buchreihe_in_einer_tabelle(
     assert tabelle.count(f'data-isbn="{TERRA}"') == 1
     assert ">Erdkunde<" in _zeile_von(tabelle, TERRA) and ">Politik<" in _zeile_von(tabelle, TERRA)
     # Farblegende wie beim Verlag; nur lesen, kein Druck, kein Zurück.
-    assert re.search(r'<div class="farblegende-kopf"><input[^>]*> Fach, Jahrgang</div>', text)
+    assert re.search(r'<label class="farblegende-kopf farblegende-schalter"><input[^>]*> '
+                     r'Fach, Jahrgang</label>', text)
     assert 'data-planung="aufklappen"' not in tabelle
     assert 'id="druck-oeffnen"' not in text
     assert "Zurück zur Übersicht" not in text

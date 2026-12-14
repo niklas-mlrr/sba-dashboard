@@ -7,20 +7,24 @@
   Strich vorn bündig am linken Rand (Farbe wie die Schrift); Antragskästen
   stehen bewusst nicht darin.
 #}
-{#- Der Haken der Übersicht: nur Anzeige, gesetzt, wenn ``klasse`` markiert ist. -#}
-{% macro haken(klasse) -%}
-{%- if ansicht == "uebersicht" %}<input type="checkbox" class="farblegende-haken" data-markierung="{{ klasse }}" tabindex="-1" aria-disabled="true" autocomplete="off"{% if klasse in markiert %} checked{% endif %}> {% endif -%}
+{#- Der Kopf einer Gruppe; auf der Übersicht mit Haken, gesetzt, wenn ``klasse`` markiert ist. -#}
+{% macro kopf(klasse, text) -%}
+{%- if ansicht == "uebersicht" -%}
+<label class="farblegende-kopf farblegende-schalter"><input type="checkbox" class="farblegende-haken" data-markierung="{{ klasse }}" autocomplete="off"{% if klasse in markiert %} checked{% endif %}> {{ text }}</label>
+{%- else -%}
+<div class="farblegende-kopf">{{ text }}</div>
+{%- endif -%}
 {%- endmacro %}
 <div class="kopfmitte farblegende" role="note" aria-label="Legende der Farben">
   <div class="farblegende-gruppe farblegende-jahrgang">
-    <div class="farblegende-kopf">{{ haken("zeigt-planung") }}{{ "Jahrgang" if ansicht == "fach" else "Fach, Jahrgang" }}</div>
+    {{ kopf("zeigt-planung", "Jahrgang" if ansicht == "fach" else "Fach, Jahrgang") }}
     <div><span class="muster strich-einfuehrung"><span class="schrift-einfuehrung">7</span></span> Einführung</div>
     {#- Eine Zeile für beide Rot: erst normal, dann durchgestrichen (nach Vorjahr). -#}
     <div><span class="muster strich-ausmusterung"><span class="schrift-ausmusterung">7</span> <span class="schrift-ausmusterung durch">7</span></span> Ausmusterung (nach Vorjahr)</div>
     <div><span class="muster strich-grau"><span class="schrift-grau">7</span></span> Einführung abgelehnt</div>
   </div>
   <div class="farblegende-gruppe farblegende-buchreihe">
-    <div class="farblegende-kopf">{{ haken("zeigt-buchreihe") }}Buchreihe</div>
+    {{ kopf("zeigt-buchreihe", "Buchreihe") }}
     <div class="flaeche ganz-einfuehrung">Einführung</div>
     <div class="flaeche ganz-ausmusterung">Ausmusterung</div>
     <div class="flaeche ganz-grau">Einführung abgelehnt</div>
@@ -36,14 +40,15 @@
       gesetzt wurde, bis zum nächsten Start (Entscheidung 2026-12-04,
       ``programmstart`` in app/api/gemeinsam.py, static/buchplanung.js,
       ``iserv-vergleich`` in static/app.css). Auf der Übersicht trägt jede der
-      drei Gruppen einen Haken, der nur anzeigt, was der gewählte Reiter
-      markiert (``haken``; static/uebersichtsfilter.js setzt ihn um). -#}
+      drei Gruppen einen Haken (``kopf``): ein Reiter setzt sie so, wie er
+      markiert, danach lässt sich jeder einzeln umschalten, bis zum nächsten
+      Reiter (static/uebersichtsfilter.js). -#}
   {% if in_iserv %}
   <div class="farblegende-gruppe farblegende-iserv">
     <div class="farblegende-spalten">
       <div>
         {% if ansicht == "uebersicht" -%}
-        <div class="farblegende-kopf">{{ haken("iserv-vergleich") }}IServ-Vergleich für {{ planung.planungsjahr }}</div>
+        {{ kopf("iserv-vergleich", "IServ-Vergleich für " ~ planung.planungsjahr) }}
         {%- else -%}
         <label class="farblegende-kopf farblegende-schalter"><input type="checkbox" id="iserv-vergleich" autocomplete="off" data-programmstart="{{ programmstart }}"> IServ-Vergleich für {{ planung.planungsjahr }}</label>
         {%- endif %}

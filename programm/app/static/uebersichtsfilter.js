@@ -5,8 +5,9 @@
 // iserv; `Markierung.aenderungsarten`); es bleiben die Zeilen, die für den
 // gewählten zählen. „Alle“ (`data-filter=""`) zeigt jede Zeile. Markiert wird
 // nur, was zum Reiter gehört: sein `data-markiert` ist eine Klasse am `body`
-// (static/app.css), die Haken der Legende (`data-markierung`) zeigen sie an;
-// bei „Alle“ jede. Die Auswahl steht als `?filter=…` in der URL - so behält
+// (static/app.css), die Haken der Legende (`data-markierung`) werden so
+// gesetzt; bei „Alle“ jede. Danach schaltet jeder Haken seine Markierung
+// einzeln um, bis zum nächsten Reiter; in der URL steht das nicht. Die Auswahl steht als `?filter=…` in der URL - so behält
 // Neuladen sie, und ein neuer Aufruf über das Menü beginnt ohne. Den
 // Anfangszustand rendert der Server (`passt_zum_filter`, `markiert`).
 
@@ -89,6 +90,11 @@ if (typeof document !== "undefined") {
       window.dispatchEvent(new Event("resize"));
     }
 
+    for (const kasten of haken) {
+      kasten.addEventListener("change", () => {
+        document.body.classList.toggle(kasten.dataset.markierung, kasten.checked);
+      });
+    }
     for (const knopf of knoepfe) {
       knopf.addEventListener("click", (ereignis) => {
         ereignis.preventDefault();
