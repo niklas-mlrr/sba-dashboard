@@ -1841,12 +1841,29 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
   .antrag-angaben dd { margin-bottom: 6px; }
 }
 
-/* Der Filter der Übersicht steht, wo sonst „« Zurück“ steht (.zurueck). */
-.uebersichtsfilter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-.uebersichtsfilter label { display: inline-flex; align-items: center; gap: 4px; margin: 0;
-  font-weight: 400; cursor: pointer; }
-.uebersichtsfilter input { margin: 0; cursor: pointer; }
-.uebersichtsfilter .filter-titel { font-weight: 600; }
-.uebersichtsfilter .filter-anzahl { color: #777; }
+/* Der Filter der Übersicht: Reiter wie bei IServ unter „Anmeldungen“
+   (Bootstrap 3.3.7 .nav.nav-tabs und .badge, Werte aus dessen bootstrap.css;
+   Bootstrap selbst wird nicht geladen). Mehrere Reiter können aktiv sein. */
+.nav { padding-left: 0; margin-bottom: 0; list-style: none; }
+.nav::before, .nav::after { display: table; content: " "; }
+.nav::after { clear: both; }
+.nav > li { position: relative; display: block; }
+.nav > li > a { position: relative; display: block; padding: 10px 15px; color: #337ab7; text-decoration: none; }
+.nav > li > a:hover, .nav > li > a:focus { text-decoration: none; background-color: #eee; }
+.nav-tabs { border-bottom: 1px solid #ddd; }
+.nav-tabs > li { float: left; margin-bottom: -1px; }
+.nav-tabs > li > a { margin-right: 2px; line-height: 1.42857143; border: 1px solid transparent; border-radius: 4px 4px 0 0; }
+.nav-tabs > li > a:hover { border-color: #eee #eee #ddd; }
+.nav-tabs > li.active > a, .nav-tabs > li.active > a:hover, .nav-tabs > li.active > a:focus {
+  color: #555; background-color: #fff; border: 1px solid #ddd; border-bottom-color: transparent;
+}
+/* Anders als bei IServ lässt sich ein aktiver Reiter wieder abwählen: Hand statt Pfeil. */
+.reiterfilter .nav-tabs > li.active > a { cursor: pointer; }
+.badge {
+  position: relative; top: -1px; display: inline-block; min-width: 10px; padding: 3px 7px;
+  font-size: 12px; font-weight: 700; line-height: 1; color: #fff; text-align: center;
+  white-space: nowrap; vertical-align: middle; background-color: #777; border-radius: 10px;
+}
+.reiterfilter { margin-bottom: 10px; }
 .filter-leer { margin: 10px 0; color: #777; }
-.uebersichtsfilter [hidden], .filter-leer[hidden], .iserv-tabelle tr[hidden] { display: none !important; }
+.filter-leer[hidden], .iserv-tabelle tr[hidden] { display: none !important; }

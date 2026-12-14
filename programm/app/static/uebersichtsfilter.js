@@ -1,12 +1,13 @@
 // Filter der Bücherlisten-Übersicht (buecherliste_gruppe.html, #uebersichtsfilter).
 //
-// Jede Zeile nennt in `data-filter`, wofür sie zählt (fach, jahrgang,
-// buchreihe, iserv; `Markierung.aenderungsarten`). Angehakte Filter ergänzen
-// sich: eine Zeile bleibt, wenn sie für mindestens einen zählt; ohne Haken
-// bleiben alle. Die Auswahl steht als `?filter=…&filter=…` in der URL - so
-// behält Neuladen sie, und ein neuer Aufruf über das Menü beginnt ohne. Der
-// Server rendert den Anfangszustand selbst (`passt_zum_filter`); dieses
-// Skript filtert beim Umschalten ohne Neuladen und schreibt die URL nach.
+// Reiter wie bei IServ unter „Anmeldungen“, nur lassen sich mehrere
+// wählen. Jede Zeile nennt in `data-filter`, wofür sie zählt (fach,
+// jahrgang, buchreihe, iserv; `Markierung.aenderungsarten`); gedrückte
+// Filter ergänzen sich: eine Zeile bleibt, wenn sie für mindestens einen
+// zählt. „Alle“ (`data-filter=""`) hebt die Auswahl auf und ist gedrückt,
+// solange nichts gewählt ist. Die Auswahl steht als `?filter=…&filter=…` in
+// der URL - so behält Neuladen sie, und ein neuer Aufruf über das Menü
+// beginnt ohne. Den Anfangszustand rendert der Server (`passt_zum_filter`).
 
 // Die gültigen Filter aus der Suche der URL, in der Reihenfolge von `erlaubt`.
 function filterAusSuche(suche, erlaubt) {
@@ -28,30 +29,40 @@ function filterPasst(arten, auswahl) {
   return auswahl.length === 0 || auswahl.some((art) => arten.includes(art));
 }
 
+// Die Auswahl nach einem Klick: „Alle“ (leere Art) leert sie, sonst wird die
+// Art umgeschaltet; die Reihenfolge bleibt die von `erlaubt`.
+function filterUmschalten(auswahl, art, erlaubt) {
+  if (!art) return [];
+  const neu = auswahl.includes(art) ? auswahl.filter((a) => a !== art) : [...auswahl, art];
+  return erlaubt.filter((a) => neu.includes(a));
+}
+
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { filterAusSuche, filterSuche, filterPasst };
+  module.exports = { filterAusSuche, filterSuche, filterPasst, filterUmschalten };
 }
 
 if (typeof document !== "undefined") {
   (function () {
-    const formular = document.getElementById("uebersichtsfilter");
-    if (!formular) return;
-    const kaestchen = Array.from(formular.querySelectorAll('input[name="filter"]'));
-    const erlaubt = kaestchen.map((k) => k.value);
-    const anzahl = document.getElementById("filter-anzahl");
+    const leiste = document.getElementById("uebersichtsfilter");
+    if (!leiste) return;
+    const knoepfe = Array.from(leiste.querySelectorAll("[data-filter]"));
+    const erlaubt = knoepfe.map((k) => k.dataset.filter).filter(Boolean);
     const leer = document.getElementById("filter-leer");
+    let auswahl = filterAusSuche(window.location.search, erlaubt);
 
     function anwenden() {
-      const auswahl = kaestchen.filter((k) => k.checked).map((k) => k.value);
-      const zeilen = Array.from(document.querySelectorAll("tr[data-filter]"));
+      for (const knopf of knoepfe) {
+        const art = knopf.dataset.filter;
+        const gedrueckt = art ? auswahl.includes(art) : auswahl.length === 0;
+        knopf.setAttribute("aria-pressed", String(gedrueckt));
+        knopf.parentElement.classList.toggle("active", gedrueckt);
+      }
       let sichtbar = 0;
-      for (const zeile of zeilen) {
+      for (const zeile of document.querySelectorAll("tr[data-filter]")) {
         const passt = filterPasst(zeile.dataset.filter.split(" ").filter(Boolean), auswahl);
         zeile.hidden = !passt;
         if (passt) sichtbar += 1;
       }
-      anzahl.textContent = `${sichtbar} von ${zeilen.length} Buchreihen`;
-      anzahl.hidden = auswahl.length === 0;
       if (leer) leer.hidden = sichtbar > 0;
       const url = window.location.pathname + filterSuche(window.location.search, auswahl)
         + window.location.hash;
@@ -61,11 +72,13 @@ if (typeof document !== "undefined") {
       window.dispatchEvent(new Event("resize"));
     }
 
-    // Die URL gilt, nicht was der Browser beim Neuladen im Formular behält.
-    const ausUrl = filterAusSuche(window.location.search, erlaubt);
-    for (const k of kaestchen) k.checked = ausUrl.includes(k.value);
-    formular.addEventListener("change", anwenden);
-    formular.addEventListener("submit", (ereignis) => ereignis.preventDefault());
+    for (const knopf of knoepfe) {
+      knopf.addEventListener("click", (ereignis) => {
+        ereignis.preventDefault();
+        auswahl = filterUmschalten(auswahl, knopf.dataset.filter, erlaubt);
+        anwenden();
+      });
+    }
     anwenden();
   })();
 }

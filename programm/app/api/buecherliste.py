@@ -519,6 +519,8 @@ def gesamtuebersicht(
                                                daten.in_iserv),
         "druckbar": False, "titel": "Übersicht", "filterarten": filterarten,
         "filter": [art for art, _ in filterarten if art in (auswahl or ())],
+        "filterzahlen": {art: sum(1 for buch in buecher if passt_zum_filter(buch, (art,)))
+                         for art, _ in filterarten},
         "gruppe": Gruppe(name="Übersicht", buecher=buecher),
     })
 

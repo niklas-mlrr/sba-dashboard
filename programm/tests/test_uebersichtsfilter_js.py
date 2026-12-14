@@ -63,3 +63,17 @@ def test_eine_zeile_bleibt_wenn_sie_fuer_einen_gewaehlten_filter_zaehlt(
     arten: list[str], auswahl: list[str], erwartet: bool,
 ) -> None:
     assert _js(f"(m) => m.filterPasst({json.dumps(arten)}, {json.dumps(auswahl)})") is erwartet
+
+
+@pytest.mark.parametrize(("auswahl", "art", "erwartet"), [
+    ([], "iserv", ["iserv"]),
+    (["iserv"], "fach", ["fach", "iserv"]),
+    (["fach", "iserv"], "fach", ["iserv"]),
+    (["fach", "iserv"], "", []),
+])
+def test_ein_klick_schaltet_um_und_alle_hebt_die_auswahl_auf(
+    auswahl: list[str], art: str, erwartet: list[str],
+) -> None:
+    ausdruck = (f"(m) => m.filterUmschalten({json.dumps(auswahl)}, {json.dumps(art)}, "
+                f"{json.dumps(ALLE)})")
+    assert _js(ausdruck) == erwartet
