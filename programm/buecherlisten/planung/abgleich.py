@@ -138,6 +138,7 @@ def zusammenfuehren(vorher: Buchplanung | None, schnappschuss: Schnappschuss) ->
         ruecklagen=alt.ruecklagen,
         warnungen=tuple(schnappschuss.warnungen),
         leere_faecher=alt.leere_faecher,
+        verfuegbarkeiten=alt.verfuegbarkeiten,
     )
 
 
@@ -685,6 +686,7 @@ def _ohne_verwaiste(stand: Buchplanung, isbn: str) -> Buchplanung:
         buecher=tuple(b for b in stand.buecher if b.isbn != isbn),
         bemerkungen=tuple(b for b in stand.bemerkungen if b.isbn != isbn),
         ruecklagen=tuple(r for r in stand.ruecklagen if r.isbn != isbn),
+        verfuegbarkeiten=tuple(v for v in stand.verfuegbarkeiten if v.isbn != isbn),
     )
 
 
@@ -831,6 +833,8 @@ def ersetze_isbn(stand: Buchplanung, *, alt: str, neu: str) -> Buchplanung:
         ruecklagen=tuple(replace(r, isbn=isbn) if r.isbn == alt else r for r in stand.ruecklagen),
         bemerkungen=tuple(replace(b, isbn=isbn) if b.isbn == alt else b
                           for b in stand.bemerkungen),
+        verfuegbarkeiten=tuple(replace(v, isbn=isbn) if v.isbn == alt else v
+                               for v in stand.verfuegbarkeiten),
     )
 
 

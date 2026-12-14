@@ -182,12 +182,16 @@
 {#
   Die Verlags-Seite wird wie die Fach-Seite gefärbt, sobald es die Datei gibt
   und die Zeilen aus ihr kommen (``buch.farben``): dann steht das Fach in einer
-  eigenen Spalte mit Teilzeilen je (Fach, leihbar) (``verlagzeile``). Lesen
-  lässt sie sich nur, planen nicht (``planbar`` bleibt dem Fach).
+  eigenen Spalte mit Teilzeilen je (Fach, leihbar) (``verlagzeile``). Ein
+  Klick auf eine Buchreihe öffnet das Buchmenü des Verlags (``verlagsvorlage``):
+  ihre Angaben und, ab wann und bis wann es sie gibt. Jahrgänge und Rücklagen
+  plant weiter das Fach (``planbar`` bleibt ihm).
 #}
 {% set verlagsicht = ansicht in ("verlag", "uebersicht") and planung.mtime is not none
    and (not buecher or buecher[0].farben) %}
 {% set ebenen = planbar or verlagsicht %}
+{#- Das Buchmenü des Verlags gibt es nur auf der Verlags-Seite; die Übersicht bleibt zum Lesen. -#}
+{% set verlagsmenue = verlagsicht and ansicht == "verlag" %}
 {#
   Die Spalte "Rücklagen" steht hinter "Leihbar" - und nur dann,
   wenn in dieser Tabelle überhaupt eine gewünscht ist. Ohne Rücklagen wäre sie
@@ -225,7 +229,8 @@
   <tbody>
     {% for buch in buecher %}
     {#- Eine Zeile „nur in IServ“ steht nicht in der Datei: dort gibt es nichts zu planen. -#}
-    {% set menue = planbar and buch.isbn in planung.isbns and buch.herkunft != "nur_iserv" %}
+    {% set menue = (planbar or verlagsmenue) and buch.isbn in planung.isbns
+       and buch.herkunft != "nur_iserv" %}
     {% set iserv = dict(buch.iserv or ()) %}
     {% set klassen = ["aufklappbar"] if menue else [] %}
     {% if buch.farben %}
@@ -237,7 +242,7 @@
     {% endif %}
     <tr data-isbn="{{ buch.isbn }}"{% if klassen %} class="{{ klassen | join(' ') }}"{% endif %}
       {%- if buch.farben %}{{ strich_attribute(buch.farben) }}{% endif %}{% if menue %}
-      data-planung="aufklappen" data-fach="{{ fach }}" role="button" tabindex="0"
+      data-planung="aufklappen" data-fach="{{ fach or '' }}" role="button" tabindex="0"
       title="Buchreihe bearbeiten"{% endif %}>
     {% if buch.farben and verlagsicht %}{{ verlagzeile(buch, iserv) }}
     {% elif buch.farben %}{{ fachzeile(buch, iserv, mit_jahrgang, mit_ruecklagen, fach) }}{% else %}
@@ -271,6 +276,8 @@
   ihrer Zeile hängt, würde dabei von ihr getrennt.
 #}
 {% if planbar %}{% for buch in buecher if buch.isbn in planung.isbns %}{{ bp.planungsvorlage(planung, buch, fach) }}{% endfor %}{% endif %}
+{#- Die Verlags-Seite hat je Buchreihe der Datei das Buchmenü des Verlags. -#}
+{% if verlagsmenue %}{% for buch in buecher if buch.isbn in planung.isbns and buch.herkunft != "nur_iserv" %}{{ bp.verlagsvorlage(planung, buch) }}{% endfor %}{% endif %}
 </div>
 {% endmacro %}
 {#
@@ -593,7 +600,7 @@
   {{ bp.neuvorlage(planung, gruppe.name) }}
   {% endif %}
 {% endif %}
-{% if ansicht == "fach" and planung.mtime is not none %}
+{% if ansicht in ("fach", "verlag") and planung.mtime is not none %}
 {{ bp.planungsmenue(verlage, vorschlaege | default([])) }}{% endif %}
 {% if druckbar %}
 {% with druck_ansicht = ansicht, druck_gruppen = none,

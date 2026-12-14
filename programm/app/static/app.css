@@ -1210,6 +1210,14 @@ tr.aufklappbar:focus-visible { outline: 2px solid var(--akzent); outline-offset:
 /* Was IServ zu einem korrigierten Feld sagt - klein und grau darunter. */
 .iserv-modal .buchreihe-iserv { display: block; margin-top: 3px; color: #737373; font-size: 85%; }
 .iserv-modal .preiszeile + .buchreihe-iserv { margin: 2px 0 4px; padding-right: 15px; text-align: right; }
+/* „Verfügbarkeit beim Verlag“ im Buchmenü der Verlags-Ansicht: je Schuljahr
+   Beschriftung, Feld und dahinter, wer es wann eingetragen hat - in einer Zeile,
+   die Felder untereinander bündig. Das Feld fasst „2026/2027“ samt Innenabstand. */
+.iserv-modal .verfuegbarkeit-form .form-group { display: flex; align-items: center; gap: 12px; }
+.iserv-modal .verfuegbarkeit-form .control-label { flex: 0 0 auto; width: 18em; margin: 0; text-align: left; white-space: nowrap; }
+.iserv-modal .verfuegbarkeit-form .form-control { flex: 0 0 auto; width: 10em; min-width: 10em; }
+.iserv-modal .verfuegbarkeit-form .buchreihe-iserv { margin: 0; }
+.iserv-modal .verfuegbarkeit-folgen { margin: 0; padding-left: 20px; }
 
 /* Der Verlag schlägt beim Tippen die Verlage vor, die mit der Eingabe
    anfangen, beim Hinzufügen auch ISBN und Titel die Bücher anderer Fächer -

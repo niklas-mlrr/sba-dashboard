@@ -1111,6 +1111,9 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     // Der Eintrag, wie das Menü ihn jetzt zeigt - er geht beim Speichern mit.
     menue.dataset.vorher = vorlage.dataset.vorher || "null";
     delete menue.dataset.neu;
+    // Das Buchmenü der Verlags-Ansicht speichert woandershin (``speichere``).
+    if ("verlag" in vorlage.dataset) menue.dataset.verlag = "";
+    else delete menue.dataset.verlag;
     menue.showModal();
     // Erst jetzt messen: in einem geschlossenen <dialog> hat nichts eine Höhe.
     messeBemerkungen(menue);
@@ -1356,6 +1359,17 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       return;
     }
     const vorher = JSON.parse(menue.dataset.vorher || "null");
+    if ("verlag" in menue.dataset) {
+      // Ohne Abgleich „Unterschiede“: hat jemand Buchreihe oder Verfügbarkeit
+      // inzwischen geändert, lädt die Seite neu (409 in ``sende``).
+      const reihe = Object.assign({}, gesammelt.buchreihe,
+                                  gesammelt.nachgetragen ? { isbn: gesammelt.nachgetragen } : {});
+      sende("/api/buchplanung/buchreihe", {
+        isbn: menue.dataset.isbn, buchreihe: reihe, verfuegbarkeit: verfuegbarkeit(),
+        vorher: vorher,
+      }, menue);
+      return;
+    }
     const pfad = "/api/buchplanung/buch";
     const grundlage = { isbn: menue.dataset.isbn, fach: menue.dataset.fach };
     sende(pfad, buchkoerper(gesammelt.eingabe, vorher, grundlage, gesammelt.zeilen,
@@ -1604,6 +1618,16 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   // Ob etwas davon eine Korrektur ist, entscheidet der Server; er kennt die
   // IServ-Werte aus der Datei. Hier wird nur geprüft, was IServ im selben Dialog als Pflichtfeld
   // führt. ``undefined`` heißt: nicht speichern, die Meldung steht schon da.
+  // Der Block „Verfügbarkeit beim Verlag“: Schuljahre, so wie getippt - ob
+  // sie taugen, prüft der Server.
+  function verfuegbarkeit() {
+    const werte = { ab: "", nach: "" };
+    for (const feld of menue.querySelectorAll("[data-verfuegbarkeit-feld]")) {
+      werte[feld.dataset.verfuegbarkeitFeld] = feld.value.trim();
+    }
+    return werte;
+  }
+
   function buchreihe() {
     const bereich = menue.querySelector("[data-buchreihe]");
     if (!bereich) return null;

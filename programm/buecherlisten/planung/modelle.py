@@ -349,6 +349,30 @@ class Buchbemerkung:
 
 
 @dataclass(frozen=True)
+class Verfuegbarkeit:
+    """Ab wann und bis wann es eine Buchreihe beim Verlag gibt - je ISBN.
+
+    Die Spalten ``Einführung`` und ``Ausmusterung nach Schuljahr`` auf
+    ``Buchreihen``, je mit Signatur (IServ-Name) und Datum dessen, der sie
+    eingetragen hat. Sie sind keine Anträge, sondern eine Auskunft des
+    Verlags; was daraus für die Planungszeilen folgt, rechnet
+    ``verfuegbarkeit.py`` (:func:`~buecherlisten.planung.verfuegbarkeit.wende_verfuegbarkeit_an`).
+    """
+
+    isbn: str
+    ab: str = ""
+    ab_signatur: str = ""
+    ab_datum: date | None = None
+    nach: str = ""
+    nach_signatur: str = ""
+    nach_datum: date | None = None
+
+    @property
+    def leer(self) -> bool:
+        return not self.ab and not self.nach
+
+
+@dataclass(frozen=True)
 class Antragsentscheidung:
     """Genehmigt oder abgelehnt, von wem und wann - für **einen** Antrag.
 
@@ -563,6 +587,8 @@ class Buchplanung:
     warnungen: tuple[str, ...] = field(default_factory=tuple)
     # Fächer ohne Buchreihe (:class:`Fachzeile`), je Fach höchstens eines.
     leere_faecher: tuple[Fachzeile, ...] = ()
+    # Erscheinen und Auslaufen beim Verlag, je Buchreihe (:class:`Verfuegbarkeit`).
+    verfuegbarkeiten: tuple[Verfuegbarkeit, ...] = ()
 
     def __post_init__(self) -> None:
         """Jedes eingeführte Paar eines Buchs hat eine Planungszeile.
@@ -642,6 +668,9 @@ class Buchplanung:
 
     def bemerkung(self, isbn: str) -> Buchbemerkung | None:
         return next((b for b in self.bemerkungen if b.isbn == isbn), None)
+
+    def verfuegbarkeit(self, isbn: str) -> Verfuegbarkeit | None:
+        return next((v for v in self.verfuegbarkeiten if v.isbn == isbn), None)
 
     def zeilen_des_paars(self, isbn: str, fach: str, jahrgang: int) -> tuple[Planungszeile, ...]:
         """Alle Zeilen eines Buchs in einem Fach und Jahrgang, in ihrer Zeitfolge."""

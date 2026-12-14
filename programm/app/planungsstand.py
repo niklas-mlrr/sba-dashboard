@@ -48,6 +48,16 @@ class EintragStand(TypedDict):
     ruecklage: Ruecklagenstand | None
 
 
+class Verfuegbarkeitsstand(TypedDict):
+    ab: str
+    nach: str
+
+
+class VerlagStand(TypedDict):
+    buchreihe: Buchreihenstand
+    verfuegbarkeit: Verfuegbarkeitsstand
+
+
 class Fachbestaetigungsstand(TypedDict):
     kuerzel: str
     datum: str | None
@@ -68,14 +78,9 @@ def eintrag_stand(planung: Buchplanung, isbn: str, fach: str) -> EintragStand | 
     buch = planung.buch(isbn)
     if buch is None:
         return None
-    bemerkung = planung.bemerkung(isbn)
     ruecklage = planung.ruecklage(isbn, fach)
     return {
-        "buchreihe": {
-            "titel": buch.titel, "verlag": "" if buch.verlag == OHNE_VERLAG else buch.verlag,
-            "neupreis": buch.neupreis, "leihgebuehr": buch.leihgebuehr,
-            "bemerkung": bemerkung.bemerkung if bemerkung else "",
-        },
+        "buchreihe": _buchreihe(planung, isbn),
         "zeilen": {
             f"{zeile.jahrgang}|{zeile.eingefuehrt_ab}": {
                 "jahrgang": zeile.jahrgang, "eingefuehrt_ab": zeile.eingefuehrt_ab,
@@ -89,6 +94,33 @@ def eintrag_stand(planung: Buchplanung, isbn: str, fach: str) -> EintragStand | 
             "anzahl": ruecklage.anzahl if ruecklage else None,
             "bemerkung": ruecklage.bemerkung if ruecklage else "",
         } if planung.leihbar(isbn) else None,
+    }
+
+
+def _buchreihe(planung: Buchplanung, isbn: str) -> Buchreihenstand:
+    buch = planung.buch(isbn)
+    assert buch is not None
+    bemerkung = planung.bemerkung(isbn)
+    return {
+        "titel": buch.titel, "verlag": "" if buch.verlag == OHNE_VERLAG else buch.verlag,
+        "neupreis": buch.neupreis, "leihgebuehr": buch.leihgebuehr,
+        "bemerkung": bemerkung.bemerkung if bemerkung else "",
+    }
+
+
+def verlag_stand(planung: Buchplanung, isbn: str) -> VerlagStand | None:
+    """Das Buchmenü der Verlags-Ansicht als Schnappschuss - ``None`` ohne Buch.
+
+    Nur die Buchreihe und ihre Verfügbarkeit: was daraus in den Fächern folgt,
+    rechnet der Server, das Menü ändert es nicht selbst.
+    """
+    if planung.buch(isbn) is None:
+        return None
+    verfuegbar = planung.verfuegbarkeit(isbn)
+    return {
+        "buchreihe": _buchreihe(planung, isbn),
+        "verfuegbarkeit": {"ab": verfuegbar.ab if verfuegbar else "",
+                           "nach": verfuegbar.nach if verfuegbar else ""},
     }
 
 

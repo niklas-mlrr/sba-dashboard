@@ -120,6 +120,7 @@ from .modelle import (
     Planungszeile,
     Ruecklage,
     UngueltigesSchuljahr,
+    Verfuegbarkeit,
     ausmusterung_vergangen,
     bestaetigungszeilen,
     blockierende_antraege,
@@ -141,6 +142,14 @@ from .modelle import (
     wartemarke,
     wirkt_im_schuljahr,
     zeilen_des_fachs,
+)
+from .verfuegbarkeit import (
+    aendert_verfuegbarkeit,
+    begruendung_auslauf,
+    begruendung_erscheint,
+    setze_verfuegbarkeit,
+    von_verfuegbarkeit,
+    wende_verfuegbarkeit_an,
 )
 from .vergleich import (
     BEIDE,
@@ -239,6 +248,13 @@ __all__ = [
     "UngueltigeEingabe",
     "UngueltigesSchuljahr",
     "Verbleib",
+    "Verfuegbarkeit",
+    "aendert_verfuegbarkeit",
+    "begruendung_auslauf",
+    "begruendung_erscheint",
+    "setze_verfuegbarkeit",
+    "von_verfuegbarkeit",
+    "wende_verfuegbarkeit_an",
     "bestaetige_fach",
     "bestaetigungszeilen",
     "blockierende_antraege",

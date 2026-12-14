@@ -7,6 +7,8 @@
 
   * Fach - die Fachkonferenzleitung bestätigt die Liste als Ganzes, und je
            Buch werden Einführung, Ausmusterung und Rücklage eingetragen.
+  * Verlag - je Buchreihe ihre Angaben und, ab wann und bis wann es sie beim
+           Verlag gibt (``verlagsvorlage``); das wirkt in jedem Fach.
 
   Ohne gespeicherten Stand (``planung.mtime is none``) steht statt allem der
   Knopf „Planungsdatei anlegen“ (``anlegemenue``): vorher gibt es keine Datei,
@@ -652,6 +654,82 @@
 </div>
 {% endmacro %}
 
+{#
+  Was der Verlag über Erscheinen und Auslaufen sagt - im Fach-Menü nur zum
+  Lesen: eingetragen wird es im Buchmenü der Verlags-Ansicht.
+#}
+{% macro verfuegbarkeit_hinweis(planung, isbn) %}
+{% set v = planung.verfuegbarkeit_je_isbn.get(isbn) %}
+{% if v %}
+<p class="small help-block verfuegbarkeit-hinweis">Laut Verlag
+  {%- if v.ab %} erscheint die Buchreihe zum Schuljahr {{ v.ab }}{% endif %}
+  {%- if v.ab and v.nach %} und{% endif %}
+  {%- if v.nach %} läuft nach dem Schuljahr {{ v.nach }} aus{% endif %}. Einführungen davor oder
+  danach werden abgelehnt; ändern lässt sich das in der Verlags-Ansicht.</p>
+{% endif %}
+{% endmacro %}
+
+{% macro eingetragen_von(signatur, datum) -%}
+{%- if signatur or datum %}<span class="buchreihe-iserv">eingetragen
+  {%- if signatur %} von {{ signatur }}{% endif %}
+  {%- if datum %} am {{ datum.strftime("%d.%m.%Y") }}{% endif %}</span>{% endif -%}
+{%- endmacro %}
+
+{#
+  Das Buchmenü der Verlags-Ansicht: der Block „Buchreihe“ wie im Fach-Menü,
+  dazu „Verfügbarkeit beim Verlag“ - das Schuljahr, zu dem die Buchreihe
+  erscheint, und das, nach dem es sie nicht mehr gibt. Beides gilt für jede
+  Zeile des Buchs in jedem Fach (``buecherlisten/planung/verfuegbarkeit.py``);
+  darunter steht, was daraus schon folgt. ``data-fach`` ist leer: das Menü
+  gehört keinem Fach. ``data-verlag`` sagt dem Skript, wohin gespeichert wird.
+#}
+{% macro verlagsvorlage(planung, buch) %}
+{% set v = planung.verfuegbarkeit_je_isbn.get(buch.isbn) or {} %}
+<template class="planung-vorlage" data-isbn="{{ buch.isbn }}" data-fach="" data-verlag
+  data-vorher='{{ planung.verlagsstand(buch.isbn) | tojson }}'>
+  <div class="modal-header">
+    <h3 class="modal-title">Buchreihe bearbeiten</h3>
+  </div>
+  <div class="modal-body">
+    {{ buchreihe(buch, planung.bemerkung_je_isbn.get(buch.isbn, "")) }}
+    <div class="planung-block verfuegbarkeit-form" data-verfuegbarkeit>
+      <h4>Verfügbarkeit beim Verlag</h4>
+      <div class="form-group">
+        <label class="control-label">Einführung zum Schuljahr</label>
+        <input class="form-control planung-feld-schuljahr" data-verfuegbarkeit-feld="ab"
+          value="{{ v.ab or '' }}" placeholder="JJJJ/JJJJ" autocomplete="off"
+          aria-label="erscheint zum Schuljahr">
+        {{ eingetragen_von(v.ab_signatur, v.ab_datum) }}
+      </div>
+      <div class="form-group">
+        <label class="control-label">Ausmusterung nach Schuljahr</label>
+        <input class="form-control planung-feld-schuljahr" data-verfuegbarkeit-feld="nach"
+          value="{{ v.nach or '' }}" placeholder="JJJJ/JJJJ" autocomplete="off"
+          aria-label="nicht mehr erhältlich nach Schuljahr">
+        {{ eingetragen_von(v.nach_signatur, v.nach_datum) }}
+      </div>
+      <p class="small help-block">Gilt für die Buchreihe in jedem Fach und Jahrgang. Eine
+        geplante Einführung vor der Einführung zum Schuljahr wird abgelehnt
+        („erscheint erst zum Schuljahr …“). Nach der Ausmusterung wird jeder Jahrgang, der
+        weiterläuft, ausgemustert und genehmigt, und eine spätere Einführung abgelehnt
+        („läuft beim Verlag aus …“). Ändert das die Liste eines Fachs für
+        {{ planung.planungsjahr }}, verfällt dort die Bestätigung oder das Warten auf
+        Rücklauf. Signiert wird mit der IServ-Anmeldung.</p>
+      {% if v.folgen %}
+      <ul class="verfuegbarkeit-folgen small">
+        {% for folge in v.folgen %}<li>{{ folge.fach }}, Jg. {{ folge.jahrgang }}: {{ folge.text }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </div>
+  <div class="modal-footer">
+    <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>
+    <button type="button" class="btn btn-default" data-planung="abbrechen">Abbrechen</button>
+    <button type="button" class="btn btn-primary" data-planung="speichern">Speichern</button>
+  </div>
+</template>
+{% endmacro %}
+
 {% macro tabellenkopf() %}
 <thead><tr><th>Jahrgang</th><th>Leihbar</th><th>Einführung<br>zum Schuljahr</th>
   <th>Bemerkung</th><th>Ausmusterung<br>nach Schuljahr</th><th>Bemerkung</th><th></th></tr></thead>
@@ -675,6 +753,7 @@
     {{ buchreihe(buch, planung.bemerkung_je_isbn.get(buch.isbn, "")) }}
     <div class="planung-block">
       <h4>Einführung und Ausmusterung</h4>
+      {{ verfuegbarkeit_hinweis(planung, buch.isbn) }}
       {#
         Der Rahmen darf waagerecht rollen: die Tabelle ist so gebaut, dass sie
         in den Dialog passt, aber bei sehr langen Fachnamen oder einer großen

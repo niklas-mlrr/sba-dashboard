@@ -8,6 +8,23 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## Buchmenü in der Verlags-Ansicht (2026-12-14) — gebaut
+
+Vorgabe Niklas: In der Verlags-Ansicht ein Buchmenü mit dem Block „Buchreihe“
+und der Möglichkeit, eine Buchreihe zu einem Schuljahr auszumustern (wird nicht
+mehr produziert) und Einführungen abzulehnen, weil es sie noch nicht gibt.
+Entschieden: Auf `Buchreihen` zwei Spalten `Einführung` und `Ausmusterung nach
+Schuljahr`, je mit Signatur und Datum, statt einer Liste einzelner
+Ablehnungen; die Begründung ist ein fester Satz, keine eigene Spalte. Was das
+Auslaufen ausmustert, ist gleich genehmigt; Einführungen nach dem Auslaufen
+werden mit derselben Begründung abgelehnt. Der Verlag hat keine Bestätigung:
+verfällt die eines Fachs, wird nicht gefragt. Regeln:
+`buecherlisten/planung/README.md`, „Verfügbarkeit beim Verlag“.
+
+Offen: kein Menü „Unterschiede“ bei einem Konflikt (die Seite lädt neu); keine
+Vorschau beim Tippen, was das Speichern auslöst - das Menü zeigt nur, was schon
+gilt.
+
 ## Verlags-PDF mit und ohne IServ-Stand (2026-12-12) — gebaut
 
 Das Druckmenü des Verlags hat wie das des Fachs „IServ-Stand benutzen“

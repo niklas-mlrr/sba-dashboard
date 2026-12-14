@@ -696,9 +696,11 @@ def test_verlagsseite_bietet_keine_preispruefung(seiten: TestClient, abgeglichen
     assert 'data-planung="preise"' not in text
     assert 'data-planung="preis"' not in text
     assert ">Status<" not in text
-    # Die Fach-Bedienelemente gehören nicht auf diese Seite.
+    # Die Fach-Bedienelemente gehören nicht auf diese Seite: kein Bestätigen,
+    # kein Jahrgang, kein Hinzufügen. Die Zeile öffnet das Buchmenü des Verlags.
     assert 'data-planung="fach"' not in text
-    assert 'data-planung="aufklappen"' not in text
+    assert 'data-planung="jahrgang-anfuegen"' not in text
+    assert 'data-planung="buch-neu"' not in text
 
 
 def test_fachseite_bietet_freigabe_und_planungsmenue(
@@ -2899,7 +2901,7 @@ def _politik_ausmustern(seiten: TestClient, mtime: float, *, genehmigt: bool) ->
     return mtime
 
 
-def test_die_verlagsseite_hat_eine_teilzeile_je_fach_und_laesst_sich_nicht_bearbeiten(
+def test_die_verlagsseite_hat_eine_teilzeile_je_fach_und_oeffnet_das_buchmenue_des_verlags(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
     text = seiten.get("/buecherliste/verlag/Klett").text
@@ -2913,13 +2915,18 @@ def test_die_verlagsseite_hat_eine_teilzeile_je_fach_und_laesst_sich_nicht_bearb
     assert " data-ebenen" in tabelle
     zeile = _zeile_von(tabelle, TERRA)
     # Terra steht in Erdkunde und Politik: je Fach eine Teilzeile in jeder Spalte.
-    assert re.findall(r'data-fach="([^"]*)"', zeile) == ["Erdkunde", "Politik"] * 3
+    zellen = zeile.split(">", 1)[1]
+    assert re.findall(r'data-fach="([^"]*)"', zellen) == ["Erdkunde", "Politik"] * 3
     assert '<td data-wert="Erdkunde|Politik" class="teilzeilen">' in zeile
     assert '<td data-wert="5,6" class="teilzeilen">' in zeile
-    # Nichts zum Bearbeiten: keine Zeile als Knopf, kein Menü, kein Hinzufügen.
-    assert 'data-planung="aufklappen"' not in text and 'data-planung="buch-neu"' not in text
-    assert "aufklappbar" not in zeile and 'role="button"' not in zeile
-    assert "planung-vorlage" not in text and "Buchreihe hinzufügen" not in text
+    # Die Zeile öffnet das Buchmenü des Verlags - keinem Fach zugeordnet. Planen
+    # (Jahrgänge, Rücklage, Hinzufügen) bleibt dem Fach.
+    assert "aufklappbar" in zeile and 'data-planung="aufklappen" data-fach=""' in zeile
+    assert f'class="planung-vorlage" data-isbn="{TERRA}" data-fach="" data-verlag' in text
+    assert 'data-verfuegbarkeit-feld="ab"' in text and 'data-verfuegbarkeit-feld="nach"' in text
+    assert 'data-planung="buch-neu"' not in text and "Buchreihe hinzufügen" not in text
+    assert 'data-planung="jahrgang-anfuegen"' not in text
+    assert '<dialog id="planungsmenue"' in text
 
 
 def test_das_fach_steht_einmal_da_und_reicht_ueber_seine_leihbar_und_kaufbuch_teilzeilen(

@@ -35,12 +35,15 @@ from buecherlisten.planung import (
     planungs_zusatz,
     schuljahr_zahl,
     vom_system_entschieden,
+    von_verfuegbarkeit,
     zu_entscheidende_antraege,
 )
+from buecherlisten.planung.modelle import zeitfolge
 
 # Die bisherigen Importnamen bleiben verfügbar; der Vertrag gehört nicht zur Anzeige.
 from .planungsstand import eintrag_stand as eintrag_stand
 from .planungsstand import fach_stand as fach_stand
+from .planungsstand import verlag_stand
 
 
 def leerer_kontext(schuljahr: str, *, fehler: str | None = None) -> dict[str, Any]:
@@ -52,6 +55,7 @@ def leerer_kontext(schuljahr: str, *, fehler: str | None = None) -> dict[str, An
         "vorjahr": "", "planungsjahr": "", "leihbar_isbns": set(),
         "verlage": [], "buecher": [], "isbns": set(),
         "eintrag": lambda isbn, fach: None, "fachstand": lambda fach: None,
+        "verlagsstand": lambda isbn: None, "verfuegbarkeit_je_isbn": {},
     }
 
 
@@ -101,6 +105,9 @@ def planungskontext(planung: Buchplanung, *, schuljahr: str, mtime: float) -> di
         "isbns": {buch.isbn for buch in planung.buecher},
         # Was die Menüs beim Öffnen gesehen haben (``vorher`` beim Speichern).
         "eintrag": lambda isbn, fach: eintrag_stand(planung, isbn, fach),
+        "verlagsstand": lambda isbn: verlag_stand(planung, isbn),
+        # Erscheinen und Auslaufen beim Verlag, je Buch, samt dem, was daraus folgt.
+        "verfuegbarkeit_je_isbn": _verfuegbarkeiten(planung),
         "fachstand": lambda fach: fach_stand(planung, fach),
     }
 
@@ -189,6 +196,32 @@ def _haelften(zeile: Planungszeile, schuljahr: str) -> tuple[str, str]:
     if not antraege:
         return ANTRAG_GENEHMIGT, ANTRAG_GENEHMIGT
     return antraege[0], antraege[-1]
+
+
+def _verfuegbarkeiten(planung: Buchplanung) -> dict[str, dict[str, Any]]:
+    """Je Buch mit Verfügbarkeit: die Werte und die Zeilen, die sie entschieden hat.
+
+    ``folgen`` nennt je Zeile, was die Regel gesetzt hat - abgelehnte
+    Einführungen und genehmigte Ausmusterungen -, für das Buchmenü der
+    Verlags-Ansicht.
+    """
+    heraus: dict[str, dict[str, Any]] = {}
+    for v in planung.verfuegbarkeiten:
+        folgen = []
+        for zeile in sorted((z for z in planung.planung if z.isbn == v.isbn),
+                            key=lambda z: (z.fach.casefold(), z.jahrgang, zeitfolge(z))):
+            if von_verfuegbarkeit(zeile, ART_EINFUEHRUNG):
+                folgen.append({"fach": zeile.fach, "jahrgang": zeile.jahrgang,
+                               "text": f"Einführung ab {zeile.eingefuehrt_ab} abgelehnt"})
+            if von_verfuegbarkeit(zeile, ART_AUSMUSTERUNG):
+                folgen.append({"fach": zeile.fach, "jahrgang": zeile.jahrgang,
+                               "text": f"ausgemustert nach {zeile.ausgemustert_nach}"})
+        heraus[v.isbn] = {
+            "ab": v.ab, "ab_signatur": v.ab_signatur, "ab_datum": v.ab_datum,
+            "nach": v.nach, "nach_signatur": v.nach_signatur, "nach_datum": v.nach_datum,
+            "folgen": folgen,
+        }
+    return heraus
 
 
 def _ruecklagen(planung: Buchplanung) -> dict[str, dict[str, Any]]:

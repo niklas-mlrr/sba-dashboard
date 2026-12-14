@@ -799,7 +799,7 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
             {g.name for g in gruppen_nach_verlag(daten) if g.name != OHNE_VERLAG}
             | set(planung["verlage"]),
             key=str.casefold,
-        ) if ansicht == "fach" else [],
+        ) if ansicht in ("fach", "verlag") else [],
     }
     if gruppierung is None:
         liste = next((kandidat for kandidat in _listen(daten, stand) if name.isdigit()

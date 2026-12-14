@@ -85,6 +85,7 @@ from .modelle import (
     Fachzeile,
     Planungszeile,
     Ruecklage,
+    Verfuegbarkeit,
     zeitfolge,
 )
 
@@ -119,6 +120,7 @@ class MappeUnlesbar(ValueError):
 
 SPALTE_EINFUEHRUNG = "Einführung"
 SPALTE_AUSMUSTERUNG = "Ausmusterung nach Schuljahr"
+SPALTE_AUSMUSTERUNG_KURZ = "Ausmusterung"
 # Je Schuljahr eine Bemerkung, direkt hinter ihm (seit 2026-12-04). Bis dahin
 # gab es eine gemeinsame Spalte „Bemerkung“ am Ende der Zeile.
 SPALTE_BEMERKUNG_EINFUEHRUNG = "Einführung Bemerkung"
@@ -148,6 +150,14 @@ _SPALTEN: dict[str, tuple[tuple[str, float, bool], ...]] = {
         ("Neupreis", 12, False),
         ("Leihpreis", 12, False),
         ("Bemerkung", 30, True),
+        # Erscheinen und Auslaufen beim Verlag (``verfuegbarkeit.py``), je mit
+        # Signatur (IServ-Name) und Datum dessen, der es eingetragen hat.
+        (SPALTE_EINFUEHRUNG, 13, True),
+        (f"{SPALTE_EINFUEHRUNG} {SIGNATUR}", 12, True),
+        (f"{SPALTE_EINFUEHRUNG} Datum", 12, True),
+        (SPALTE_AUSMUSTERUNG, 24, True),
+        (f"{SPALTE_AUSMUSTERUNG_KURZ} {SIGNATUR}", 12, True),
+        (f"{SPALTE_AUSMUSTERUNG_KURZ} Datum", 12, True),
     ),
     BLATT_FACH_JAHRGANG: (
         ("ISBN", 18, False),
@@ -413,6 +423,12 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
         ) if not eintrag.leer and eintrag.isbn not in ohne_zeilen
     )
 
+    verfuegbarkeiten = tuple(
+        eintrag for eintrag in (
+            _lies_verfuegbarkeit(zeile) for zeile in buch_roh if _text(zeile.get("ISBN"))
+        ) if not eintrag.leer and eintrag.isbn not in ohne_zeilen
+    )
+
     ruecklagen = tuple(
         eintrag for eintrag in (
             Ruecklage(
@@ -433,7 +449,20 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
     return Buchplanung(
         schuljahr=schuljahr, vorjahr=vorjahr, stand=stand, buecher=buecher,
         bemerkungen=bemerkungen, planung=tuple(planung), ruecklagen=ruecklagen,
-        leere_faecher=tuple(leere_faecher),
+        leere_faecher=tuple(leere_faecher), verfuegbarkeiten=verfuegbarkeiten,
+    )
+
+
+def _lies_verfuegbarkeit(zeile: dict[str, object]) -> Verfuegbarkeit:
+    """Erscheinen und Auslaufen einer Buchreihe; fehlen die Spalten, ist beides leer."""
+    return Verfuegbarkeit(
+        isbn=_text(zeile.get("ISBN")),
+        ab=_text(zeile.get(SPALTE_EINFUEHRUNG)),
+        ab_signatur=_text(zeile.get(f"{SPALTE_EINFUEHRUNG} {SIGNATUR}")),
+        ab_datum=_datum(zeile.get(f"{SPALTE_EINFUEHRUNG} Datum")),
+        nach=_text(zeile.get(SPALTE_AUSMUSTERUNG)),
+        nach_signatur=_text(zeile.get(f"{SPALTE_AUSMUSTERUNG_KURZ} {SIGNATUR}")),
+        nach_datum=_datum(zeile.get(f"{SPALTE_AUSMUSTERUNG_KURZ} Datum")),
     )
 
 
@@ -560,6 +589,7 @@ def _buchzeilen(stand: Buchplanung) -> list[dict[str, object]]:
     zeilen: list[dict[str, object]] = []
     for buch in _nach_titel(stand):
         eintrag = stand.bemerkung(buch.isbn)
+        verfuegbar = stand.verfuegbarkeit(buch.isbn) or Verfuegbarkeit(isbn=buch.isbn)
         zeilen.append({
             "Titel": buch.titel,
             "Fach": buch.fach_anzeige,
@@ -569,6 +599,12 @@ def _buchzeilen(stand: Buchplanung) -> list[dict[str, object]]:
             "Neupreis": buch.neupreis,
             "Leihpreis": buch.leihgebuehr,
             "Bemerkung": eintrag.bemerkung if eintrag else "",
+            SPALTE_EINFUEHRUNG: verfuegbar.ab,
+            f"{SPALTE_EINFUEHRUNG} {SIGNATUR}": verfuegbar.ab_signatur,
+            f"{SPALTE_EINFUEHRUNG} Datum": verfuegbar.ab_datum,
+            SPALTE_AUSMUSTERUNG: verfuegbar.nach,
+            f"{SPALTE_AUSMUSTERUNG_KURZ} {SIGNATUR}": verfuegbar.nach_signatur,
+            f"{SPALTE_AUSMUSTERUNG_KURZ} Datum": verfuegbar.nach_datum,
         })
     return zeilen
 
@@ -678,10 +714,14 @@ def _schreibe_info(ws: Worksheet, stand: Buchplanung) -> None:
                          "heißt offen. Ändert "
                          "sich das Schuljahr, fällt die Entscheidung weg. Jeder "
                          "Antrag hat seine eigene Begründung.")
-    zeile(11, "Legende", "", fett=True)
+    zeile(11, "Verlag", "„Einführung“ und „Ausmusterung nach Schuljahr“ auf „Buchreihen“ "
+                        "sagen, ab wann und bis wann es die Buchreihe beim Verlag gibt. "
+                        "Eine Einführung davor oder danach wird abgelehnt, jede spätere "
+                        "Zeile nach diesem Schuljahr ausgemustert und genehmigt.")
+    zeile(12, "Legende", "", fett=True)
     for versatz, (marke, text) in enumerate(LEGENDE):
-        zeile(12 + versatz, marke, text)
-    naechste = 12 + len(LEGENDE) + 1
+        zeile(13 + versatz, marke, text)
+    naechste = 13 + len(LEGENDE) + 1
     for versatz, warnung in enumerate(stand.warnungen):
         zeile(naechste + versatz, "Hinweis" if versatz == 0 else "", warnung)
 

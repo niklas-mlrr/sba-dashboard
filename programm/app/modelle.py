@@ -279,6 +279,33 @@ class BuchplanungsAnfrage(_BuchplanungAnfrage):
     verfall_ok: bool = False
 
 
+class VerfuegbarkeitEingabe(BaseModel):
+    """Der Block „Verfügbarkeit“ im Buchmenü der Verlags-Ansicht.
+
+    ``ab``: das Schuljahr, zu dem die Buchreihe erscheint; ``nach``: das
+    Schuljahr, nach dem es sie nicht mehr gibt. Leer heißt: nichts bekannt.
+    """
+
+    ab: str = ""
+    nach: str = ""
+
+
+class VerlagsmenueAnfrage(_BuchplanungAnfrage):
+    """``POST /api/buchplanung/buchreihe`` - das Buchmenü der Verlags-Ansicht.
+
+    Die Buchreihe wie im Fach-Menü und dazu ihre Verfügbarkeit, die für jede
+    Zeile des Buchs in jedem Fach gilt. Signiert wird mit der IServ-Anmeldung,
+    sobald sich die Verfügbarkeit ändert. ``vorher`` ist der Stand von
+    Buchreihe und Verfügbarkeit beim Öffnen; ist er inzwischen ein anderer,
+    antwortet der Server mit 409.
+    """
+
+    isbn: NichtLeer
+    buchreihe: BuchreiheEingabe
+    verfuegbarkeit: VerfuegbarkeitEingabe = VerfuegbarkeitEingabe()
+    vorher: dict[str, Any] | None = None
+
+
 class BuchHinzufuegenAnfrage(_BuchplanungAnfrage):
     """``POST /api/buchplanung/buch/neu`` - ein Buch in die Liste eines Fachs aufnehmen.
 

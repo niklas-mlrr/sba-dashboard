@@ -846,12 +846,60 @@ Datei, mit allen Jahrgängen dieses und späterer Schuljahre samt Jahreszahlen
 (`app/planungsdruck.py`, `verlag_tabellen`), mit IServ-Stand aus IServ, wie es
 ist. Markierungen gegen IServ und Rücklagen hat sie nicht.
 
-### Nicht bearbeitbar
+### Das Buchmenü des Verlags (Vorgabe vom 2026-12-14)
 
-Die Verlags-Seite lässt sich nicht bearbeiten: keine Zeile ist ein Knopf, es gibt
-kein Planungsmenü, kein Genehmigen und kein „Buchreihe hinzufügen“. Einführung,
-Ausmusterung und Rücklage gehören je Fach und Jahrgang und werden dort
-eingetragen; Anträge entscheidet die Seite „Anträge“.
+Ein Klick auf eine Buchreihe der Datei öffnet „Buchreihe bearbeiten“ mit zwei
+Blöcken: der **Buchreihe** wie im Fach-Menü (ISBN, Titel, Verlag, Preise,
+Bemerkung) und der **Verfügbarkeit beim Verlag** (siehe unten). Gespeichert
+wird mit `POST /api/buchplanung/buchreihe`. Jahrgänge, Rücklagen und „Buchreihe
+hinzufügen“ gibt es hier nicht: sie gehören je Fach und werden dort
+eingetragen; Anträge entscheidet die Seite „Anträge“. Eine Zeile „nur in IServ“
+hat kein Menü. Bis 2026-12-14 ließ sich die Verlags-Seite gar nicht bearbeiten.
+
+Der Verlag hat keine Liste und damit keine Bestätigung: gefragt wird nicht.
+Ändert die Verfügbarkeit die Liste eines Fachs in diesem Schuljahr, verfällt
+dort die Bestätigung oder das Warten auf Rücklauf ohne Rückfrage
+(`halte_bestaetigung`). Hat jemand Buchreihe oder Verfügbarkeit inzwischen
+geändert (`vorher`), antwortet der Server mit 409, und die Seite lädt neu - ein
+Menü „Unterschiede“ wie im Fach gibt es hier nicht.
+
+## Verfügbarkeit beim Verlag: Erscheinen und Auslaufen
+
+Auf `Buchreihen` stehen hinter der Bemerkung `Einführung` (das Schuljahr, zu
+dem die Buchreihe erscheint) und `Ausmusterung nach Schuljahr` (das, nach dem
+es sie nicht mehr gibt), je mit `… Signatur` und `… Datum` dessen, der sie
+eingetragen hat (`Verfuegbarkeit`, `verfuegbarkeit.py`). Eingetragen wird im
+Buchmenü des Verlags mit der IServ-Anmeldung als Signatur und dem heutigen
+Datum, oder direkt in Excel; ohne Signatur gilt dann „System“.
+
+Daraus folgt für jede Zeile des Buchs in jedem Fach
+(`wende_verfuegbarkeit_an`):
+
+| Zeile | Folge | Begründung |
+|-------|-------|------------|
+| geplante Einführung vor dem Erscheinen | Einführung abgelehnt | „Die Buchreihe erscheint laut Verlag erst zum Schuljahr …“ |
+| läuft über das Auslaufen hinaus (ohne oder mit späterer Ausmusterung) | Ausmusterung nach diesem Schuljahr, genehmigt | „Die Buchreihe läuft beim Verlag aus und ist nach dem Schuljahr … nicht mehr erhältlich.“ |
+| geplante Einführung nach dem Auslaufen | Einführung abgelehnt | dieselbe |
+
+* Unberührt bleibt Vollzogenes (eine Einführung vor diesem, eine Ausmusterung
+  vor dem Vorjahr), eine frühere Ausmusterung und eine Ablehnung, die jemand
+  selbst entschieden hat.
+* Die Regel läuft beim Lesen (`app/buchplanung.py::im_schuljahr`) und vor
+  jedem Speichern (`_aendere`, auch nach dem Abgleich). Ein Eintrag in Excel
+  wirkt damit sofort, und was später im Fach geplant wird, fällt ebenso darunter.
+* An der Begründung erkennt die Regel, was sie selbst gesetzt hat. Fällt der
+  Wert weg oder verschiebt er sich, nimmt sie es zurück und setzt es neu, wo es
+  noch gilt. Eine zurückgenommene Ausmusterung läuft danach weiter: was vorher
+  dort stand, kennt die Datei nicht mehr.
+* Eingegeben wird wie jedes Schuljahr (`2026/27`, `2026/2027`); das Auslaufen
+  frühestens nach dem Vorjahr und nicht vor dem Erscheinen. Ein Auslaufen vor
+  dem Vorjahr aus Excel mustert nichts aus.
+* Eine abgelehnte Einführung zum laufenden Schuljahr ändert die Liste nicht
+  (wie jede Ablehnung, siehe „Anträge“) und kostet deshalb keine Bestätigung.
+* Das Fach-Menü zeigt die Verfügbarkeit unter „Einführung und Ausmusterung“
+  zum Lesen, das Buchmenü des Verlags darunter, was daraus schon folgt.
+* Eine neue Datei als Kopie übernimmt die Verfügbarkeit; eine korrigierte ISBN
+  nimmt sie mit.
 
 ## Status werden gerechnet, nie eingetragen
 
@@ -1052,6 +1100,7 @@ gehört nur unter Buchreihen.
 | `anlegen.py` | eine neue Datei: Kopie, oder aus IServ mit Rückblick und Fach je Jahrgang |
 | `abgleich.py` | zusammenführen und die einzelnen Eintragungen |
 | `vergleich.py` | die Datei mit IServ vergleichen, je Buch |
+| `verfuegbarkeit.py` | Erscheinen und Auslaufen beim Verlag und was daraus folgt |
 | `zusatz.py`, `farben.py` | Zusatz hinter dem Jahrgang und die Farben der Fach-Ansicht |
 
 Kein HTTP, keine Einstellungen, keine Sperren — das steht im Dashboard

@@ -1,4 +1,4 @@
-"""Die Buchplanung als API: lesen, abgleichen und sechs Arten einzutragen.
+"""Die Buchplanung als API: lesen, abgleichen und sieben Arten einzutragen.
 
 Es gibt hier **keine eigene Seite**. Eingetragen wird dort, wo die Bücher
 ohnehin stehen - in der Verlags- und der Fach-Ansicht der Bücherlisten
@@ -46,6 +46,7 @@ from ..modelle import (
     JahrgangEingabe,
     PlanungsAnfrage,
     RuecklageAnfrage,
+    VerlagsmenueAnfrage,
 )
 from ..settings import EinstellungsFehler
 from ..zustand import zustand
@@ -64,6 +65,7 @@ def _als_dict(stand: Buchplanung) -> dict[str, Any]:
     buecher = []
     for buch in stand.buecher:
         bemerkung = stand.bemerkung(buch.isbn)
+        verfuegbar = stand.verfuegbarkeit(buch.isbn)
         buecher.append({
             "isbn": buch.isbn,
             "titel": buch.titel,
@@ -74,6 +76,13 @@ def _als_dict(stand: Buchplanung) -> dict[str, Any]:
             "neupreis": buch.neupreis,
             "leihgebuehr": buch.leihgebuehr,
             "bemerkung": bemerkung.bemerkung if bemerkung else "",
+            "verfuegbarkeit": {
+                "ab": verfuegbar.ab, "ab_signatur": verfuegbar.ab_signatur,
+                "ab_datum": verfuegbar.ab_datum.isoformat() if verfuegbar.ab_datum else None,
+                "nach": verfuegbar.nach, "nach_signatur": verfuegbar.nach_signatur,
+                "nach_datum": verfuegbar.nach_datum.isoformat() if verfuegbar.nach_datum
+                else None,
+            } if verfuegbar else None,
             # Je Zeile - ein Jahrgang kann nach einem Wechsel von „leihbar“
             # zwei haben, unterschieden an der Einführung.
             "planung": [
@@ -333,6 +342,27 @@ def api_buch(request: Request, anfrage: BuchplanungsAnfrage) -> JSONResponse:
             bemerkung=anfrage.buchreihe.bemerkung, isbn=anfrage.buchreihe.isbn,
         ),
         mtime=anfrage.mtime, vorher=anfrage.vorher, verfall_ok=anfrage.verfall_ok,
+    ))
+
+
+@router.post("/api/buchplanung/buchreihe")
+def api_buchreihe(request: Request, anfrage: VerlagsmenueAnfrage) -> JSONResponse:
+    """Das Buchmenü der Verlags-Ansicht: Buchreihe, Erscheinen und Auslaufen.
+
+    Die Signatur ist der Name der IServ-Anmeldung und wird nur gefragt, wenn
+    sich Erscheinen oder Auslaufen ändern; ohne Anmeldung ist das 401.
+    """
+    return _menueantwort(lambda: domaene.schreibe_verlagsmenue(
+        aktuelle_einstellungen(request),
+        schuljahr=anfrage.schuljahr, isbn=anfrage.isbn,
+        buchreihe=Buchreiheneingabe(
+            titel=anfrage.buchreihe.titel, verlag=anfrage.buchreihe.verlag,
+            neupreis=anfrage.buchreihe.neupreis, leihgebuehr=anfrage.buchreihe.leihgebuehr,
+            bemerkung=anfrage.buchreihe.bemerkung, isbn=anfrage.buchreihe.isbn,
+        ),
+        ab=anfrage.verfuegbarkeit.ab, nach=anfrage.verfuegbarkeit.nach,
+        signatur=lambda: zustand(request).anmeldung.benutzer(),
+        mtime=anfrage.mtime, vorher=anfrage.vorher,
     ))
 
 

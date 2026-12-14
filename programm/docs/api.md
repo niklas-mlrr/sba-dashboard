@@ -44,6 +44,7 @@ Mappe liest oder schreibt, die Anmeldung und antwortet sonst 401.
 | `POST /api/buchplanung/fach` | Freigabe der Fachkonferenzleitung | `FachbestaetigungAnfrage` |
 | `POST /api/buchplanung/fach/neu` | „Fach hinzufügen“: ein Fach ohne Buchreihe | `FachHinzufuegenAnfrage` |
 | `POST /api/buchplanung/buch` | Das Planungsmenü eines Buchs in einem Fach, ganzer Stand in einem Zug | `BuchplanungsAnfrage` |
+| `POST /api/buchplanung/buchreihe` | Das Buchmenü der Verlags-Ansicht: Buchreihe, Erscheinen und Auslaufen beim Verlag (Signatur aus der IServ-Anmeldung, sobald sich die Verfügbarkeit ändert) | `VerlagsmenueAnfrage` |
 | `POST /api/buchplanung/buch/neu` | „Buchreihe hinzufügen“ auf der Fach-Seite | `BuchHinzufuegenAnfrage` |
 | `POST /api/buchplanung/planung` | Eine einzelne Planungszeile | `PlanungsAnfrage` |
 | `POST /api/buchplanung/antrag` | Einen Antrag der Änderungsliste genehmigen, ablehnen oder auf offen setzen | `AntragAnfrage` |

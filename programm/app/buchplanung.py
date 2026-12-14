@@ -45,6 +45,7 @@ from buecherlisten.planung import (
     UnbekanntesBuch,
     UngueltigeAuswahl,
     UngueltigeEingabe,
+    aendert_verfuegbarkeit,
     bestaetige_fach,
     entscheide_antrag,
     ersetze_isbn,
@@ -67,8 +68,10 @@ from buecherlisten.planung import (
     setze_buchreihe,
     setze_planung,
     setze_ruecklage,
+    setze_verfuegbarkeit,
     verbinde_fortlaufende,
     verfallsgruende,
+    wende_verfuegbarkeit_an,
     zusammenfuehren,
 )
 from buecherlisten.planung.laden import AusleiheClient
@@ -81,7 +84,14 @@ from .excel import (
     pruefe_dateiversion,
     validiere_mtime,
 )
-from .planungsstand import EintragStand, FachStand, eintrag_stand, fach_stand
+from .planungsstand import (
+    EintragStand,
+    FachStand,
+    VerlagStand,
+    eintrag_stand,
+    fach_stand,
+    verlag_stand,
+)
 from .settings import Einstellungen
 
 
@@ -114,13 +124,16 @@ def im_schuljahr(stand: Buchplanung, schuljahr: str) -> Buchplanung:
     Explorer kopiert und umbenannt hat, gilt das des Namens; das nächste
     Speichern schreibt es so in die Datei.
     """
-    if stand.schuljahr == schuljahr:
-        return stand
-    try:
-        vorjahr = vorjahr_kennung(schuljahr)
-    except UnbekanntesSchuljahr:
-        vorjahr = stand.vorjahr
-    return replace(stand, schuljahr=schuljahr, vorjahr=vorjahr)
+    if stand.schuljahr != schuljahr:
+        try:
+            vorjahr = vorjahr_kennung(schuljahr)
+        except UnbekanntesSchuljahr:
+            vorjahr = stand.vorjahr
+        stand = replace(stand, schuljahr=schuljahr, vorjahr=vorjahr)
+    # Erscheinen und Auslaufen beim Verlag wirken schon beim Lesen: ein Eintrag
+    # in Excel gilt so sofort, und jeder Vergleich vor dem Speichern sieht den
+    # Stand, den auch die Seite gezeigt hat.
+    return wende_verfuegbarkeit_an(stand)
 
 
 def lies(einstellungen: Einstellungen, schuljahr: str) -> Stand | None:
@@ -178,7 +191,8 @@ def gleiche_ab(
             # heimlich überschrieben - aber ihre Blätter werden neu geschrieben,
             # und was darin stand, war ohnehin nicht lesbar. Deshalb: von vorn.
             vorher = None
-        stand = verbinde_fortlaufende(zusammenfuehren(vorher, schnappschuss))
+        stand = wende_verfuegbarkeit_an(
+            verbinde_fortlaufende(zusammenfuehren(vorher, schnappschuss)))
         schreibe_mappe(wb, stand)
         datei.speichere(wb, backups_behalten=einstellungen.backups_behalten)
     return Stand(planung=stand, datei=datei, zustand=datei.zustand())
@@ -305,7 +319,7 @@ class Eintrag:
     """
 
     vorher: Any
-    stand_von: Callable[[Buchplanung], EintragStand | FachStand | None]
+    stand_von: Callable[[Buchplanung], EintragStand | FachStand | VerlagStand | None]
 
 
 class EintragGeaendert(Exception):
@@ -315,7 +329,7 @@ class EintragGeaendert(Exception):
     die Eingabe und lässt wählen, was bleibt.
     """
 
-    def __init__(self, aktuell: EintragStand | FachStand | None) -> None:
+    def __init__(self, aktuell: EintragStand | FachStand | VerlagStand | None) -> None:
         super().__init__("Dieser Eintrag wurde inzwischen geändert.")
         self.aktuell = aktuell
 
@@ -377,6 +391,9 @@ def _aendere(
             raise UngueltigeAenderung(str(exc)) from exc
         # Lückenlos anschließende Zeilen mit gleichem „leihbar“ sind eine.
         nachher = verbinde_fortlaufende(nachher)
+        # Was der Verlag über Erscheinen und Auslaufen sagt, gilt auch für das
+        # eben Eingetragene - etwa eine Einführung vor dem Erscheinen.
+        nachher = wende_verfuegbarkeit_an(nachher)
         if (verfall_fach is not None and not verfall_ok
                 and fach_status(vorher, verfall_fach).status == FACH_BESTAETIGT):
             gruende = verfallsgruende(vorher, nachher, verfall_fach)
@@ -480,6 +497,35 @@ def schreibe_buchplanung(
         vorher=vorher, stand_von=lambda stand: eintrag_stand(stand, isbn, fach))
     return _aendere(einstellungen, schuljahr, mtime, aenderung, eintrag=eintrag,
                     verfall_fach=fach, verfall_ok=verfall_ok)
+
+
+def schreibe_verlagsmenue(
+    einstellungen: Einstellungen, *, schuljahr: str, isbn: str,
+    buchreihe: Buchreiheneingabe, ab: str, nach: str, signatur: Callable[[], str],
+    mtime: float | None, vorher: Any = None, heute: date | None = None,
+) -> Stand:
+    """Das Buchmenü der Verlags-Ansicht: die Buchreihe und ihre Verfügbarkeit.
+
+    Erscheinen und Auslaufen gelten für jede Zeile des Buchs, über alle Fächer
+    (``buecherlisten/planung/verfuegbarkeit.py``). ``signatur`` wird nur
+    gefragt, wenn sich eines davon ändert - dann braucht es die IServ-Anmeldung,
+    wie das Entscheiden eines Antrags. Gefragt wird nicht, ob eine Bestätigung
+    verfällt: der Verlag hat keine Liste. Ändert sich dadurch die Liste eines
+    Fachs in diesem Schuljahr, verfällt dort Bestätigung oder Warten auf
+    Rücklauf ohne Rückfrage (``halte_bestaetigung``).
+    """
+    def aenderung(stand: Buchplanung) -> Buchplanung:
+        stand = setze_buchreihe(stand, isbn=isbn, eingabe=buchreihe)
+        if aendert_verfuegbarkeit(stand, isbn, ab, nach):
+            stand = setze_verfuegbarkeit(stand, isbn=isbn, ab=ab, nach=nach,
+                                         signatur=signatur(), heute=heute or date.today())
+        if (buchreihe.isbn or "").strip():
+            stand = ersetze_isbn(stand, alt=isbn, neu=buchreihe.isbn or "")
+        return stand
+
+    eintrag = None if vorher is None else Eintrag(
+        vorher=vorher, stand_von=lambda stand: verlag_stand(stand, isbn))
+    return _aendere(einstellungen, schuljahr, mtime, aenderung, eintrag=eintrag)
 
 
 def schreibe_neues_buch(
