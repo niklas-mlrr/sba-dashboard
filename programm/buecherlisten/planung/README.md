@@ -717,7 +717,8 @@ entfernen“.
 `markierung(stand, buch, abweichung, im=…, nach=…)`: `im` wählt die Einträge der
 Zeile, `nach` die Wertspalte (`jahrgang` oder `fach`). Die Fach-Ansicht ruft es
 mit `im_fach`, die Verlags-Ansicht über `verlag_markierung` (nächster
-Abschnitt); für die Jahrgangs-Ansicht ist `nach` vorbereitet. `strich("iserv")` gibt den Strich einer Ansicht mit
+Abschnitt), die Jahrgangs-Ansicht mit `nach=fach` („Die Tabelle der
+Jahrgangs-Ansicht“). `strich("iserv")` gibt den Strich einer Ansicht mit
 Schwerpunkt IServ.
 
 ## Die Tabelle der Verlags-Ansicht
@@ -863,24 +864,30 @@ dort die Bestätigung oder das Warten auf Rücklauf ohne Rückfrage
 geändert (`vorher`), antwortet der Server mit 409, und die Seite lädt neu - ein
 Menü „Unterschiede“ wie im Fach gibt es hier nicht.
 
-## Die Fachübersicht (Vorgabe vom 2026-12-14)
+## Die Tabelle der Jahrgangs-Ansicht (Vorgabe vom 2026-12-14)
 
-Die Liste der Fächer (`/buecherliste/fach`) färbt mit Datei wie die
-Bücherlisten, je Fach zusammengefasst aus den Zeilen seiner Fach-Seite
-(`fach_markierung`), ohne eigene Regeln:
+Die Bücherliste eines Jahrgangs (`/buecherliste/jahrgang/N`) färbt mit Datei
+wie Fach und Verlag. Das Fach ist dort, was in der Fach-Ansicht der Jahrgang
+ist: `markierung` mit den Einträgen dieses Jahrgangs und `nach=fach`, je
+„leihbar“ eine Teilzeile. Schrift, Zusatz, Markierung und Tooltips hängen am
+Fach; die Tooltips nennen weiter den Jahrgang.
 
-- **Strich vorn:** jede Planungsfarbe, die eine Buchreihe des Fachs im Strich
-  hat, einmal, in der Reihenfolge der Fach-Seite; gelb daneben, wenn bei einer
-  Buchreihe ein Feld in IServ anders lautet.
-- **Hintergrund:** nur, wenn jede Buchreihe des Fachs als Ganzes dieselbe
-  Farbe hat (ganz neu, ganz weg, abgelehnt). Ein Fach ohne Buchreihe steht nur
-  in der Datei und ist blau hinterlegt.
-- **Markierung am Namen:** rot, wenn in IServ an einer Buchreihe etwas zu
-  entfernen ist, sonst blau, wenn etwas fehlt. Der Tooltip zählt die
-  Buchreihen je Art (einzutragen, zu entfernen, anders).
+- **Spalten** wie bei IServ: Titel, Fach, Verlag, ISBN, Neupreis, Leihgebühr,
+  Leihbar (dazu Rücklagen, wenn es welche gibt). Grundpaket, Wahlbereiche und
+  „Paketansicht“ bleiben, wie IServ sie hat.
+- **Welche Bücher dastehen:** die der IServ-Liste, dazu unter „Nicht in IServ“
+  jedes Buch, das die Fach-Ansicht in diesem Jahrgang zeigt
+  (`gezeigte_paare`): auch das genau nach dem Vorjahr Ausgemusterte und was
+  erst noch eingeführt wird.
+- **Hintergrund:** wie in der Fach-Ansicht für die ganze Buchreihe; dazu die
+  Teilzeile, wenn jeder ihrer Einträge in diesem Jahrgang dieselbe Farbe hat.
+  Haben alle Teilzeilen denselben, ist es die ganze Zeile.
+- **Strich vorn, gelbe Felder, ganz markierte Zeile** wie in der Fach-Ansicht.
+- Zu bearbeiten ist hier nichts: geplant wird im Fach.
 
-Die Legende und das Häkchen „IServ-Vergleich“ sind dieselben wie auf der
-Fach-Seite; ohne Häkchen sind Markierung und gelber Strich aus.
+Die Legende ist die der Fach-Seite, mit „Mathe“ statt „7“ als Muster und ohne
+die Fach-Muster der Verlags-Ansicht (das Fach steht hier für die Bücherliste,
+nicht für die Buchreihe: Striche wie sonst am Jahrgang).
 
 ## Verfügbarkeit beim Verlag: Erscheinen und Auslaufen
 

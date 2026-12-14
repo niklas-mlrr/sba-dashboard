@@ -100,8 +100,9 @@ Fach gehört der Buchreihe, nicht einer Bücherliste), und Fächer, die die Date
 nicht kennt, kommen nur aus IServ oder aus Excel - das Planungsmenü lässt nur
 Fächer der Buchreihe zu.
 
-**Offen:** die Jahrgangs-Ansicht auf demselben Weg (Wertspalte Fach, Teilzeile je
-(Jahrgang, leihbar)). Die PDF der Verlage ist seit 2026-12-12 neu (oben,
+Die Jahrgangs-Ansicht färbt seit 2026-12-14 auf demselben Weg (Wertspalte
+Fach, Teilzeile je leihbar; Planungs-README, „Die Tabelle der
+Jahrgangs-Ansicht“). Die PDF der Verlage ist seit 2026-12-12 neu (oben,
 „Verlags-PDF mit und ohne IServ-Stand“); sie hat Jahreszahlen, aber keine
 Markierungen gegen IServ.
 

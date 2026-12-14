@@ -836,8 +836,8 @@ def test_fach_seite_hat_keine_haken_der_uebersicht(seiten: TestClient, abgeglich
     assert "farblegende-haken" not in text and "uebersicht-markierung" not in text
 
 
-@pytest.mark.parametrize("pfad", ["/buecherliste/verlag",
-                                  "/buecherliste/jahrgang", "/buecherliste/jahrgang/5"])
+@pytest.mark.parametrize("pfad", ["/buecherliste/verlag", "/buecherliste/fach",
+                                  "/buecherliste/jahrgang"])
 def test_farblegende_nur_auf_den_seiten_eines_fachs_oder_verlags(
     seiten: TestClient, abgeglichen: dict, pfad: str,
 ) -> None:
@@ -847,62 +847,45 @@ def test_farblegende_nur_auf_den_seiten_eines_fachs_oder_verlags(
 
 
 @pytest.mark.parametrize("pfad", ["/buecherliste/fach/Deutsch", "/buecherliste/verlag/Klett",
-                                  "/buecherliste/fach"])
+                                  "/buecherliste/jahrgang/5"])
 def test_die_farblegende_steht_auf_der_seite_eines_fachs_und_eines_verlags(
     seiten: TestClient, abgeglichen: dict, pfad: str,
 ) -> None:
     text = seiten.get(pfad).text
     assert 'class="kopfmitte farblegende"' in text
-    kopf = "Jahrgang" if "fach" in pfad else "Fach, Jahrgang"
+    kopf = {"fach": "Jahrgang", "verlag": "Fach, Jahrgang", "jahrgang": "Fach"}[pfad.split("/")[2]]
     assert f'<div class="farblegende-kopf">{kopf}</div>' in text
-
-
-def _fachzeile(text: str, fach: str) -> str:
-    """Die Zeile eines Fachs in der Fachübersicht, ab ``<tr``."""
-    tabelle = text.split("<tbody>")[1].split("</tbody>")[0]
-    return next(zeile for zeile in tabelle.split("<tr")[1:]
-                if f'href="/buecherliste/fach/{fach}"' in zeile)
-
-
-def test_die_fachuebersicht_faerbt_wie_die_buecherlisten(
-    seiten: TestClient, abgeglichen: dict, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Je Fach zusammengefasst, was seine Buchreihen zeigen (``fach_markierung``)."""
-    _mustere_terra_aus(seiten, abgeglichen["mtime"], "Erdkunde")
-    assert _fach_neu(seiten, "Musik").status_code == 200
-    _iserv_aendern(monkeypatch, 5, [
-        (DEUTSCH, "Deutschbuch 5", ["Deutsch"], "Cornelsen", 24.0, True),
-        (KAUF, "Wörterbuch Latein", ["Latein"], "Langenscheidt", 19.9, False)])
-    text = seiten.get("/buecherliste/fach").text
-    assert '<table class="iserv-tabelle sortierbar fach-tabelle">' in text
-    # Terra läuft in Erdkunde aus: roter Strich wie in der Buchzeile, und weil
-    # IServ Jg. 5 schon entfernt hat, ist dort etwas einzutragen (blau).
-    erdkunde = _fachzeile(text, "Erdkunde")
-    assert erdkunde.startswith(' class="strich" style="--strich: var(--ausmusterung-strich)">')
-    assert ('title="1 Buchreihe in IServ einzutragen"><span class="markierung '
-            'markierung-einfuehrung">Erdkunde</span></a>') in erdkunde
-    # Ein anderer Preis in IServ: nur der gelbe Strich, der Name bleibt.
-    deutsch = _fachzeile(text, "Deutsch")
-    assert deutsch.startswith(' class="strich-gelb">')
-    assert 'title="1 Buchreihe in IServ anders">Deutsch</a>' in deutsch
-    # Ein Fach ohne Buchreihe gibt es nur in der Datei: neu, blau hinterlegt.
-    assert _fachzeile(text, "Musik").startswith(' class="ganz-einfuehrung">')
-    # Was mit IServ übereinstimmt, bleibt ungefärbt.
-    assert _fachzeile(text, "Latein").startswith(">")
-
-
-def test_ohne_datei_faerbt_die_fachuebersicht_nicht(seiten: TestClient) -> None:
-    _anmelden(seiten)
-    text = seiten.get("/buecherliste/fach").text
-    tabelle = text.split("<tbody>")[1].split("</tbody>")[0]
-    assert "strich" not in tabelle and "ganz-" not in tabelle and "markierung" not in tabelle
-    assert "farblegende" not in text and "fach-tabelle" not in text
 
 
 def test_ohne_datei_keine_farblegende(seiten: TestClient) -> None:
     _anmelden(seiten)
     text = seiten.get("/buecherliste/fach/Deutsch").text
     assert "farblegende" not in text
+    jahrgang = seiten.get("/buecherliste/jahrgang/5").text
+    assert "farblegende" not in jahrgang and "fach-tabelle" not in jahrgang
+
+
+def test_die_jahrgangsliste_faerbt_wie_fach_und_verlag(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    """Wertspalte ist das Fach; was in diesem Jahrgang ganz geht, ist die ganze Zeile."""
+    _mustere_terra_aus(seiten, abgeglichen["mtime"], "Erdkunde", "Politik")
+    text = seiten.get("/buecherliste/jahrgang/5").text
+    # Terra ist in Jg. 5 nach dem Vorjahr ausgemustert und in IServ schon weg:
+    # es steht da wie in der Fach-Ansicht (``gezeigte_paare``), rot hinterlegt,
+    # die Fächer durchgestrichen und blau markiert, solange die Ausmusterung offen ist.
+    zeile = _zeile_von(text.split("Nicht in IServ")[1], TERRA)
+    assert zeile.startswith(' class="strich ganz-ausmusterung" '
+                            'style="--strich: var(--ausmusterung-strich)">')
+    assert ('<span class="markierung markierung-einfuehrung" title="Ausmusterung der '
+            'Buchreihe in Jahrgang 5 beantragt\nBuchreihe ist Bücherliste für Jahrgang 5 '
+            'hinzuzufügen"><span class="schrift-ausmusterung durch">Erdkunde</span></span>') in zeile
+    assert "aufklappbar" not in zeile
+    # Die Legende nennt das Fach als Wert, ohne die Fach-Muster der Verlags-Ansicht.
+    legende = text.split('class="kopfmitte farblegende"')[1].split("</header>")[0]
+    assert '<span class="schrift-einfuehrung">Mathe</span>' in legende
+    assert "Fach in Buchreihe ergänzen" not in legende
+    assert '<table class="iserv-tabelle sortierbar fach-tabelle">' in text
 
 
 def test_jahrgang_eines_laufenden_buchs_traegt_nur_die_ausmusterung(
@@ -1208,7 +1191,14 @@ def test_ein_ueberall_ausgemustertes_buch_das_iserv_noch_fuehrt_ist_ganz_rot(
                 'title="Buchreihe wird ausgemustert\nBuchreihe ist aus Bücherliste für '
                 'Jahrgang 6 zu entfernen">Terra 5/6</span></td>') in zeile
         assert "nur in IServ</span>" not in zeile
-    assert "reihe-weg" in _zeile_von(seiten.get("/buecherliste/jahrgang/6").text, TERRA)
+    # Die Jahrgangsliste färbt wie die Fach-Ansicht, mit dem Fach als Wert.
+    zeile = _zeile_von(seiten.get("/buecherliste/jahrgang/6").text, TERRA)
+    assert zeile.startswith(' class="strich ganz-ausmusterung"')
+    rot = ('<span class="markierung markierung-ausmusterung markierung-oben-unten" title="'
+           'Ausmusterung der Buchreihe in Jahrgang 6\nBuchreihe ist aus Bücherliste für '
+           'Jahrgang 6 zu entfernen">')
+    assert f'{rot}<span class="schrift-ausmusterung durch">Erdkunde</span></span>' in zeile
+    assert f'{rot}<span class="schrift-ausmusterung durch">Politik</span></span>' in zeile
 
 
 def test_buch_das_in_einem_anderen_fach_bleibt_steht_in_beiden_listen(
@@ -1532,9 +1522,12 @@ def test_korrigiertes_leihbar_steht_in_der_liste(seiten: TestClient, abgeglichen
     assert (f'<span class="markierung markierung-ausmusterung" title="{umstellen}">'
             '5</span>') in zeile
     assert "in IServ: nein" not in _vorlage(text, KAUF, "Latein")
-    # Die Jahrgangsansicht vergleicht weiter mit IServ.
+    # Die Jahrgangsliste ebenso, mit dem Fach als Wert je Teilzeile.
     jahrgang = _zeile_von(seiten.get("/buecherliste/jahrgang/5").text, KAUF)
-    assert 'data-wert="1" class="aenderung" title="In IServ: Latein Jg. 5 nein"' in jahrgang
+    assert 'data-wert="0.5" class="teilzeilen"' in jahrgang
+    for farbe in ("einfuehrung", "ausmusterung"):
+        assert (f'<span class="markierung markierung-{farbe}" title="{umstellen}">'
+                'Latein</span>') in jahrgang
     # Jetzt gibt es auch den Rücklage-Block.
     assert "Rücklage für die Fachschaft Latein" in text
 
@@ -1749,9 +1742,12 @@ def test_ein_buch_nur_in_iserv_steht_markiert_und_ohne_menue(
     assert "durch" not in zeile
     assert "aufklappbar" not in zeile and "strich" not in zeile.split(">")[0]
     assert f'data-isbn="{neu}" data-fach="Deutsch"' not in text
-    # Die Jahrgangsansicht vergleicht weiter mit IServ: roter Strich, ganze Zeile rot.
+    # Die Jahrgangsliste wie die Fach-Ansicht: jedes Feld rot, das Fach statt des Jahrgangs.
     zeile = _zeile_von(seiten.get("/buecherliste/jahrgang/5").text, neu)
-    assert "zeile-ausmusterung reihe-weg" in zeile
+    assert (f'{rot}Deutschbuch 6</span> <span class="klein grau">nur in IServ</span>') in zeile
+    assert ('<span class="markierung markierung-ausmusterung markierung-oben" '
+            'title="Buchreihe ist aus Bücherliste für Jahrgang 5 zu entfernen">Deutsch</span>') \
+        in zeile
     assert "aufklappbar" not in zeile
 
 
@@ -1776,7 +1772,9 @@ def test_ein_aus_iserv_verschwundenes_buch_fehlt_in_iserv(
     jahrgang = seiten.get("/buecherliste/jahrgang/5").text
     assert "Nicht in IServ" in jahrgang
     fehlend = _zeile_von(jahrgang.split("Nicht in IServ")[1], DEUTSCH)
-    assert "zeile-einfuehrung" in fehlend and "reihe-" not in fehlend
+    assert ('<span class="markierung markierung-einfuehrung" title="Buchreihe ist Bücherliste '
+            'für Jahrgang 5 hinzuzufügen">Deutsch</span>') in fehlend
+    assert "strich" not in fehlend.split(">")[0]
 
     # Weicht die Datei von der Buchreihe im Inventar ab, ist das Feld gelb, mit
     # dem Titel der Buchreihe im Tooltip.
@@ -1864,9 +1862,13 @@ def test_eine_neue_reihe_ohne_buchreihe_im_inventar_ist_ganz_blau(
             'Jahrgang 5 ist der Buchreihe hinzuzufügen\n'
             'Buchreihe ist Bücherliste für Jahrgang 5 hinzuzufügen">'
             '<span class="schrift-einfuehrung">5</span></span>') in zeile
-    # Die Jahrgangsansicht vergleicht weiter mit IServ.
+    # Die Jahrgangsliste ebenso, das Fach statt des Jahrgangs.
     fehlend = seiten.get("/buecherliste/jahrgang/5").text.split("Nicht in IServ")[1]
-    assert "reihe-unbekannt" in _zeile_von(fehlend, NEU)
+    zeile = _zeile_von(fehlend, NEU)
+    assert zeile.startswith(' class="strich ganz-einfuehrung"')
+    assert f"{blau}Neues Deutschbuch</span>" in zeile
+    assert ('Buchreihe ist Bücherliste für Jahrgang 5 hinzuzufügen">'
+            '<span class="schrift-einfuehrung">Deutsch</span></span>') in zeile
 
 
 def test_fuehrt_iserv_eine_reihe_vor_genehmigter_einfuehrung_ist_sie_ganz_rot(
@@ -1917,10 +1919,12 @@ def test_ein_zusaetzlicher_jahrgang_in_iserv_markiert_die_jahrgangsspalte(
             '<span class="markierung markierung-ausmusterung" '
             'title="Buchreihe ist aus Bücherliste für Jahrgang 6 zu entfernen">6</span>') \
         in zeile
-    # Die Jahrgangsseite vergleicht mit IServ; dort steht es beim Fach.
+    # Auf der Jahrgangsseite steht die Markierung am Fach.
     zeile = _zeile_von(seiten.get("/buecherliste/jahrgang/6").text, DEUTSCH)
-    assert "Ausmusterung, in IServ noch: Deutsch Jg. 6" in zeile
-    assert '<span class="wert-ausmusterung">Deutsch</span>' in zeile
+    assert ('<span class="markierung markierung-ausmusterung" '
+            'title="Buchreihe ist aus Bücherliste für Jahrgang 6 zu entfernen">Deutsch</span>') \
+        in zeile
+    assert "strich" not in zeile.split(">")[0]
 
 
 def test_eine_eingefuehrte_planung_gleicht_iserv(
@@ -1934,11 +1938,16 @@ def test_eine_eingefuehrte_planung_gleicht_iserv(
     }).json()["mtime"]
     _iserv_aendern(monkeypatch, 6, [*_BUECHER["2026/2027"][6],
                                     (DEUTSCH, "Deutschbuch 5", ["Deutsch"], "Cornelsen", 22.5, True)])
-    # Gegen IServ (Jahrgangsansicht) ist nichts abweichend …
-    assert not _markiert(_zeile_von(seiten.get("/buecherliste/jahrgang/6").text, DEUTSCH))
-    # … in der Fach-Ansicht ist es eine Einführung zum laufenden Schuljahr,
+    # In der Fach-Ansicht ist es eine Einführung zum laufenden Schuljahr,
     # blau geschrieben. Solange sie nicht genehmigt ist, ist Jg. 6 noch nicht
     # eingeführt: IServ ist vorgeprescht - rot markiert (Entscheidung 2026-11-05).
+    # Die Jahrgangsliste sagt dasselbe am Fach; Jg. 6 ist dort ganz neu.
+    jahrgang = _zeile_von(seiten.get("/buecherliste/jahrgang/6").text, DEUTSCH)
+    assert jahrgang.startswith(' class="strich ganz-einfuehrung"')
+    assert ('<span class="markierung markierung-ausmusterung" title="Einführung der '
+            'Buchreihe in Jahrgang 6 beantragt\nBuchreihe ist aus Bücherliste für '
+            'Jahrgang 6 zu entfernen"><span class="schrift-einfuehrung">Deutsch</span>') \
+        in jahrgang
     zeile = _zeile_von(seiten.get("/buecherliste/fach/Deutsch").text, DEUTSCH)
     assert ('<span class="markierung markierung-ausmusterung" title="Einführung der '
             'Buchreihe in Jahrgang 6 beantragt\nBuchreihe ist aus Bücherliste für '
@@ -1950,6 +1959,9 @@ def test_eine_eingefuehrte_planung_gleicht_iserv(
     zeile = _zeile_von(seiten.get("/buecherliste/fach/Deutsch").text, DEUTSCH)
     assert '<span class="schrift-einfuehrung">6</span>' in zeile
     assert "markierung" not in zeile
+    jahrgang = _zeile_von(seiten.get("/buecherliste/jahrgang/6").text, DEUTSCH)
+    assert '<span class="schrift-einfuehrung">Deutsch</span>' in jahrgang
+    assert "markierung" not in jahrgang
 
 
 def test_der_abgleich_zieht_die_datei_nicht_auf_iserv_nach(

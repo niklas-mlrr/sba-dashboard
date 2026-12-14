@@ -1,12 +1,15 @@
 {#
   Die Farblegende der farbigen Bücherlisten (Fach, Verlag, Übersicht und
-  Fachübersicht), oben zwischen Überschrift und Knöpfen: Jahrgang (Schrift der Planung), Buchreihe (Hinterlegung der ganzen
-  Zeile, der Text steht im Kästchen) und IServ-Vergleich (Markierung). Die
+  Jahrgang), oben zwischen Überschrift und Knöpfen: Wertspalte (Schrift der
+  Planung), Buchreihe (Hinterlegung der ganzen Zeile, der Text steht im
+  Kästchen) und IServ-Vergleich (Markierung). Die
   Muster tragen dieselben Klassen wie die Tabelle, sehen also immer so aus wie
   dort. Nur mit Datei: ohne sie färbt nichts. Vor den Jahrgangsmustern steht der
   Strich vorn bündig am linken Rand (Farbe wie die Schrift); Antragskästen
-  stehen bewusst nicht darin.
+  stehen bewusst nicht darin. Das Muster ist der Wert der Wertspalte: eine 7
+  (Jahrgang), in der Jahrgangs-Ansicht „Mathe“ (Fach, ``probe``).
 #}
+{% set probe = "Mathe" if ansicht == "jahrgang" else "7" %}
 {#- Der Kopf einer Gruppe; auf der Übersicht mit Haken, gesetzt, wenn ``klasse`` markiert ist. -#}
 {% macro kopf(klasse, text) -%}
 {%- if ansicht == "uebersicht" -%}
@@ -17,11 +20,11 @@
 {%- endmacro %}
 <div class="kopfmitte farblegende" role="note" aria-label="Legende der Farben">
   <div class="farblegende-gruppe farblegende-jahrgang">
-    {{ kopf("zeigt-planung", "Jahrgang" if ansicht == "fach" else "Fach, Jahrgang") }}
-    <div><span class="muster strich-einfuehrung"><span class="schrift-einfuehrung">7</span></span> Einführung</div>
+    {{ kopf("zeigt-planung", {"fach": "Jahrgang", "jahrgang": "Fach"}.get(ansicht, "Fach, Jahrgang")) }}
+    <div><span class="muster strich-einfuehrung"><span class="schrift-einfuehrung">{{ probe }}</span></span> Einführung</div>
     {#- Eine Zeile für beide Rot: erst normal, dann durchgestrichen (nach Vorjahr). -#}
-    <div><span class="muster strich-ausmusterung"><span class="schrift-ausmusterung">7</span> <span class="schrift-ausmusterung durch">7</span></span> Ausmusterung (nach Vorjahr)</div>
-    <div><span class="muster strich-grau"><span class="schrift-grau">7</span></span> Einführung abgelehnt</div>
+    <div><span class="muster strich-ausmusterung"><span class="schrift-ausmusterung">{{ probe }}</span> <span class="schrift-ausmusterung durch">{{ probe }}</span></span> Ausmusterung (nach Vorjahr)</div>
+    <div><span class="muster strich-grau"><span class="schrift-grau">{{ probe }}</span></span> Einführung abgelehnt</div>
   </div>
   <div class="farblegende-gruppe farblegende-buchreihe">
     {{ kopf("zeigt-buchreihe", "Buchreihe") }}
@@ -53,17 +56,19 @@
         <label class="farblegende-kopf farblegende-schalter"><input type="checkbox" id="iserv-vergleich" autocomplete="off" data-programmstart="{{ programmstart }}"> IServ-Vergleich für {{ planung.planungsjahr }}</label>
         {%- endif %}
         <div><span class="markierung markierung-einfuehrung">Buchreihe anlegen</span></div>
-        <div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">7</span></span> in Buchreihe ergänzen</div>
-        <div><span class="muster"><span class="markierung markierung-einfuehrung">7</span></span> in Bücherliste eintragen</div>
-        {#- Ein Fach gehört der Buchreihe, nicht der Bücherliste: sein Strich ist nur oben. -#}
-        {% if ansicht != "fach" %}<div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">Mathe</span></span> Fach in Buchreihe ergänzen</div>{% endif %}
+        <div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">{{ probe }}</span></span> in Buchreihe ergänzen</div>
+        <div><span class="muster"><span class="markierung markierung-einfuehrung">{{ probe }}</span></span> in Bücherliste eintragen</div>
+        {#- Ein Fach gehört der Buchreihe, nicht der Bücherliste: sein Strich ist nur oben.
+            In der Jahrgangs-Ansicht steht das Fach für (Fach, Jahrgang) in der
+            Bücherliste und hat die Striche wie sonst der Jahrgang. -#}
+        {% if ansicht not in ("fach", "jahrgang") %}<div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">Mathe</span></span> Fach in Buchreihe ergänzen</div>{% endif %}
       </div>
       <div>
         <div><span class="markierung markierung-aenderung">Wert lautet in IServ anders</span></div>
         <div><span class="markierung markierung-ausmusterung markierung-oben">nur in IServ</span></div>
-        {% if ansicht != "fach" %}<div><span class="muster"><span class="markierung markierung-ausmusterung markierung-oben">Mathe</span></span> Fach aus Buchreihe entfernen</div>{% endif %}
+        {% if ansicht not in ("fach", "jahrgang") %}<div><span class="muster"><span class="markierung markierung-ausmusterung markierung-oben">Mathe</span></span> Fach aus Buchreihe entfernen</div>{% endif %}
         {#- Rot am Jahrgang: unten immer, oben dazu, wenn die Buchreihe ganz geht. -#}
-        <div><span class="muster"><span class="markierung markierung-ausmusterung">7</span> <span class="markierung markierung-ausmusterung markierung-oben-unten">7</span></span> aus Bücherliste entfernen</div>
+        <div><span class="muster"><span class="markierung markierung-ausmusterung">{{ probe }}</span> <span class="markierung markierung-ausmusterung markierung-oben-unten">{{ probe }}</span></span> aus Bücherliste entfernen</div>
         {#- Rot an jedem Feld: oben und unten, wenn die Buchreihe ganz geht,
             nur unten, wenn noch eine Einführung kommt (vorübergehend). -#}
         <div><span class="markierung markierung-ausmusterung markierung-oben-unten">Buchreihe ausgemustert</span> <span class="markierung markierung-ausmusterung">(vorübergehend)</span></div>

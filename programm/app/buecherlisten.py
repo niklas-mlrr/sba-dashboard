@@ -63,10 +63,8 @@ from buecherlisten.planung.farben import (
     FACH,
     JAHRGANG,
     PLANUNG,
-    Fachmarkierung,
     Markierung,
     entschiedener_stand,
-    fach_markierung,
     im_fach,
     markierung,
     ohne_abgelehnte_ausmusterungen,
@@ -270,15 +268,10 @@ class Liste:
 
 @dataclass(frozen=True)
 class Gruppe:
-    """Eine Zeile der Übersicht nach Fach oder Verlag.
-
-    ``farben`` färbt die Zeile der Fachübersicht, sobald die Gruppe aus der
-    Datei kommt (:func:`gruppen_nach_fach_aus_datei`).
-    """
+    """Eine Zeile der Übersicht nach Fach oder Verlag."""
 
     name: str
     buecher: tuple[Buch, ...]
-    farben: Fachmarkierung | None = None
 
 
 @dataclass(frozen=True)
@@ -758,8 +751,7 @@ def gruppen_nach_fach_aus_datei(v: Vergleich) -> tuple[Gruppe, ...]:
     Schuljahr nur in IServ, jedes Feld. Ein Planungsmenü haben sie nicht.
 
     Ein Fach ohne Buchreihe (``Buchplanung.leere_faecher``, „Fach
-    hinzufügen“) ist eine Gruppe ohne Bücher. Jede Gruppe trägt die Farben
-    ihrer Zeile in der Fachübersicht (:func:`fach_markierung`).
+    hinzufügen“) ist eine Gruppe ohne Bücher.
     """
     zeilen: dict[str, dict[str, Buch]] = {}
     gezeigt: set[tuple[str, str]] = set()
@@ -790,12 +782,8 @@ def gruppen_nach_fach_aus_datei(v: Vergleich) -> tuple[Gruppe, ...]:
     # Ein Fach ohne Buchreihe („Fach hinzufügen“) steht mit leerer Liste da.
     for leer in v.planung.leere_faecher:
         zeilen.setdefault(leer.fach, {})
-    gruppen = []
-    for name, je_isbn in sorted(zeilen.items(), key=lambda e: e[0].casefold()):
-        buecher = tuple(sorted(je_isbn.values(), key=_fach_reihenfolge))
-        gruppen.append(Gruppe(name=name, buecher=buecher, farben=fach_markierung(
-            buch.farben for buch in buecher if buch.farben)))
-    return tuple(gruppen)
+    return tuple(Gruppe(name=name, buecher=tuple(sorted(je_isbn.values(), key=_fach_reihenfolge)))
+                 for name, je_isbn in sorted(zeilen.items(), key=lambda e: e[0].casefold()))
 
 
 def _verlag_reihenfolge(buch: Buch) -> tuple[Any, ...]:
@@ -905,11 +893,30 @@ def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]
     das die Datei dieses Schuljahr nirgends führt, bleibt mit den IServ-Werten
     stehen und ist „nur in IServ“. Zurück kommt dazu, was laut Datei in diesem
     Jahrgang steht, in der IServ-Liste aber fehlt.
+
+    Jede Zeile ist gefärbt wie in der Fach- und der Verlags-Ansicht
+    (``farben``, Regeln in buecherlisten/planung/farben.py), nur über die
+    Einträge dieses Jahrgangs: die Wertspalte ist das Fach, je „leihbar“ eine
+    Teilzeile, und deren Hintergrund schaut nur auf diesen Jahrgang.
     """
     jahrgang = liste.jahrgang
 
     def hier(paar: Paar) -> bool:
         return paar[1] == jahrgang
+
+    def gefaerbt(zeile: Buch, eigenes: PlanBuch | None) -> Buch:
+        abweichung = v.ergebnis.get(zeile.isbn)
+        buch = eigenes or PlanBuch(isbn=zeile.isbn, titel=zeile.titel, verlag=zeile.verlag)
+        farben = markierung(
+            v.planung, buch, abweichung, im=lambda eintrag: eintrag[1] == jahrgang,
+            nach=FACH, original=v.original, ganz_je_im=True)
+        # Ist das Buch in diesem Jahrgang ganz neu oder ganz weg (jede Teilzeile
+        # gleich hinterlegt), ist es für diese Liste die ganze Zeile.
+        ganz = {teil.ganz for teil in farben.teilzeilen}
+        if not farben.ganz and len(ganz) == 1 and "" not in ganz:
+            farben = replace(farben, ganz=ganz.pop(), teilzeilen=tuple(
+                replace(teil, ganz="") for teil in farben.teilzeilen))
+        return replace(zeile, farben=farben)
 
     def zeile(buch: Buch) -> Buch:
         eigenes = v.planung.buch(buch.isbn)
@@ -917,12 +924,12 @@ def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]
         ist = v.iserv[buch.isbn]
         hier_ist = frozenset(paar for paar in ist.paare if hier(paar))
         if eigenes is None or not aktiv:
-            return _aus_iserv(v, ist, hier_ist)
+            return gefaerbt(_aus_iserv(v, ist, hier_ist), eigenes)
         hier_aktiv = frozenset(paar for paar in aktiv if hier(paar))
         if not hier_aktiv:
             # Die Datei führt das Buch, nur nicht mehr in diesem Jahrgang.
-            return _aus_datei(v, eigenes, hier_ist, hier, NUR_ISERV)
-        return _aus_datei(v, eigenes, hier_aktiv, hier, BEIDE)
+            return gefaerbt(_aus_datei(v, eigenes, hier_ist, hier, NUR_ISERV), eigenes)
+        return gefaerbt(_aus_datei(v, eigenes, hier_aktiv, hier, BEIDE), eigenes)
 
     bereiche = tuple(
         Bereich(titel=bereich.titel, grundpaket=bereich.grundpaket, optionen=tuple(
@@ -931,9 +938,12 @@ def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]
         for bereich in liste.bereiche
     )
     in_liste = {buch.isbn for buch in liste.alle_buecher}
+    # Was fehlt, sind dieselben Bücher wie in der Fach-Ansicht
+    # (``gezeigte_paare``): auch das genau nach dem Vorjahr Ausgemusterte und
+    # was erst noch kommt - so steht in jedem Jahrgang, was dessen Fächer zeigen.
     fehlend = [
-        _aus_datei(v, buch, paare, hier, BEIDE if v.ohne_iserv else NUR_EXCEL)
+        gefaerbt(_aus_datei(v, buch, paare, hier, BEIDE if v.ohne_iserv else NUR_EXCEL), buch)
         for buch in v.planung.buecher if buch.isbn not in in_liste
-        for paare in (frozenset(paar for paar in v.aktiv(buch) if hier(paar)),) if paare
+        for paare in (frozenset(paar for paar in v.gezeigte_paare(buch) if hier(paar)),) if paare
     ]
     return replace(liste, bereiche=bereiche), _sortiert(fehlend)

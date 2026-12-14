@@ -64,10 +64,9 @@ ausgewählte, vorerst immer das laufende (``stand.schuljahr``).
 
 Die Fach-Ansicht und die Verlags-Ansicht nutzen dieses Modell. Die
 Verlags-Ansicht rechnet je Fach wie die Fach-Ansicht und fügt die Teilzeilen
-zusammen (:func:`verlag_markierung`); die Jahrgangs-Ansicht ist noch offen
-(``nach`` von :func:`markierung` ist dafür vorbereitet).
-Die Fachübersicht fasst je Fach die Markierungen seiner Buchreihen zusammen
-(:func:`fach_markierung`): Strich, Hintergrund und eine Markierung am Namen.
+zusammen (:func:`verlag_markierung`). Die Jahrgangs-Ansicht ruft
+:func:`markierung` mit den Einträgen ihres Jahrgangs und ``nach=FACH``: das
+Fach ist dort der Wert, je „leihbar“ eine Teilzeile.
 
 Ohne Netz, ohne Excel, ohne HTTP - wie der Rest von ``buecherlisten.planung``.
 """
@@ -379,92 +378,15 @@ class Markierung:
 
     def strich_stil(self) -> str:
         """Der Hintergrund des Strichs vorn (Planung) als CSS-Wert - leer ohne Farbe."""
-        return _strich_stil(self.strich_planung)
-
-
-def _strich_stil(farben: tuple[str, ...]) -> str:
-    """Der Strich vorn als CSS-Wert: ein gleich hoher Abschnitt je Farbe, von oben."""
-    if not farben:
-        return ""
-    if len(set(farben)) == 1:
-        return f"var(--{farben[0]}-strich)"
-    anzahl = len(farben)
-    return "linear-gradient(" + ", ".join(
-        f"var(--{farbe}-strich) {_prozent(100 * i / anzahl)} {_prozent(100 * (i + 1) / anzahl)}"
-        for i, farbe in enumerate(farben)) + ")"
-
-
-def _buchreihen(anzahl: int) -> str:
-    return f"{anzahl} Buchreihe" if anzahl == 1 else f"{anzahl} Buchreihen"
-
-
-@dataclass(frozen=True)
-class Fachmarkierung:
-    """Wie ein Fach in der Fachübersicht aussieht: zusammengefasst aus den
-    Markierungen seiner Buchreihen, ohne eigene Regeln.
-
-    ``strich_planung`` sind die Planungsfarben aller Buchreihen in Lesefolge,
-    jede einmal, wie der Strich einer Buchzeile; ``felder_anders`` setzt den
-    gelben Strich daneben. ``ganz`` hinterlegt die Zeile, wenn jede Buchreihe
-    des Fachs als Ganzes dieselbe Farbe hat (:attr:`Markierung.ganz`); ein Fach
-    ohne Buchreihe steht nur in der Datei und ist neu. ``eintragen`` und
-    ``entfernen`` zählen die Buchreihen, an denen IServ etwas fehlt bzw. noch
-    steht - die ganze Zeile oder ein Jahrgang markiert.
-    """
-
-    strich_planung: tuple[str, ...] = ()
-    felder_anders: int = 0
-    ganz: str = ""
-    eintragen: int = 0
-    entfernen: int = 0
-
-    @property
-    def strich_klassen(self) -> tuple[str, ...]:
-        """Wie :attr:`Markierung.strich_klassen`."""
-        return (("strich",) if self.strich_planung else ()) \
-            + (("strich-gelb",) if self.felder_anders else ())
-
-    def strich_stil(self) -> str:
-        return _strich_stil(self.strich_planung)
-
-    @property
-    def markierung(self) -> str:
-        """Die Markierung des Fachnamens: rot, wenn in IServ etwas zu entfernen
-        ist, sonst blau, wenn etwas fehlt (Rot vor Blau, wie der Strich)."""
-        return AUSMUSTERUNG if self.entfernen else EINFUEHRUNG if self.eintragen else ""
-
-    @property
-    def hinweis(self) -> str:
-        """Der Tooltip des Fachnamens: je Art, wie viele Buchreihen es betrifft."""
-        return "\n".join(f"{_buchreihen(anzahl)} {text}" for anzahl, text in (
-            (self.eintragen, "in IServ einzutragen"),
-            (self.entfernen, "in IServ zu entfernen"),
-            (self.felder_anders, "in IServ anders"),
-        ) if anzahl)
-
-
-def fach_markierung(markierungen: Iterable[Markierung]) -> Fachmarkierung:
-    """Die Markierungen der Buchreihen eines Fachs, in der Reihenfolge der
-    Tabelle, als eine Zeile der Fachübersicht (:class:`Fachmarkierung`)."""
-    alle = list(markierungen)
-    if not alle:
-        return Fachmarkierung(ganz=EINFUEHRUNG)
-    farben: list[str] = []
-    for m in alle:
-        farben.extend(farbe for farbe in m.strich_planung if farbe not in farben)
-    ganz = {m.ganz for m in alle}
-
-    def zaehle(farbe: str) -> int:
-        return sum(1 for m in alle
-                   if m.zeile == farbe or any(w.markierung == farbe for w in m.werte))
-
-    return Fachmarkierung(
-        strich_planung=tuple(farben),
-        felder_anders=sum(1 for m in alle if m.felder_anders),
-        ganz=ganz.pop() if len(ganz) == 1 else "",
-        eintragen=zaehle(EINFUEHRUNG),
-        entfernen=zaehle(AUSMUSTERUNG),
-    )
+        farben = self.strich_planung
+        if not farben:
+            return ""
+        if len(set(farben)) == 1:
+            return f"var(--{farben[0]}-strich)"
+        anzahl = len(farben)
+        return "linear-gradient(" + ", ".join(
+            f"var(--{farbe}-strich) {_prozent(100 * i / anzahl)} {_prozent(100 * (i + 1) / anzahl)}"
+            for i, farbe in enumerate(farben)) + ")"
 
 
 def _jahr(angabe: str) -> int | None:
