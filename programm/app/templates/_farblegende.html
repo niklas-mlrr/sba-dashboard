@@ -31,12 +31,18 @@
       ein; nach dem Start des Programms ist es aus und bleibt dann, wie es
       gesetzt wurde, bis zum nächsten Start (Entscheidung 2026-12-04,
       ``programmstart`` in app/api/gemeinsam.py, static/buchplanung.js,
-      ``iserv-vergleich`` in static/app.css). -#}
+      ``iserv-vergleich`` in static/app.css). Die Übersicht hat kein Häkchen:
+      dort ist der Vergleich immer an (``body.iserv-vergleich`` aus
+      buecherliste_gruppe.html, Vorgabe vom 2026-12-14). -#}
   {% if in_iserv %}
   <div class="farblegende-gruppe farblegende-iserv">
     <div class="farblegende-spalten">
       <div>
+        {% if ansicht == "uebersicht" -%}
+        <div class="farblegende-kopf">IServ-Vergleich für {{ planung.planungsjahr }}</div>
+        {%- else -%}
         <label class="farblegende-kopf farblegende-schalter"><input type="checkbox" id="iserv-vergleich" autocomplete="off" data-programmstart="{{ programmstart }}"> IServ-Vergleich für {{ planung.planungsjahr }}</label>
+        {%- endif %}
         <div><span class="markierung markierung-einfuehrung">Buchreihe anlegen</span></div>
         <div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">7</span></span> in Buchreihe ergänzen</div>
         <div><span class="muster"><span class="markierung markierung-einfuehrung">7</span></span> in Bücherliste eintragen</div>

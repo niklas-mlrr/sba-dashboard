@@ -803,6 +803,18 @@ def test_nur_der_iserv_vergleich_ist_abschaltbar_und_nach_dem_start_aus(
     assert "body:not(.iserv-vergleich) .fach-tabelle tr.strich-gelb" in css
 
 
+def test_uebersicht_vergleicht_immer_mit_iserv_ohne_haekchen(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    """Auf der Übersicht ist der IServ-Vergleich nicht abschaltbar: die Legende
+    nennt ihn ohne Häkchen, und ``body.iserv-vergleich`` steht schon im HTML."""
+    text = seiten.get("/buecherliste/uebersicht").text
+    legende = text[text.index('class="kopfmitte farblegende"'):text.index("</header>")]
+    assert "IServ-Vergleich für 2026/2027" in legende
+    assert 'type="checkbox"' not in legende and 'id="iserv-vergleich"' not in text
+    assert '<body class="iserv-vergleich">' in text
+
+
 @pytest.mark.parametrize("pfad", ["/buecherliste/verlag",
                                   "/buecherliste/jahrgang", "/buecherliste/jahrgang/5"])
 def test_farblegende_nur_auf_den_seiten_eines_fachs_oder_verlags(

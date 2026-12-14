@@ -6,7 +6,7 @@
   <title>{% block titel %}SBA-Dashboard{% endblock %}</title>
   <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
+<body{% block koerperklasse %}{% endblock %}>
   {#
     Der Kopf ist dem IServ-Modul "Schulbuchausleihe" nachgebaut, und zwar nach
     dessen echtem Markup und CSS (Bootstrap 3.3.7 plus sbl_app.css, Stand

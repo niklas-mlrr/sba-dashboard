@@ -29,6 +29,8 @@
 {# Knöpfe, Überschrift, „« Zurück“ und Strich wie bei IServ (app.css, .listenkopf) - in allen drei Ansichten. #}
 {% block kopfklasse %} listenkopf{% if mit_legende %} mit-mitte{% endif %}{% endblock %}
 {% block kopfmitte %}{% if mit_legende %}{% include "_farblegende.html" %}{% endif %}{% endblock %}
+{#- Die Übersicht vergleicht immer mit IServ, ohne Häkchen (_farblegende.html). -#}
+{% block koerperklasse %}{% if mit_legende and ansicht == "uebersicht" %} class="iserv-vergleich"{% endif %}{% endblock %}
 {#- Die Übersicht ist selbst die ganze Tabelle: über ihr gibt es keine Auswahl. -#}
 {% block unter_ueberschrift %}{% if ansicht != "uebersicht" %}<p class="zurueck"><a href="/buecherliste/{{ ansicht }}">« Zurück zur Übersicht</a></p>{% endif %}{% endblock %}
 {#
