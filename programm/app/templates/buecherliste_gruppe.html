@@ -34,7 +34,7 @@
   Strich vorn bündig am linken Rand (Farbe wie die Schrift); Antragskästen
   stehen bewusst nicht darin.
 #}
-{% set mit_legende = ansicht in ("fach", "verlag") and not liste and gruppe and planung.mtime is not none %}
+{% set mit_legende = ansicht in ("fach", "verlag", "uebersicht") and not liste and gruppe and planung.mtime is not none %}
 {# Knöpfe, Überschrift, „« Zurück“ und Strich wie bei IServ (app.css, .listenkopf) - in allen drei Ansichten. #}
 {% block kopfklasse %} listenkopf{% if mit_legende %} mit-mitte{% endif %}{% endblock %}
 {% block kopfmitte %}{% if mit_legende %}
@@ -72,12 +72,12 @@
         <div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">7</span></span> in Buchreihe ergänzen</div>
         <div><span class="muster"><span class="markierung markierung-einfuehrung">7</span></span> in Bücherliste eintragen</div>
         {#- Ein Fach gehört der Buchreihe, nicht der Bücherliste: sein Strich ist nur oben. -#}
-        {% if ansicht == "verlag" %}<div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">Mathe</span></span> Fach in Buchreihe ergänzen</div>{% endif %}
+        {% if ansicht != "fach" %}<div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">Mathe</span></span> Fach in Buchreihe ergänzen</div>{% endif %}
       </div>
       <div>
         <div><span class="markierung markierung-aenderung">Wert lautet in IServ anders</span></div>
         <div><span class="markierung markierung-ausmusterung markierung-oben">nur in IServ</span></div>
-        {% if ansicht == "verlag" %}<div><span class="muster"><span class="markierung markierung-ausmusterung markierung-oben">Mathe</span></span> Fach aus Buchreihe entfernen</div>{% endif %}
+        {% if ansicht != "fach" %}<div><span class="muster"><span class="markierung markierung-ausmusterung markierung-oben">Mathe</span></span> Fach aus Buchreihe entfernen</div>{% endif %}
         {#- Rot am Jahrgang: unten immer, oben dazu, wenn die Buchreihe ganz geht. -#}
         <div><span class="muster"><span class="markierung markierung-ausmusterung">7</span> <span class="markierung markierung-ausmusterung markierung-oben-unten">7</span></span> aus Bücherliste entfernen</div>
         {#- Rot an jedem Feld: oben und unten, wenn die Buchreihe ganz geht,
@@ -89,7 +89,8 @@
   {% endif %}
 </div>
 {% endif %}{% endblock %}
-{% block unter_ueberschrift %}<p class="zurueck"><a href="/buecherliste/{{ ansicht }}">« Zurück zur Übersicht</a></p>{% endblock %}
+{#- Die Übersicht ist selbst die ganze Tabelle: über ihr gibt es keine Auswahl. -#}
+{% block unter_ueberschrift %}{% if ansicht != "uebersicht" %}<p class="zurueck"><a href="/buecherliste/{{ ansicht }}">« Zurück zur Übersicht</a></p>{% endif %}{% endblock %}
 
 {% block kopfzeile %}
 <div id="buchplanung" data-schuljahr="{{ planung.schuljahr }}"
@@ -115,6 +116,11 @@
 
   Weg bleibt, was schon in der Überschrift steht: auf einer Fach-Seite die
   Spalte Fach, auf einer Verlags-Seite die Spalte Verlag (``ohne``).
+
+  Die Übersicht (``ansicht == "uebersicht"``) zeigt alle Buchreihen in einer
+  Tabelle, Fach- und Verlags-Ansicht sind Ausschnitte davon: das Fach steht
+  wie in der Verlags-Ansicht (Teilzeilen), der Verlag wie in der Fach-Ansicht
+  (eine Zelle, gelb, wenn IServ ihn anders führt).
 
   Die Freigabe durch die Fachkonferenz gilt der Liste als Ganzes und steht
   deshalb oben, nicht je Zeile.
@@ -179,7 +185,7 @@
   eigenen Spalte mit Teilzeilen je (Fach, leihbar) (``verlagzeile``). Lesen
   lässt sie sich nur, planen nicht (``planbar`` bleibt dem Fach).
 #}
-{% set verlagsicht = ansicht == "verlag" and planung.mtime is not none
+{% set verlagsicht = ansicht in ("verlag", "uebersicht") and planung.mtime is not none
    and (not buecher or buecher[0].farben) %}
 {% set ebenen = planbar or verlagsicht %}
 {#
@@ -189,7 +195,7 @@
   Verlags hat sie nie: eine Rücklage gehört einer Fachschaft und wird in deren
   Fach eingetragen und gelesen.
 #}
-{% set mit_ruecklagen = planung.mtime is not none and ansicht != "verlag"
+{% set mit_ruecklagen = planung.mtime is not none and ansicht not in ("verlag", "uebersicht")
    and bp.ruecklagen_vorhanden(planung, buecher, fach) | trim %}
 <div class="tabellenrahmen">
 <table class="iserv-tabelle sortierbar{% if fach or verlagsicht %} fach-tabelle{% endif %}"{% if gesamt %} data-gesamt{% endif %}{% if ebenen %} data-ebenen{% endif %}>
@@ -523,15 +529,18 @@
   Eine Zeile der Verlags-Ansicht mit Datei: wie ``fachzeile``, nur mit dem Fach
   als Spalte vor dem Jahrgang (``teilspalte(f, "fach")``) und ohne Verlag - der
   steht in der Überschrift. Weicht der Verlag in IServ ab, steht das unter dem
-  Titel (der gelbe Strich vorn sagt, dass ein Feld abweicht).
+  Titel (der gelbe Strich vorn sagt, dass ein Feld abweicht). In der Übersicht
+  steht der Verlag hinter dem Jahrgang, wie in ``fachzeile``.
 #}
 {% macro verlagzeile(buch, iserv) %}
 {% set f = buch.farben %}
+{% set mit_verlag = ansicht == "uebersicht" %}
       <td>{{ titelfeld(buch, iserv, f) }}
-        {%- if "verlag" in iserv %}<br><span class="hinweis-aenderung">Verlag in IServ: {{ iserv.verlag or "–" }}</span>{% endif %}</td>
+        {%- if "verlag" in iserv and not mit_verlag %}<br><span class="hinweis-aenderung">Verlag in IServ: {{ iserv.verlag or "–" }}</span>{% endif %}</td>
       {{ teilspalte(f, "fach") }}
       {{ teilspalte(f, "leihbar") }}
       {{ teilspalte(f, "jahrgang") }}
+      {% if mit_verlag %}<td>{{ zeilenfeld(buch, f, buch.verlag, iserv_feld(iserv, "verlag", buch.verlag)) }}</td>{% endif %}
       {% set isbn %}<samp>{{ buch.isbn_anzeige }}</samp>{% endset %}
       <td data-wert="{{ buch.isbn }}">{{ zeilenfeld(buch, f, isbn, isbn) }}</td>
       <td data-wert="{{ buch.neupreis if buch.neupreis is not none else '' }}">{{ zeilenfeld(buch, f, euro(buch.neupreis), iserv_feld(iserv, "neupreis", euro(buch.neupreis))) }}</td>

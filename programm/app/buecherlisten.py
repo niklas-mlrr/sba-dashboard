@@ -831,6 +831,28 @@ def gruppen_nach_verlag_aus_datei(v: Vergleich) -> tuple[Gruppe, ...]:
                  for name, je_isbn in sorted(zeilen.items(), key=lambda e: e[0].casefold()))
 
 
+def alle_buecher(daten: Buecherlisten) -> tuple[Buch, ...]:
+    """Jede Buchreihe aller IServ-Bücherlisten einmal - die Übersicht ohne Datei.
+
+    Dieselben Zeilen, die Fach- und Verlags-Ansicht nach Fach oder Verlag
+    aufteilen, hier in einer Tabelle.
+    """
+    gruppen = _gruppiere(_alle_buecher(daten), lambda b: ("",))
+    return gruppen[0].buecher if gruppen else ()
+
+
+def alle_aus_datei(v: Vergleich) -> tuple[Buch, ...]:
+    """Jede Buchreihe der Verlags-Ansicht in einer Tabelle - die Übersicht mit Datei.
+
+    Die Zeilen sind die von :func:`gruppen_nach_verlag_aus_datei`, also je
+    Buch das Fach mit Teilzeilen je (Fach, leihbar) und gleich gefärbt; die
+    Fach- und die Verlags-Ansicht sind Ausschnitte dieser Tabelle. Die
+    Anfangsreihenfolge ist die der Verlags-Ansicht (:func:`_verlag_reihenfolge`).
+    """
+    return tuple(sorted((buch for gruppe in gruppen_nach_verlag_aus_datei(v)
+                         for buch in gruppe.buecher), key=_verlag_reihenfolge))
+
+
 def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]]:
     """Die IServ-Liste eines Jahrgangs, jede Zeile mit den Werten der Datei.
 

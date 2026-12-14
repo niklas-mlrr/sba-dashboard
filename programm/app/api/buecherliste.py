@@ -65,7 +65,10 @@ from ..aenderungsliste import baue_tabelle
 from ..buecherlisten import (
     Buch,
     Buecherlisten,
+    Gruppe,
     Vergleich,
+    alle_aus_datei,
+    alle_buecher,
     buchreihe_jahrgaenge,
     finde_gruppe,
     gruppen_nach_fach,
@@ -172,7 +175,7 @@ def _vergleich(request: Request, daten: Buecherlisten, stand: Buchplanung | None
         return None
     # Fach und Verlag färben nach Planung und IServ (``farben``): dort gilt eine
     # abgelehnte Ausmusterung nicht, und die Buchreihen kommen aus dem Inventar.
-    farbig = ansicht in ("fach", "verlag")
+    farbig = ansicht in ("fach", "verlag", "uebersicht")
     if not daten.in_iserv:
         return ohne_vergleich(stand, abgelehnte_gelten_nicht=farbig)
     return vergleiche_mit_iserv(
@@ -470,6 +473,33 @@ def aenderungen(request: Request, sortierung: str = "") -> Response:
         "anlegen": None if stand else _anlegen(request, kennung, schuljahr.name,
                                                schuljahr.in_iserv),
         "eintraege": eintraege, "tabelle": tabelle, "koepfe": koepfe, "zaehler": zaehler,
+    })
+
+
+@router.get("/buecherliste/uebersicht")
+def gesamtuebersicht(request: Request) -> Response:
+    """Alle Buchreihen in einer Tabelle: Fach wie in der Verlags-, Verlag wie in der Fach-Ansicht.
+
+    Steht vor ``/buecherliste/{ansicht}``, sonst hielte die „uebersicht“ für
+    eine Ansicht. Fach- und Verlags-Ansicht sind Ausschnitte dieser Tabelle,
+    gruppiert nach Fach oder Verlag; sie ist nur zu lesen und hat kein
+    Druckmenü.
+    """
+    daten = _laden(request)
+    if isinstance(daten, Response):
+        return daten
+    planung, stand = _planungskontext(request, daten.kennung)
+    vergleich = _vergleich(request, daten, stand, "uebersicht")
+    buecher = alle_aus_datei(vergleich) if vergleich else alle_buecher(daten)
+    if daten.in_iserv:
+        buecher = _mit_inventar(request, buecher)
+    return _seite(request, "buecherliste_gruppe.html", {
+        "planung": planung, "ansicht": "uebersicht", "ansicht_name": "Übersicht",
+        "schuljahr": daten.schuljahr, "in_iserv": daten.in_iserv,
+        "anlegen": None if stand else _anlegen(request, daten.kennung, daten.schuljahr,
+                                               daten.in_iserv),
+        "druckbar": False, "titel": "Übersicht",
+        "gruppe": Gruppe(name="Übersicht", buecher=buecher),
     })
 
 

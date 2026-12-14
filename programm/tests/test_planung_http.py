@@ -2877,14 +2877,14 @@ def test_das_pdf_eines_neuen_fachs(seiten: TestClient, abgeglichen: dict) -> Non
 # ── Die Verlags-Seite: Fach wie in der Fach-Ansicht der Jahrgang ─────────────
 
 
-def test_das_menue_nennt_fach_verlag_antraege_jahrgang_in_dieser_reihenfolge(
+def test_das_menue_nennt_fach_verlag_antraege_uebersicht_jahrgang_in_dieser_reihenfolge(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
     text = seiten.get("/buecherliste/fach").text
     menue = text.split('aria-labelledby="buecherliste-oeffnen"')[1].split("</ul>")[0]
     assert re.findall(r'href="([^"]+)"', menue) == [
         "/buecherliste/fach", "/buecherliste/verlag",
-        "/buecherliste/aenderungen", "/buecherliste/jahrgang"]
+        "/buecherliste/aenderungen", "/buecherliste/uebersicht", "/buecherliste/jahrgang"]
 
 
 def _politik_ausmustern(seiten: TestClient, mtime: float, *, genehmigt: bool) -> float:
@@ -2991,3 +2991,60 @@ def test_ein_fach_mit_offener_ausmusterung_ist_rot_geschrieben_aber_nicht_markie
     assert 'class="schrift-ausmusterung durch">Politik</span>' in zeile
     assert "Fach Politik ist aus der Buchreihe zu entfernen" not in zeile
     assert "Ausmusterung der Buchreihe in Politik (Jahrgänge 5-6) beantragt" in zeile
+
+
+# ── Übersicht ────────────────────────────────────────────────────────────────
+
+
+def _koepfe(tabelle: str) -> list[str]:
+    return [_ohne_tags(kopf) for kopf in re.findall(r"<th[^>]*>.*?</th>", tabelle)]
+
+
+def test_uebersicht_zeigt_jede_buchreihe_in_einer_tabelle(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    """Fach wie in der Verlags-Ansicht, Verlag wie in der Fach-Ansicht - alles in einer Tabelle."""
+    antwort = seiten.get("/buecherliste/uebersicht")
+    assert antwort.status_code == 200
+    text = antwort.text
+    assert text.count("<table") == 1
+    tabelle = _haupttabelle(text)
+    assert _koepfe(tabelle) == ["Titel", "Fach", "Leihbar", "Jahrgang", "Verlag", "ISBN",
+                                "Neupreis", "Leihgebühr"]
+    assert "data-ebenen" in tabelle and "fach-tabelle" in tabelle
+    for isbn, verlag in ((DEUTSCH, "Cornelsen"), (TERRA, "Klett"), (KAUF, "Langenscheidt")):
+        zeile = _zeile_von(tabelle, isbn)
+        assert f"<td>{verlag}</td>" in zeile
+        # Das Fach als Teilspalte wie in der Verlags-Ansicht.
+        assert 'class="fachwert"' in zeile
+    # Terra steht in zwei Fächern, aber nur einmal.
+    assert tabelle.count(f'data-isbn="{TERRA}"') == 1
+    assert ">Erdkunde<" in _zeile_von(tabelle, TERRA) and ">Politik<" in _zeile_von(tabelle, TERRA)
+    # Farblegende wie beim Verlag; nur lesen, kein Druck, kein Zurück.
+    assert '<div class="farblegende-kopf">Fach, Jahrgang</div>' in text
+    assert 'data-planung="aufklappen"' not in tabelle
+    assert 'id="druck-oeffnen"' not in text
+    assert "Zurück zur Übersicht" not in text
+
+
+def test_uebersicht_markiert_einen_verlag_wie_die_fachseite(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    _korrigiere_deutsch(seiten, abgeglichen["mtime"], titel="Deutschbuch 5",
+                        verlag="Cornelsen Schulverlage", neupreis=22.5)
+    zeile = _zeile_von(_haupttabelle(seiten.get("/buecherliste/uebersicht").text), DEUTSCH)
+    assert ('<span class="markierung markierung-aenderung" title="Bisher: Cornelsen">'
+            "Cornelsen Schulverlage</span>") in zeile
+    # Der Hinweis unter dem Titel gehört der Verlags-Seite, wo die Spalte fehlt.
+    assert "Verlag in IServ" not in zeile
+
+
+def test_uebersicht_ohne_datei_zeigt_iserv_mit_fach_und_verlag(seiten: TestClient) -> None:
+    _anmelden(seiten)
+    text = seiten.get("/buecherliste/uebersicht").text
+    tabelle = _haupttabelle(text)
+    assert _koepfe(tabelle) == ["Titel", "Jahrgang", "Fach", "Verlag", "ISBN", "Neupreis",
+                                "Leihgebühr", "Leihbar"]
+    assert "Erdkunde, Politik" in _zeile_von(tabelle, TERRA)
+    assert "farblegende" not in text
+    assert "Planungsdatei anlegen" in text
