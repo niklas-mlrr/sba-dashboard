@@ -31,6 +31,7 @@ from .masse import (
     HEADER_VALUE_FONT,
     HEADER_VALUE_SIZE,
     HEADING_BLOCK_HEIGHT,
+    KAESTCHEN_MITTE,
     LEFT_MARGIN,
     MIN_HEADER_BLOCK_GAP,
     RIGHT_EDGE,
@@ -304,7 +305,7 @@ class ConfirmationBlock(Flowable):
             for einzug, _, par in self._checkbox_rows
         ]
         # Die Abstände misst der Text: die Kästchen liegen in seiner ersten
-        # Zeile (``draw``) und ragen nicht über sie hinaus.
+        # Zeile (``draw``) und ragen nicht über den Absatz hinaus.
         checkbox_block_h = (
             sum(self._checkbox_heights)
             + self.CHECKBOX_ROW_GAP * (len(self._checkbox_rows) - 1)
@@ -352,12 +353,13 @@ class ConfirmationBlock(Flowable):
         y = self.height - self._intro_h - self.INTRO_GAP
         for (einzug, rund, par), par_h in zip(self._checkbox_rows, self._checkbox_heights,
                                               strict=True):
-            # Mittig in der ersten Zeile des Absatzes: reportlab legt sie von
-            # der Paragraph-Oberkante ``leading`` tief (die Grundlinie
-            # ``fontSize`` darunter, rl_config paraFontSizeHeightOffset=1).
-            # Beide Formen haben dort ihre Mitte; der Kreis füllt
-            # CHECKBOX_SIZE aus, das kleinere Quadrat beginnt links am Einzug.
-            mitte = y - CONFIRM_STYLE.leading / 2
+            # Auf der optischen Mitte der ersten Zeile (KAESTCHEN_MITTE über
+            # ihrer Grundlinie; reportlab setzt die Grundlinie ``fontSize``
+            # unter die Paragraph-Oberkante, rl_config
+            # paraFontSizeHeightOffset=1). Beide Formen haben dort ihre Mitte;
+            # der Kreis füllt CHECKBOX_SIZE aus, das kleinere Quadrat beginnt
+            # links am Einzug.
+            mitte = y - CONFIRM_STYLE.fontSize + KAESTCHEN_MITTE
             if rund:
                 c.circle(einzug + CHECKBOX_SIZE / 2, mitte, CHECKBOX_SIZE / 2)
             else:
