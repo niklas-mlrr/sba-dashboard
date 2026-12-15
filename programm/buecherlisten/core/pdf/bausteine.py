@@ -223,7 +223,9 @@ class ConfirmationBlock(Flowable):
     in der vorliegenden Form genehmigt; darunter eingerückt (das Kästchen bündig
     mit dem Text darüber) ein eigenes Kreuz für die handschriftlich eingetragenen
     weiteren Änderungen für spätere Schuljahre und Rücklagen. Unteres Kreuz:
-    nicht genehmigt, die handschriftlichen Änderungen sind beantragt. Fett nur „Bücherliste
+    nicht genehmigt, die handschriftlichen Änderungen sind beantragt. Die beiden
+    äußeren schließen sich aus und sind Kreise (eins von beiden), das innere ist
+    ein Zusatz zum oberen und bleibt ein Quadrat. Fett nur „Bücherliste
     <Fach>“, ISBN, Jahrgänge und Schuljahr im Einleitungssatz sowie
     „genehmigt“ bzw. „nicht … genehmigt“ in den Ankreuzzeilen (Vorgabe vom
     2026-12-11). Fließt normal im Textfluss
@@ -270,22 +272,22 @@ class ConfirmationBlock(Flowable):
         self._intro_par = Paragraph(intro_text, CONFIRM_STYLE)
         _, self._intro_h = self._intro_par.wrap(self.width, 0xFFFFFF)
 
-        # Je Ankreuzzeile der Einzug ihres Kästchens und ihr Absatz. Die
-        # Zeile für weitere Änderungen hängt am oberen Kreuz: ihr Kästchen
-        # beginnt bündig mit dessen Text (``TEXT_EINZUG``).
+        # Je Ankreuzzeile der Einzug ihres Kästchens, ob es ein Kreis ist, und
+        # ihr Absatz. Die Zeile für weitere Änderungen hängt am oberen Kreuz:
+        # ihr Kästchen beginnt bündig mit dessen Text (``TEXT_EINZUG``).
         self._checkbox_rows = [
-            (0.0, Paragraph(
+            (0.0, True, Paragraph(
                 "... in der vorliegenden Form <b>genehmigt</b> wird und an die "
                 "Schüler übermittelt werden kann. Mir ist bewusst, dass nachträgliche "
                 "Änderungswünsche möglicherweise nicht mehr genehmigt werden.",
                 CONFIRM_STYLE,
             )),
-            (self.TEXT_EINZUG, Paragraph(
+            (self.TEXT_EINZUG, False, Paragraph(
                 "Des Weiteren beantrage ich weitere Änderungen (für spätere Schuljahre und "
                 "Rücklagen), die in Form von handschriftlichen Anmerkungen eingetragen sind.",
                 CONFIRM_STYLE,
             )),
-            (0.0, Paragraph(
+            (0.0, True, Paragraph(
                 "... <b>nicht</b> in der vorliegenden Form <b>genehmigt</b> wird und ich für das "
                 f"{schoolyear_name} eine Änderung um die handschriftlichen "
                 "Anmerkungen (Durchstreichungen, Eintragungen neuer Buchreihen und "
@@ -295,7 +297,7 @@ class ConfirmationBlock(Flowable):
         ]
         self._checkbox_heights = [
             par.wrap(self.width - einzug - self.TEXT_EINZUG, 0xFFFFFF)[1]
-            for einzug, par in self._checkbox_rows
+            for einzug, _, par in self._checkbox_rows
         ]
         checkbox_block_h = (
             sum(max(h, CHECKBOX_SIZE) for h in self._checkbox_heights)
@@ -342,7 +344,8 @@ class ConfirmationBlock(Flowable):
         c.setStrokeColor(colors.black)
         self._intro_par.drawOn(c, 0, self.height - self._intro_h)
         y = self.height - self._intro_h - self.INTRO_GAP
-        for (einzug, par), par_h in zip(self._checkbox_rows, self._checkbox_heights, strict=True):
+        for (einzug, rund, par), par_h in zip(self._checkbox_rows, self._checkbox_heights,
+                                              strict=True):
             row_h = max(par_h, CHECKBOX_SIZE)
             # Oben bündig mit der sichtbaren Oberkante des Absatzes, der
             # Versalhöhe seiner ersten Zeile; nach unten so groß wie
@@ -350,7 +353,12 @@ class ConfirmationBlock(Flowable):
             # unter die Paragraph-Oberkante (rl_config
             # paraFontSizeHeightOffset=1, siehe Paragraph.drawPara).
             box_top = y - CONFIRM_STYLE.fontSize + CONFIRM_CAP_HEIGHT
-            c.rect(einzug, box_top - CHECKBOX_SIZE, CHECKBOX_SIZE, CHECKBOX_SIZE)
+            if rund:
+                # Derselbe Platz wie das Quadrat: der Kreis füllt es aus.
+                halb = CHECKBOX_SIZE / 2
+                c.circle(einzug + halb, box_top - halb, halb)
+            else:
+                c.rect(einzug, box_top - CHECKBOX_SIZE, CHECKBOX_SIZE, CHECKBOX_SIZE)
             par.drawOn(c, einzug + self.TEXT_EINZUG, y - par_h)
             y -= row_h + self.CHECKBOX_ROW_GAP
         self._sig_table.drawOn(c, 0, 0)

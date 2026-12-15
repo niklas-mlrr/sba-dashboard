@@ -346,23 +346,29 @@ def test_leere_tabelle_teilt_die_breite_ein_sechstel_ein_drittel_die_haelfte():
 
 
 def test_das_kreuz_fuer_weitere_aenderungen_steht_buendig_unter_dem_text_des_oberen():
-    """Drei Kästchen: das mittlere beginnt, wo der Text des oberen beginnt; jedes
-    Kästchen steht vor seinem Absatz, und die Zeilen folgen von oben nach unten."""
+    """Drei Kästchen: die beiden äußeren (genehmigt / nicht genehmigt) sind
+    Kreise, das mittlere ist ein Quadrat und beginnt, wo der Text des oberen
+    beginnt; die Zeilen folgen von oben nach unten, alle gleich groß."""
     from reportlab.pdfgen.canvas import Canvas
 
     block = L.ConfirmationBlock("Chemie", "Schuljahr 26/27", 3, 2)
     block.wrap(block.width, 10_000)
     canvas = Canvas(io.BytesIO())
-    kaesten: list[tuple[float, float]] = []
-    zeichne = canvas.rect
+    # (Form, linke Kante, Oberkante, Breite) je Kästchen.
+    kaesten: list[tuple[str, float, float, float]] = []
 
-    def merke(x, y, w, h, *args, **kwargs):
-        kaesten.append((x, y))
-        return zeichne(x, y, w, h, *args, **kwargs)
+    def kreis(x, y, r, *args, **kwargs):
+        kaesten.append(("kreis", x - r, y + r, 2 * r))
 
-    canvas.rect = merke  # type: ignore[method-assign]
+    def quadrat(x, y, w, h, *args, **kwargs):
+        kaesten.append(("quadrat", x, y + h, w))
+
+    canvas.circle = kreis  # type: ignore[method-assign]
+    canvas.rect = quadrat  # type: ignore[method-assign]
     block.canv = canvas
     block.draw()
     einzug = block.TEXT_EINZUG
-    assert [x for x, _ in kaesten] == [0, einzug, 0]
-    assert kaesten[0][1] > kaesten[1][1] > kaesten[2][1]
+    assert [(form, links) for form, links, _, _ in kaesten] \
+        == [("kreis", 0), ("quadrat", einzug), ("kreis", 0)]
+    assert kaesten[0][2] > kaesten[1][2] > kaesten[2][2]
+    assert {breite for *_, breite in kaesten} == {L.CHECKBOX_SIZE}
