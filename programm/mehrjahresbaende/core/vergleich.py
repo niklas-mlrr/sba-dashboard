@@ -48,7 +48,7 @@ from .modelle import (
     Zelle,
 )
 
-# Reihenfolge der Spaltengruppen. Was die Schulwebsite sonst noch als
+# Reihenfolge der Spaltengruppen. Was die Planungsdatei sonst noch als
 # Aufgabenfeld führt, kommt dahinter (alphabetisch), Fächer ohne Aufgabenfeld
 # ganz zuletzt.
 _FELDER_VORNE = ("Aufgabenfeld A", "Aufgabenfeld B", "Aufgabenfeld C")
@@ -153,7 +153,7 @@ def _spalten(
     """
     feld_je_fach = {spalte.fach: spalte.aufgabenfeld for spalte in bestehende}
     for fach, feld in aufgabenfelder.items():
-        # Die Website ist die führende Quelle; die Datei nur der Rückfall.
+        # Die Planungsdatei ist die führende Quelle; diese Datei nur der Rückfall.
         feld_je_fach[aliase.get(fach, fach)] = feld
 
     # Absichtlich alle Bücher, nicht nur die leihbaren: ein Fach, in dem es nur
@@ -246,7 +246,7 @@ def vergleiche(
 
     ``bestehende_spalten`` sind die Fachspalten, die schon in der Datei stehen -
     sie halten deren Reihenfolge. ``aufgabenfelder`` ordnet Fach → Aufgabenfeld
-    (von der Schulwebsite, siehe ``buecherlisten.trg_web``), ``aliase`` bildet
+    (aus dem Blatt „Fächer“ der Planungsdatei), ``aliase`` bildet
     IServ-Fachnamen auf die Spaltennamen der Datei ab.
     """
     aufgabenfelder = dict(aufgabenfelder or {})

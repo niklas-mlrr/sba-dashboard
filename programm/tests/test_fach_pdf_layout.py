@@ -343,3 +343,26 @@ def test_leere_tabelle_teilt_die_breite_ein_sechstel_ein_drittel_die_haelfte():
     # Schwarze Linie unter dem Kopf, keine graue unter dem Satz.
     linien = [c for c in tabelle._linecmds if c[0] == "LINEBELOW"]
     assert [(c[1], c[2], c[4]) for c in linien] == [((0, 0), (-1, 0), L.RULE_COLOR)]
+
+
+def test_das_kreuz_fuer_weitere_aenderungen_steht_buendig_unter_dem_text_des_oberen():
+    """Drei Kästchen: das mittlere beginnt, wo der Text des oberen beginnt; jedes
+    Kästchen steht vor seinem Absatz, und die Zeilen folgen von oben nach unten."""
+    from reportlab.pdfgen.canvas import Canvas
+
+    block = L.ConfirmationBlock("Chemie", "Schuljahr 26/27", 3, 2)
+    block.wrap(block.width, 10_000)
+    canvas = Canvas(io.BytesIO())
+    kaesten: list[tuple[float, float]] = []
+    zeichne = canvas.rect
+
+    def merke(x, y, w, h, *args, **kwargs):
+        kaesten.append((x, y))
+        return zeichne(x, y, w, h, *args, **kwargs)
+
+    canvas.rect = merke  # type: ignore[method-assign]
+    block.canv = canvas
+    block.draw()
+    einzug = block.TEXT_EINZUG
+    assert [x for x, _ in kaesten] == [0, einzug, 0]
+    assert kaesten[0][1] > kaesten[1][1] > kaesten[2][1]

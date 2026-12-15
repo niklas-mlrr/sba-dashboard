@@ -39,7 +39,7 @@ cd buecherlisten
 # 1 PDF, neue Seite pro Fach, alphabetisch sortiert (laufendes Schuljahr, Default):
 uv run python3 generate_booklists.py --mode alphabet
 
-# 1 PDF, neue Seite pro Fach, nach Aufgabenfeld sortiert (laut TRG-Website):
+# 1 PDF, neue Seite pro Fach, nach Aufgabenfeld (nur im Dashboard wirksam, siehe unten):
 uv run python3 generate_booklists.py --mode aufgabenfeld
 
 # 1 PDF-Datei pro Fach:
@@ -110,14 +110,13 @@ Voraussetzungen: das Geschwister-Repo `ausleihe-api` liegt **neben** diesem Repo
 und enthält eine `.env` mit den IServ-Zugangsdaten. Abhängigkeiten via `uv sync`
 in `programm/`.
 
-## `trg_web.py` — die TRG-Website-Scraper
+## Fachkonferenzleitung und Aufgabenfeld
 
-`generate_booklists.py` holt drei Zuordnungen von der öffentlichen TRG-Website
-(Fachkonferenzleitungen, Aufgabenfelder, Kollegiumskürzel; für `--confirmation`
-und `--mode aufgabenfeld`). Diese drei Scraper stehen seit 2026-09-05 in
-`trg_web.py` statt im Hauptskript, weil sie so — anders als der Rest der Datei —
-netzlos testbar sind: jede `fetch_*`-Funktion ist nur `_hole()` (Netzabruf) plus
-eine reine `parse_*`-Funktion, und genau die `parse_*`-Funktionen prüft
-`../tests/test_trg_web.py` gegen Fixtures unter `../tests/fixtures/trg/`
-(shape-genaue HTML-Ausschnitte mit erfundenen Namen statt echter
-Kollegiumsdaten).
+Name und Kürzel der Fachkonferenzleitung (Kopfzeile mit `--confirmation`) und
+das Aufgabenfeld (`--mode aufgabenfeld`) stehen im Blatt „Fächer“ der
+Planungsdatei (`planung/README.md`, „Fächer und Wahlregeln“); das Dashboard
+reicht sie als `Zuordnungen` an `core/erzeugen.py`. Dieses Skript liest die
+Planungsdatei nicht: hier steht in der Kopfzeile ein Platzhalter, und
+`aufgabenfeld` sortiert wie `alphabet`. Bis 2026-12-15 kamen beide von der
+Schulwebsite (`trg_web.py`, entfernt).
+

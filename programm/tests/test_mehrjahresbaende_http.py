@@ -2,8 +2,7 @@
 
 Ohne Netz: der Fake-Client liefert zwei Schuljahre, deren Unterschied genau die
 vier Fälle abdeckt, die die Übersicht kennt. Die Aufgabenfeld-Zuordnung kommt
-von der Schulwebsite und wird hier stillgelegt - ein Test, der sie vergäße,
-würde bei jedem Lauf trg-osterode.de abfragen.
+aus der Planungsdatei und ist hier fest vorgegeben (``_aufgabenfelder``).
 """
 from __future__ import annotations
 
@@ -75,11 +74,11 @@ class FakeClient:
 
 
 @pytest.fixture(autouse=True)
-def _ohne_website(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Die Aufgabenfelder kommen im Test als feste Zuordnung, nicht aus dem Netz."""
+def _aufgabenfelder(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Die Aufgabenfelder kommen im Test als feste Zuordnung, nicht aus der Planungsdatei."""
     monkeypatch.setattr(
-        "app.mehrjahresbaende.aufgabenfeld_zuordnung",
-        lambda vorgabe, warnungen, **kwargs: {
+        "app.mehrjahresbaende.aufgabenfelder_aus_planung",
+        lambda einstellungen, schuljahr, warnungen: {
             "Deutsch": "Aufgabenfeld A", "Politik": "Aufgabenfeld B",
             "Mathematik": "Aufgabenfeld C",
         },

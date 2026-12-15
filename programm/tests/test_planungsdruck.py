@@ -712,9 +712,11 @@ def test_pruefen_endet_mit_genehmigung_oder_antrag_auf_aenderungen(planung):
             "Jahrgänge, für das Schuljahr 26/27 ...") in ende
     assert ("in der vorliegenden Form genehmigt wird und an die Schüler übermittelt werden "
             "kann. Mir ist bewusst, dass nachträgliche Änderungswünsche möglicherweise nicht "
-            "mehr genehmigt werden. Falls weitere Änderungen (für spätere Schuljahre und "
-            "Rücklagen) in Form von handschriftlichen Anmerkungen eingetragen sind, beantrage ich "
-            "diese.") in ende
+            "mehr genehmigt werden.") in ende
+    # Ein eigenes Kreuz, eingerückt unter dem oberen (Vorgabe vom 2026-12-15).
+    assert ("Des Weiteren beantrage ich weitere Änderungen (für spätere Schuljahre und "
+            "Rücklagen), die in Form von handschriftlichen Anmerkungen eingetragen sind.") in ende
+    assert "Falls weitere Änderungen" not in ende
     assert ("nicht in der vorliegenden Form genehmigt wird und ich für das Schuljahr 26/27 "
             "eine Änderung um die handschriftlichen Anmerkungen (Durchstreichungen, "
             "Eintragungen neuer Buchreihen und Jahrgänge, …) beantrage.") in ende

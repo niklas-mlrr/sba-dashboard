@@ -47,7 +47,6 @@ load_dotenv(_API_ROOT / ".env")
 
 from ausleihe import AusleiheClient  # noqa: E402
 
-from buecherlisten.core.erzeugen import aufgabenfeld_zuordnung  # noqa: E402
 from mehrjahresbaende.core import (  # noqa: E402
     lade_schuljahr,
     lies_uebersicht,
@@ -78,11 +77,10 @@ def main(argv: list[str] | None = None, *, client_factory: Any = AusleiheClient)
     neu = lade_schuljahr(client, args.schuljahr)
     alt = lade_schuljahr(client, args.vorjahr or vorjahr_kennung(neu.kennung))
 
+    # Die Aufgabenfelder stehen in der Planungsdatei, die dieses Skript nicht
+    # kennt: es bleibt bei denen der vorhandenen Datei, neue Fächer ans Ende.
     warnungen: list[str] = []
-    aufgabenfelder = aufgabenfeld_zuordnung(
-        None, warnungen,
-        rueckfall="die Spaltenfolge der vorhandenen Datei bleibt, neue Fächer kommen ans Ende",
-    )
+    aufgabenfelder: dict[str, str] = {}
 
     bestehende = lies_uebersicht(ziel).spalten if ziel.is_file() else ()
     uebersicht = vergleiche(alt, neu, bestehende_spalten=bestehende,

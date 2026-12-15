@@ -146,24 +146,33 @@ def fachkontext(stand: Buchplanung | None, fach: str,
 def zuordnungen_aus(stand: Buchplanung | None) -> Zuordnungen:
     """Fachkonferenzleitung und Aufgabenfeld aus dem Blatt ``Fächer``, für die Fach-PDFs.
 
-    Ohne Namen der Leitung steht ihr Kürzel an seiner Stelle. Das
-    Aufgabenfeld heißt wie auf der Website („Aufgabenfeld A“), auch wenn nur
-    „A“ eingetragen ist - sonst sortierten Fächer aus Datei und Website
-    getrennt. Was fehlt, holt der Druck weiter von der Website.
+    Ohne Namen der Leitung steht ihr Kürzel an seiner Stelle. Ein
+    Aufgabenfeld „A“ heißt „Aufgabenfeld A“ (:func:`aufgabenfelder`).
     """
     if stand is None:
         return Zuordnungen()
     fkl: dict[str, str] = {}
     kollegium: dict[str, str] = {}
-    aufgabenfeld: dict[str, str] = {}
     for angabe in stand.fachangaben:
         leitung = angabe.fkl_name or angabe.fkl_kuerzel
         if leitung:
             fkl[angabe.fach] = leitung
             if angabe.fkl_kuerzel:
                 kollegium[leitung] = angabe.fkl_kuerzel
-        if angabe.aufgabenfeld:
-            feld = angabe.aufgabenfeld
-            aufgabenfeld[angabe.fach] = feld if feld.casefold().startswith("aufgabenfeld") \
-                else f"Aufgabenfeld {feld}"
-    return Zuordnungen(datei_fkl=fkl, datei_kollegium=kollegium, datei_aufgabenfeld=aufgabenfeld)
+    return Zuordnungen(fkl=fkl, kollegium=kollegium, aufgabenfeld=aufgabenfelder(stand))
+
+
+def aufgabenfelder(stand: Buchplanung | None) -> dict[str, str]:
+    """Fach → Aufgabenfeld aus dem Blatt ``Fächer``, ausgeschrieben („Aufgabenfeld A“).
+
+    So heißen die Aufgabenfelder auch in der Mehrjahresbände-Übersicht, und
+    so sortieren „A“ und „Aufgabenfeld A“ nicht getrennt.
+    """
+    if stand is None:
+        return {}
+    return {
+        angabe.fach: (angabe.aufgabenfeld
+                      if angabe.aufgabenfeld.casefold().startswith("aufgabenfeld")
+                      else f"Aufgabenfeld {angabe.aufgabenfeld}")
+        for angabe in stand.fachangaben if angabe.aufgabenfeld
+    }

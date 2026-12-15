@@ -77,34 +77,32 @@ def test_die_datei_gibt_leitung_kuerzel_und_aufgabenfeld_vor():
         Fachangabe("Musik", aufgabenfeld="Aufgabenfeld A"),
     ))
     z = zuordnungen_aus(stand)
-    assert z.datei_fkl == {"Deutsch": "Anna Beispiel", "Kunst": "Ku"}
-    assert z.datei_kollegium == {"Anna Beispiel": "Bsp", "Ku": "Ku"}
-    assert z.datei_aufgabenfeld == {"Deutsch": "Aufgabenfeld A", "Musik": "Aufgabenfeld A"}
+    assert z.fkl == {"Deutsch": "Anna Beispiel", "Kunst": "Ku"}
+    assert z.kollegium == {"Anna Beispiel": "Bsp", "Ku": "Ku"}
+    assert z.aufgabenfeld == {"Deutsch": "Aufgabenfeld A", "Musik": "Aufgabenfeld A"}
 
 
-def test_die_website_wird_nur_fuer_luecken_gefragt(monkeypatch):
-    from buecherlisten.core import erzeugen
+def test_mehrjahresbaende_nehmen_das_aufgabenfeld_aus_der_planungsdatei(monkeypatch):
+    from types import SimpleNamespace
 
-    gefragt: list[str] = []
+    from app import mehrjahresbaende
 
-    def website(name: str, antwort: dict[str, str]):
-        def hole() -> dict[str, str]:
-            gefragt.append(name)
-            return antwort
-        return hole
+    stand = Buchplanung(schuljahr="2026/2027", fachangaben=(
+        Fachangabe("Deutsch", aufgabenfeld="A"),))
+    monkeypatch.setattr(mehrjahresbaende.buchplanung, "lies",
+                        lambda einstellungen, schuljahr: SimpleNamespace(planung=stand))
+    warnungen: list[str] = []
+    assert mehrjahresbaende.aufgabenfelder_aus_planung(None, "2026/2027", warnungen) == {
+        "Deutsch": "Aufgabenfeld A"}
+    assert warnungen == []
 
-    monkeypatch.setattr(erzeugen, "fetch_fkl_mapping",
-                        website("fkl", {"Deutsch": "Alt", "Kunst": "Karl Kunst"}))
-    monkeypatch.setattr(erzeugen, "fetch_kollegium_kuerzel_mapping",
-                        website("kollegium", {"Karl Kunst": "Kk"}))
-    vorgabe = erzeugen.Zuordnungen(datei_fkl={"Deutsch": "Anna Beispiel"},
-                                   datei_kollegium={"Anna Beispiel": "Bsp"})
+    monkeypatch.setattr(mehrjahresbaende.buchplanung, "lies", lambda e, s: None)
+    assert mehrjahresbaende.aufgabenfelder_aus_planung(None, "2026/2027", warnungen) == {}
+    assert "kein Aufgabenfeld" in warnungen[-1]
 
-    fkl, kollegium = erzeugen._bestaetigungs_zuordnungen(vorgabe, [], ["Deutsch"])
-    assert gefragt == []
-    assert (fkl, kollegium) == ({"Deutsch": "Anna Beispiel"}, {"Anna Beispiel": "Bsp"})
+    def kaputt(einstellungen, schuljahr):
+        raise ValueError("Blatt fehlt")
 
-    fkl, kollegium = erzeugen._bestaetigungs_zuordnungen(vorgabe, [], ["Deutsch", "Kunst"])
-    assert gefragt == ["fkl", "kollegium"]
-    assert fkl == {"Deutsch": "Anna Beispiel", "Kunst": "Karl Kunst"}
-    assert kollegium == {"Karl Kunst": "Kk", "Anna Beispiel": "Bsp"}
+    monkeypatch.setattr(mehrjahresbaende.buchplanung, "lies", kaputt)
+    assert mehrjahresbaende.aufgabenfelder_aus_planung(None, "2026/2027", warnungen) == {}
+    assert "nicht lesbar (Blatt fehlt)" in warnungen[-1]

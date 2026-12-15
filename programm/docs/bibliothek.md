@@ -10,7 +10,6 @@ lesend** (GET) abfragen und daraus Dateien erzeugen:
 | `buecherlisten/core/` | Bibliothek | Bücherdaten gruppieren und als PDF setzen — das, was auch das Dashboard druckt |
 | `buecherlisten/` | `generate_booklists.py` | erzeugt die Bücherlisten-PDFs je Fach, Verlag oder Jahrgang (`--view`) |
 | `buecherlisten/planung/` | Bibliothek | der Arbeitsstand der Bücherlisten (Preisprüfung, Freigaben, Einführung/Ausmusterung, Rücklagen) als `.xlsx` je Schuljahr — siehe `buecherlisten/planung/README.md` |
-| `buecherlisten/trg_web.py` | Bibliothek | die drei TRG-Website-Scraper (Fachkonferenzleitungen, Fächer, Kollegium) — netzlos testbar, siehe `tests/bibliothek/test_trg_web.py` |
 | `mehrjahresbaende/core/` | Bibliothek | zwei Schuljahre vergleichen und die Übersicht als `.xlsx` schreiben — siehe `mehrjahresbaende/README.md` |
 | `mehrjahresbaende/` | `erzeuge_mehrjahresbaende.py` | erzeugt die Mehrjahresbände-Übersicht ohne Weboberfläche (`--trocken` zeigt nur) |
 

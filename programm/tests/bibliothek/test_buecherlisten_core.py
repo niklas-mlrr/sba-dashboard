@@ -1,7 +1,6 @@
 """buecherlisten/core: Laden, Fächerauswahl und PDF-Erzeugung ohne Netz.
 
-Die Website-Zuordnungen werden über ``Zuordnungen`` vorgegeben; ein Test, der
-sie vergäße, würde live die TRG-Website abfragen. Das Layout selbst prüft
+Fachkonferenzleitung und Aufgabenfeld werden über ``Zuordnungen`` vorgegeben. Das Layout selbst prüft
 diese Datei nicht - dafür war der Pixelvergleich beim Herauslösen aus
 generate_booklists.py da (2026-09-17: 48 Seiten identisch).
 """
@@ -122,18 +121,21 @@ def test_ein_programmfehler_beim_holen_der_schulanschrift_bleibt_sichtbar():
         hole_schulanschrift(kaputt)
 
 
-def test_fehlende_website_wird_warnung_statt_abbruch(daten, monkeypatch):
-    from buecherlisten.core import erzeugen
-
-    def kaputt() -> dict[str, str]:
-        raise OSError("kein Netz")
-
-    monkeypatch.setattr(erzeugen, "fetch_fkl_mapping", kaputt)
-    monkeypatch.setattr(erzeugen, "fetch_kollegium_kuerzel_mapping", kaputt)
+def test_ohne_fachkonferenzleitung_wird_gewarnt_statt_abgebrochen(daten):
     (pdf,) = erzeuge_buecherlisten_pdfs(daten, bestaetigung=True)
     assert pdf.inhalt.startswith(b"%PDF")
-    assert len(pdf.warnungen) == 2
-    assert all("kein Netz" in w for w in pdf.warnungen)
+    assert len(pdf.warnungen) == 1
+    assert pdf.warnungen[0].startswith(
+        "Warnung: Im Blatt „Fächer“ der Planungsdatei fehlt die Fachkonferenzleitung für ")
+
+
+def test_nach_aufgabenfeld_erst_mit_feld_dann_alphabetisch():
+    from buecherlisten.core.erzeugen import nach_aufgabenfeld
+
+    felder = {"Erdkunde": "Aufgabenfeld B", "deutsch": "Aufgabenfeld A"}
+    faecher = ["Musik", "Erdkunde", "Deutsch", "Biologie"]
+    assert sorted(faecher, key=lambda f: nach_aufgabenfeld(f, felder)) == [
+        "Deutsch", "Erdkunde", "Biologie", "Musik"]
 
 
 # ── Verlag, Jahrgang und Schülerliste ────────────────────────────────────────

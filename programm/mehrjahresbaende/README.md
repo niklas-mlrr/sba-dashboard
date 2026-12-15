@@ -76,10 +76,12 @@ Funktionen (`app/mehrjahresbaende.py`, Reiter „Mehrjahresbände").
 | `core/vergleich.py` | `vergleiche(alt, neu, …) -> Uebersicht` — ohne Netz und ohne Excel |
 | `core/mappe.py` | `lies_uebersicht`, `schreibe_datei`, `schreibe_blatt`, `setze_marke` |
 
-Die Fach → Aufgabenfeld-Zuordnung kommt von der Schulwebsite, über
-`buecherlisten.core.erzeugen.aufgabenfeld_zuordnung` — dieselbe Quelle wie die
-PDF-Sortierung „nach Aufgabenfeld". Ist sie nicht erreichbar, bleibt die
-Spaltenfolge der vorhandenen Datei, neue Fächer kommen ans Ende. Fächer ohne
+Die Fach → Aufgabenfeld-Zuordnung kommt aus dem Blatt „Fächer“ der
+Planungsdatei des neuen Schuljahrs (`app/mehrjahresbaende.py`,
+`aufgabenfelder_aus_planung`) — dieselbe Quelle wie die PDF-Sortierung „nach
+Aufgabenfeld". Nennt sie keines (oder ruft man `erzeuge_mehrjahresbaende.py`
+auf, das die Planungsdatei nicht liest), bleibt die Spaltenfolge der
+vorhandenen Datei, neue Fächer kommen ans Ende. Fächer ohne
 bekanntes Aufgabenfeld stehen unter `(ohne Aufgabenfeld)` ganz rechts.
 
 ## Schnellstart

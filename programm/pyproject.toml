@@ -18,9 +18,8 @@ dependencies = [
     "iserv-ausleihe-api",
     # Ab hier die Abhängigkeiten von bestand/ und buecherlisten/:
     #
-    # dotenv und requests brauchen die beiden CLIs und trg_web.py
-    # (bestand/update_bestand_auto.py liest ISERV_DOMAIN aus der .env,
-    # buecherlisten/trg_web.py holt die Fach- und Kollegiumstabellen).
+    # dotenv brauchen die CLIs (bestand/update_bestand_auto.py liest
+    # ISERV_DOMAIN aus der .env), requests das WebDAV (app/webdav.py).
     "python-dotenv>=1,<2",
     "requests>=2.31,<3",
     # reportlab setzt die Bücherlisten-PDFs (buecherlisten/core/layout.py),

@@ -529,7 +529,7 @@ def test_individuell_mit_allen_optionen(seiten: TestClient, erzeuger: _Erzeuger)
         "rueckgabe_bis": "08.10.2026", "rueckgabe_an": "Ml",
         "doppelseitig": True, "iserv_stand": False,
         "antraege": True, "antrag_angaben": (),
-        # Das Blatt „Fächer“ ist leer: alles kommt weiter von der Website.
+        # Das Blatt „Fächer“ ist leer: keine Leitung, kein Aufgabenfeld.
         "zuordnungen": Zuordnungen(),
     }
 

@@ -121,7 +121,7 @@ async def api_erzeugen(request: Request, anfrage: ErzeugenAnfrage) -> JSONRespon
     """Vergleicht zwei Schuljahre und schreibt die Datei neu.
 
     Läuft im Threadpool: beide Schuljahre sind je ein Dutzend HTTP-Anfragen an
-    IServ, dazu die Aufgabenfelder von der Schulwebsite und das Schreiben der
+    IServ, dazu die Aufgabenfelder aus der Planungsdatei und das Schreiben der
     Mappe - nichts davon darf die Ereignisschleife blockieren.
     """
     einstellungen = aktuelle_einstellungen(request)

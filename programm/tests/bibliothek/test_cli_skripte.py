@@ -3,8 +3,8 @@
 Alle drei sind nur Hüllen um ``buecherlisten/core``, ``mehrjahresbaende/core``
 und ``bestand/core``, die eigene Tests haben. Hier geht es um die Hülle selbst:
 Argumente, Fehlerwege mit ihrem Rückgabewert und dass am Ende eine Datei liegt.
-Ohne Netz - IServ kommt aus ``FakeClient``, die Schulwebsite ist gesperrt, und
-die ``.env`` des Geschwister-Repos wird beim Laden nicht gelesen.
+Ohne Netz - IServ kommt aus ``FakeClient``, und die ``.env`` des
+Geschwister-Repos wird beim Laden nicht gelesen.
 """
 from __future__ import annotations
 
@@ -19,23 +19,6 @@ from openpyxl import load_workbook
 from bestand.core.testing import FakeClient, build_workbook
 
 _ROOT = Path(__file__).resolve().parents[2]
-
-
-@pytest.fixture(autouse=True)
-def _ohne_netz(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Jeder Abruf der Schulwebsite schlägt fehl und wird gezählt."""
-    import requests
-
-    from buecherlisten import trg_web
-
-    abrufe: list[str] = []
-
-    def gesperrt(url: str, *args: Any, **kwargs: Any) -> Any:
-        abrufe.append(url)
-        raise requests.ConnectionError("im Test kein Netz")
-
-    monkeypatch.setattr(trg_web.requests, "get", gesperrt)
-    return abrufe
 
 
 def _lade(monkeypatch: pytest.MonkeyPatch, relativ: str) -> ModuleType:
@@ -67,14 +50,12 @@ def test_buecherlisten_listet_die_faecher(buecherlisten: ModuleType,
 
 def test_buecherlisten_schreibt_ein_pdf_mit_allen_faechern(
     buecherlisten: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str],
-    _ohne_netz: list[str],
 ) -> None:
     buecherlisten.main(["--output-dir", str(tmp_path)], client_factory=FakeClient)
     pdfs = list(tmp_path.glob("*.pdf"))
     assert len(pdfs) == 1
     assert pdfs[0].read_bytes().startswith(b"%PDF")
     assert f"PDF gespeichert: {pdfs[0]}" in capsys.readouterr().out
-    assert _ohne_netz == [], "alphabetisch ohne Bestätigung braucht die Website nicht"
 
 
 def test_buecherlisten_split_mit_auswahl_gibt_eine_datei_je_fach(
@@ -140,10 +121,7 @@ def test_buecherlisten_schuljahr_ohne_buecher_endet_mit_1(
 
 @pytest.fixture()
 def mehrjahresbaende(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    modul = _lade(monkeypatch, "mehrjahresbaende/erzeuge_mehrjahresbaende.py")
-    monkeypatch.setattr(modul, "aufgabenfeld_zuordnung",
-                        lambda vorgabe, warnungen, **kwargs: {"Deutsch": "A", "Erdkunde": "B"})
-    return modul
+    return _lade(monkeypatch, "mehrjahresbaende/erzeuge_mehrjahresbaende.py")
 
 
 def test_mehrjahresbaende_trocken_schreibt_nichts(

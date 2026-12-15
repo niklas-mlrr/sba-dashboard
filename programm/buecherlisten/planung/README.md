@@ -1221,9 +1221,12 @@ Titel der Option das Fach - so kommen auch Fächer vor, die IServ nur als
 Überschrift kennt. Pflicht geht vor Wahlpflicht vor Freiwillig.
 
 **Im Druck** nehmen die Fach-PDFs Fachkonferenzleitung (Name und Kürzel) und
-Aufgabenfeld aus `Fächer`; die Website wird nur noch für ein gedrucktes Fach
-gefragt, das dort fehlt (`Zuordnungen.datei_*` in `../core/erzeugen.py`). Ein
-Aufgabenfeld „A“ heißt dabei „Aufgabenfeld A“, wie auf der Website.
+Aufgabenfeld nur aus `Fächer` (`app/faecheransicht.py`, `zuordnungen_aus`);
+fehlt eines für ein gedrucktes Fach, warnt der Druck, und die Kopfzeile zeigt
+einen Platzhalter bzw. das Fach steht hinter denen mit Aufgabenfeld. Ein
+Aufgabenfeld „A“ heißt dabei „Aufgabenfeld A“, wie in der
+Mehrjahresbände-Übersicht, die ihre Aufgabenfelder ebenfalls von hier nimmt.
+Die Schulwebsite wird seit 2026-12-15 nicht mehr gefragt.
 
 Noch nicht gebaut: Grundpaket und Wahlbereiche je Jahrgang aus den Regeln
 vorschlagen und mit IServ vergleichen (`docs/roadmap.md`).

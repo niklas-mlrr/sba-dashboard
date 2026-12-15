@@ -137,6 +137,7 @@ from .pdf.story import (
     _pruefende_lehrkraft,
     _seitenzahl,
     measure_subject_pages,
+    nachschlagen,
     subject_story,
 )
 from .pdf.tabelle import (
@@ -319,6 +320,7 @@ __all__ = [
     "_einleitung",
     "_einzug",
     "_fach_story",
+    "nachschlagen",
     "_groesste_luecke",
     "_haengend",
     "_hat_jahreszahlen",

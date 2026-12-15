@@ -24,8 +24,6 @@ from reportlab.platypus import (
     Spacer,
 )
 
-from buecherlisten.trg_web import find_kollegium_kuerzel, find_mapped_value
-
 from .bausteine import (
     LUECKE_GENAUIGKEIT,
     BottomAnchor,
@@ -271,14 +269,22 @@ def _seitenzahl(story: list) -> int:
     return ergebnis[0]
 
 
+def nachschlagen(zuordnung: dict[str, str], schluessel: str | None) -> str | None:
+    """Der Wert zum Schlüssel; Groß- und Kleinschreibung zählt nicht."""
+    if not schluessel:
+        return None
+    gesucht = schluessel.casefold()
+    return next((wert for name, wert in zuordnung.items() if name.casefold() == gesucht), None)
+
+
 def _pruefende_lehrkraft(subject: str, fkl_map: dict[str, str] | None,
                          kollegium_map: dict[str, str] | None) -> tuple[str, str | None]:
     """Kopfzeilenwert und Kürzel der Fachleitung für den Prüfauftrag.
 
     Die Kopfzeile zeigt bevorzugt das Kürzel; ist das nicht auflösbar,
     ersatzweise den Namen, sonst einen Platzhalter (nie komplett leer)."""
-    fkl_name = find_mapped_value(fkl_map or {}, subject)
-    teacher_kuerzel = find_kollegium_kuerzel(kollegium_map or {}, fkl_name)
+    fkl_name = nachschlagen(fkl_map or {}, subject)
+    teacher_kuerzel = nachschlagen(kollegium_map or {}, fkl_name)
     return teacher_kuerzel or fkl_name or "–", teacher_kuerzel
 
 

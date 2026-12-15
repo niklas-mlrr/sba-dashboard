@@ -4,11 +4,10 @@ Kommandozeile (``generate_booklists.py``) und Dashboard rufen beide
 :func:`erzeuge_buecherlisten_pdfs` auf; die Kommandozeile schreibt die
 Ergebnisse in Dateien, das Dashboard liefert sie im Browser aus.
 
-Die Website-Zuordnungen (Fachkonferenzleitungen, Kürzel, Aufgabenfelder)
-werden nur geladen, wenn sie gebraucht werden, und lassen sich über
-:class:`Zuordnungen` vorgeben - so laufen Tests ohne Netz. Scheitert ein
-Abruf, wird das PDF trotzdem erzeugt; die Meldung steht dann in
-``ErzeugtesPdf.warnungen`` statt auf stderr.
+Fachkonferenzleitung, ihr Kürzel und das Aufgabenfeld je Fach gibt der
+Aufrufer vor (:class:`Zuordnungen`); das Dashboard nimmt sie aus dem Blatt
+„Fächer“ der Planungsdatei. Was fehlt, steht als Warnung in
+``ErzeugtesPdf.warnungen``, das PDF entsteht trotzdem.
 """
 from __future__ import annotations
 
@@ -16,17 +15,6 @@ import io
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Literal
-
-from buecherlisten.trg_web import (
-    FAECHER_URL,
-    FKL_URL,
-    KOLLEGIUM_URL,
-    fetch_aufgabenfeld_mapping,
-    fetch_aufgabenfeld_mapping_from_faecher_page,
-    fetch_fkl_mapping,
-    fetch_kollegium_kuerzel_mapping,
-    subject_sort_key,
-)
 
 from .daten import Ansicht, Buecherdaten
 from .layout import (
@@ -40,6 +28,7 @@ from .layout import (
     iserv_quelle,
     iserv_verlag_liste,
     measure_subject_pages,
+    nachschlagen,
     sanitize_filename,
     subject_story,
     write_combined_confirmation_pdf,
@@ -59,25 +48,16 @@ _ARTEN: dict[str, tuple[Listenart, str]] = {
 
 @dataclass
 class Zuordnungen:
-    """Vorgegebene Website-Zuordnungen; ``None`` heißt: bei Bedarf live laden.
+    """Je Fach: ``fkl`` Fach → Name der Fachkonferenzleitung, ``kollegium``
+    Name → ihr Kürzel, ``aufgabenfeld`` Fach → Aufgabenfeld („Aufgabenfeld A“).
 
-    ``datei_*`` kommen aus der Planungsdatei (Blatt „Fächer“) und gelten vor
-    der Website. Die Website wird nur noch gefragt, wenn ein gedrucktes Fach
-    dort fehlt - so geht nichts verloren, solange das Blatt nicht ganz
-    ausgefüllt ist.
+    Leer heißt: unbekannt. Die Kopfzeile zeigt dann einen Platzhalter, und
+    „nach Aufgabenfeld“ stellt das Fach hinter die mit Aufgabenfeld.
     """
 
-    fkl: dict[str, str] | None = None
-    kollegium: dict[str, str] | None = None
-    aufgabenfeld: dict[str, str] | None = None
-    datei_fkl: dict[str, str] = field(default_factory=dict)
-    datei_kollegium: dict[str, str] = field(default_factory=dict)
-    datei_aufgabenfeld: dict[str, str] = field(default_factory=dict)
-
-
-def _fehlt_eines(zuordnung: dict[str, str], faecher: list[str]) -> bool:
-    bekannt = {schluessel.casefold() for schluessel in zuordnung}
-    return any(fach.casefold() not in bekannt for fach in faecher)
+    fkl: dict[str, str] = field(default_factory=dict)
+    kollegium: dict[str, str] = field(default_factory=dict)
+    aufgabenfeld: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -88,78 +68,22 @@ class ErzeugtesPdf:
     warnungen: list[str] = field(default_factory=list)
 
 
-def aufgabenfeld_zuordnung(
-    vorgabe: dict[str, str] | None,
-    warnungen: list[str],
-    *,
-    rueckfall: str = "Fächer werden stattdessen alphabetisch sortiert",
-) -> dict[str, str]:
-    """Fach -> Aufgabenfeld, von der Schulwebsite; scheitert nie, warnt nur.
-
-    Öffentlich, seit ``mehrjahresbaende/`` dieselbe Zuordnung für die Spalten
-    seiner Übersicht braucht. ``rueckfall`` sagt im Warntext, was ohne die
-    Zuordnung geschieht - beim PDF ist das die alphabetische Sortierung, in der
-    Mehrjahresbände-Übersicht die Spaltenfolge der vorhandenen Datei.
-    """
-    if vorgabe is not None:
-        return vorgabe
-    zuordnung: dict[str, str] = {}
-    # FKL_URL zuerst, FAECHER_URL als Fallback (existiert FKL_URL nicht mehr
-    # oder enthält ihre Tabelle keine Aufgabenfeld-Zuordnung mehr) — erst
-    # wenn auch das scheitert, wird rein alphabetisch sortiert.
-    quellen: tuple[tuple[str, Callable[[], dict[str, str]]], ...] = (
-        (FKL_URL, fetch_aufgabenfeld_mapping),
-        (FAECHER_URL, fetch_aufgabenfeld_mapping_from_faecher_page),
-    )
-    for url, hole in quellen:
-        try:
-            zuordnung = hole()
-        except Exception as exc:  # Netzwerk/Parsing-Fehler -> nächste Quelle versuchen
-            warnungen.append(f"Warnung: Aufgabenfelder konnten nicht von {url} geladen werden ({exc}).")
-            continue
-        if zuordnung:
-            break
-    if not zuordnung:
-        warnungen.append(
-            f"Warnung: Aufgabenfeld-Zuordnung von keiner Quelle verfügbar — {rueckfall}."
-        )
-    return zuordnung
+def nach_aufgabenfeld(fach: str, aufgabenfeld: dict[str, str]) -> tuple[int, str, str]:
+    """Sortierschlüssel für „nach Aufgabenfeld“: Fächer mit Aufgabenfeld zuerst,
+    je Feld alphabetisch, die übrigen alphabetisch dahinter."""
+    feld = nachschlagen(aufgabenfeld, fach)
+    if feld is None:
+        return (1, "", fach.casefold())
+    return (0, feld, fach.casefold())
 
 
-def _bestaetigungs_zuordnungen(
-    vorgabe: Zuordnungen, warnungen: list[str], faecher: list[str],
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Fach → Name der Fachkonferenzleitung, Name → Kürzel; die Datei vor der Website."""
-    aus_datei = not _fehlt_eines(vorgabe.datei_fkl, faecher)
-    fkl = vorgabe.fkl
-    if fkl is None and aus_datei:
-        fkl = {}
-    # Nach einem Kürzel wird nur gesucht, wo die Datei einen Namen ohne Kürzel nennt.
-    kollegium = vorgabe.kollegium
-    if kollegium is None and aus_datei and all(
-            leitung in vorgabe.datei_kollegium
-            for fach, leitung in vorgabe.datei_fkl.items() if fach in faecher):
-        kollegium = {}
-    if fkl is None:
-        try:
-            fkl = fetch_fkl_mapping()
-        except Exception as exc:  # Netzwerk/Parsing-Fehler sollen die PDF-Erzeugung nicht abbrechen
-            fkl = {}
-            warnungen.append(
-                f"Warnung: Fachkonferenzleitungen konnten nicht von {FKL_URL} geladen werden ({exc}) "
-                "— Kopfzeile/Unterschriftszeile bleiben ohne Namen/Kürzel."
-            )
-    if kollegium is None:
-        try:
-            kollegium = fetch_kollegium_kuerzel_mapping()
-        except Exception as exc:
-            kollegium = {}
-            warnungen.append(
-                f"Warnung: Lehrerkürzel konnten nicht von {KOLLEGIUM_URL} geladen werden ({exc}) "
-                "— Kopfzeile/Unterschriftszeile zeigen ersatzweise den vollen Namen bzw. bleiben "
-                "ohne Kürzel."
-            )
-    return {**fkl, **vorgabe.datei_fkl}, {**kollegium, **vorgabe.datei_kollegium}
+def _fehlende(zuordnung: dict[str, str], faecher: list[str], was: str) -> list[str]:
+    """Eine Warnung für die Fächer, die ``zuordnung`` nicht kennt."""
+    ohne = [fach for fach in faecher if nachschlagen(zuordnung, fach) is None]
+    if not ohne:
+        return []
+    return [f"Warnung: Im Blatt „Fächer“ der Planungsdatei fehlt {was} für "
+            + ", ".join(ohne) + "."]
 
 
 def _pruefe_kombination(ansicht: Ansicht, *, modus: Modus, bestaetigung: bool,
@@ -261,17 +185,14 @@ def erzeuge_buecherlisten_pdfs(
     rueckgabe_an = rueckgabe_an or None
 
     if modus == "aufgabenfeld":
-        aus_web = vorgabe.aufgabenfeld
-        if aus_web is None and not _fehlt_eines(vorgabe.datei_aufgabenfeld, subjects):
-            aus_web = {}
-        aufgabenfeld_map = {**aufgabenfeld_zuordnung(aus_web, warnungen),
-                            **vorgabe.datei_aufgabenfeld}
-        subjects = sorted(subjects, key=lambda s: subject_sort_key(s, aufgabenfeld_map))
+        warnungen += _fehlende(vorgabe.aufgabenfeld, subjects, "das Aufgabenfeld")
+        subjects = sorted(subjects, key=lambda s: nach_aufgabenfeld(s, vorgabe.aufgabenfeld))
 
     fkl_map: dict[str, str] = {}
     kollegium_map: dict[str, str] = {}
     if bestaetigung:
-        fkl_map, kollegium_map = _bestaetigungs_zuordnungen(vorgabe, warnungen, subjects)
+        fkl_map, kollegium_map = vorgabe.fkl, vorgabe.kollegium
+        warnungen += _fehlende(fkl_map, subjects, "die Fachkonferenzleitung")
 
     # Seitenzahlen je Fach werden für zwei Dinge gebraucht: --duplex-if-needed
     # (Leerseiten nur einfügen, wenn mind. ein Fach mehr als 1 Seite braucht)

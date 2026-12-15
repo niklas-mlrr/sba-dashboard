@@ -6,8 +6,9 @@ HTTP, von Einstellungen und von Sperren. Dieses Modul verbindet beides:
 
 * **Wo die Datei liegt** - im Ordner der Bestandsmappe, denn dort sucht sie
   jeder, der das Dashboard nicht hat (``app/settings.py``).
-* **Erzeugen** - beide Schuljahre aus IServ holen, die Aufgabenfelder von der
-  Schulwebsite, dann rechnen und schreiben.
+* **Erzeugen** - beide Schuljahre aus IServ holen, die Aufgabenfelder aus dem
+  Blatt „Fächer“ der Planungsdatei des neuen Schuljahrs, dann rechnen und
+  schreiben.
 * **Eine Marke ändern** - mit derselben Kette wie der Schreibpfad der
   Bestandsmappe: Schloss, ``mtime``-Vergleich, atomar speichern, Sicherung.
   Warum es diese Kette braucht, steht in ``docs/architektur.md``; hier steht
@@ -22,7 +23,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from buecherlisten.core.erzeugen import aufgabenfeld_zuordnung
 from mehrjahresbaende.core import (
     MappeUnlesbar,
     Uebersicht,
@@ -40,6 +40,7 @@ from mehrjahresbaende.core import (
 from mehrjahresbaende.core.laden import AusleiheClient
 from mehrjahresbaende.core.mappe import neue_mappe
 
+from . import buchplanung
 from .ablage import Datei, mehrjahresbaende_datei
 from .excel import (
     Dateizustand,
@@ -48,10 +49,26 @@ from .excel import (
     pruefe_dateiversion,
     validiere_mtime,
 )
+from .faecheransicht import aufgabenfelder
 from .settings import Einstellungen
 
-# Was im Warntext steht, wenn die Schulwebsite gerade nicht erreichbar ist.
+# Was im Warntext steht, wenn die Planungsdatei kein Aufgabenfeld nennt.
 _RUECKFALL = "die Spaltenfolge der vorhandenen Datei bleibt, neue Fächer kommen ans Ende"
+
+
+def aufgabenfelder_aus_planung(einstellungen: Einstellungen, schuljahr: str,
+                               warnungen: list[str]) -> dict[str, str]:
+    """Fach → Aufgabenfeld aus der Planungsdatei des Schuljahrs; scheitert nie, warnt nur."""
+    try:
+        stand = buchplanung.lies(einstellungen, schuljahr)
+    except Exception as exc:  # noqa: BLE001 - ohne Aufgabenfelder geht es auch
+        warnungen.append(f"Warnung: Die Planungsdatei ist nicht lesbar ({exc}) — {_RUECKFALL}.")
+        return {}
+    zuordnung = aufgabenfelder(stand.planung if stand else None)
+    if not zuordnung:
+        warnungen.append("Warnung: Die Planungsdatei nennt im Blatt „Fächer“ kein "
+                         f"Aufgabenfeld — {_RUECKFALL}.")
+    return zuordnung
 
 
 @dataclass(frozen=True)
@@ -107,7 +124,7 @@ def erzeuge(
     alt = lade_schuljahr(client, vorjahr or vorjahr_kennung(neu.kennung))
 
     warnungen: list[str] = []
-    aufgabenfelder = aufgabenfeld_zuordnung(None, warnungen, rueckfall=_RUECKFALL)
+    aufgabenfelder = aufgabenfelder_aus_planung(einstellungen, neu.kennung, warnungen)
 
     bestehende = _lies(datei).spalten if datei.gibt_es() else ()
     uebersicht = vergleiche(

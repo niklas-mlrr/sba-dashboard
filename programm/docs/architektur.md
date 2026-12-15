@@ -157,7 +157,7 @@ ausleihe-api/      IServ-Client, hält die .env
 sba-dashboard/     app/             ← FastAPI, Vorlagen, Zeilenmodell
                    bestand/core/    ← die gesamte Excel-Logik, netzfrei testbar
                    bestand/update_bestand_auto.py   ← nur noch CLI-Schale
-                   buecherlisten/   ← Bücherlisten-Kern, trg_web.py, CLI
+                   buecherlisten/   ← Bücherlisten-Kern, Planung, CLI
                    mehrjahresbaende/ ← Vergleich zweier Schuljahre, CLI
 ```
 

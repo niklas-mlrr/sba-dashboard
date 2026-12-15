@@ -57,16 +57,11 @@ Verwendung:
                    alphabet    = eine PDF-Datei mit einer neuen Seite pro Fach
                                   (Fächer alphabetisch sortiert), benannt
                                   "Bücherliste Fächer <Schuljahr>.pdf"
-                   aufgabenfeld = wie alphabet, aber die Fächer erst nach
-                                  Aufgabenfeld (A/B/C, laut Tabelle auf
-                                  trg-osterode.de/.../fachkonferenzleitungen/,
-                                  ersatzweise .../unterricht-und-ganztags-
-                                  angebot/faecher/, falls Erstere nicht mehr
-                                  existiert) sortiert, dann alphabetisch;
-                                  Fächer, die in keiner der beiden Quellen
-                                  gelistet sind, kommen zuletzt, alphabetisch.
-                                  Ist keine der beiden Quellen erreichbar,
-                                  wird stattdessen alphabetisch sortiert.
+                   aufgabenfeld = wie alphabet, aber nach Aufgabenfeld
+                                  sortiert. Die Aufgabenfelder stehen im Blatt
+                                  „Fächer“ der Planungsdatei, die dieses Skript
+                                  nicht liest: hier ergibt das dieselbe
+                                  Reihenfolge wie alphabet (im Dashboard nicht).
                                   Ebenfalls benannt "Bücherliste Fächer
                                   <Schuljahr>.pdf" (wie alphabet)
                    (Default: alphabet)
@@ -81,9 +76,9 @@ Verwendung:
   --output-dir     Zielordner für die PDF(s) (Default: dieser Skriptordner)
   --confirmation   Genehmigungs-Block (Ankreuzfelder + Ort/Datum/Unterschrift
                     Fachkonferenzleitung <Fach>) am Ende jeder Fach-Liste
-                    ergänzen. Lädt zusätzlich live die Fach->Name-Zuordnung
-                    von der TRG-Website (Fachkonferenzleitungen) und zeigt den
-                    Namen mittig in der Kopfzeile unter "Auszufüllen durch".
+                    ergänzen. Den Namen der Fachkonferenzleitung kennt nur
+                    die Planungsdatei (Blatt „Fächer“); hier steht in der
+                    Kopfzeile unter "Auszufüllen durch" ein Platzhalter.
                     Hängt "Genehmigung " vor den Titel/Dateinamen (z.B.
                     "Genehmigung Bücherliste Deutsch <Schuljahr>.pdf").
   --return-by      Rückgabedatum, das mittig im Kopf unter dem Kürzel steht.
@@ -128,9 +123,9 @@ if _API_ROOT.is_dir():
     sys.path.insert(0, str(_API_ROOT))
 
 # Dieses Skript liegt unterhalb des Repo-Roots (buecherlisten/) und importiert
-# ``buecherlisten.trg_web`` als absoluten Paketimport (mirroring dessen, was
+# ``buecherlisten.core`` als absoluten Paketimport (mirroring dessen, was
 # tests/conftest.py über den Repo-Root tut) — ohne diesen Eintrag würde
-# ``from buecherlisten.trg_web import ...`` beim Direktaufruf
+# ``from buecherlisten.core import ...`` beim Direktaufruf
 # (``python3 generate_booklists.py``) mit ModuleNotFoundError scheitern, weil
 # nur der buecherlisten/-Ordner selbst, nicht dessen Elternordner auf
 # sys.path steht.
@@ -171,11 +166,8 @@ def main(argv: list[str] | None = None, *, client_factory: Any = AusleiheClient)
     parser.add_argument(
         "--mode", choices=["split", "alphabet", "aufgabenfeld"], default="alphabet",
         help="split = 1 PDF je Fach; alphabet = 1 PDF mit Seite pro Fach, alphabetisch "
-             "sortiert; aufgabenfeld = wie alphabet, aber die Fächer erst nach "
-             "Aufgabenfeld (laut TRG-Fachkonferenzleitungen-Seite, ersatzweise "
-             "TRG-Fächerübersicht) sortiert, dann alphabetisch; Fächer ohne bekanntes "
-             "Aufgabenfeld zuletzt, alphabetisch. Ist keine der beiden Quellen "
-             "erreichbar, wird stattdessen alphabetisch sortiert. (Default: alphabet)",
+             "sortiert; aufgabenfeld = nach Aufgabenfeld - die steht nur in der "
+             "Planungsdatei, hier also wie alphabet. (Default: alphabet)",
     )
     parser.add_argument(
         "--subjects", "--publishers", "--grades", dest="subjects", nargs="+", default=None,

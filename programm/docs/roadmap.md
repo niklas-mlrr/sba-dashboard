@@ -23,8 +23,9 @@ Jg. 11 mindestens 3 aus Ch, Bi, Inf, Ph“. Entschieden in drei Runden:
   (ohne Regel; heißt individuelle Ausleihe - so ist heute die Oberstufe).
 - Optionen einer Regel bündeln Fächer mit `+` oder `&` („2. FS oder GE und
   DS“ = „Fr, La, GE + DS“, genau eins).
-- Fachkonferenzleitung und Aufgabenfeld gelten künftig aus der Datei; die
-  Website füllt im Druck nur noch Lücken.
+- Fachkonferenzleitung und Aufgabenfeld kommen nur noch aus der Datei; die
+  Verbindung zur Schulwebsite ist gekappt (`trg_web.py` entfernt). Auch die
+  Mehrjahresbände nehmen ihr Aufgabenfeld aus der Planungsdatei.
 - Fächer ohne Buch stehen auf `Fächer`; die Zeile auf `Fächer & Jahrgang`
   bleibt für die Bestätigung der leeren Liste.
 - Bearbeitet wird in „Fächer bearbeiten“ (Fach-Übersicht, alles) und „Fach
