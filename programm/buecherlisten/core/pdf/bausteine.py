@@ -353,12 +353,11 @@ class ConfirmationBlock(Flowable):
         y = self.height - self._intro_h - self.INTRO_GAP
         for (einzug, rund, par), par_h in zip(self._checkbox_rows, self._checkbox_heights,
                                               strict=True):
-            # Auf der optischen Mitte der ersten Zeile (KAESTCHEN_MITTE über
-            # ihrer Grundlinie; reportlab setzt die Grundlinie ``fontSize``
-            # unter die Paragraph-Oberkante, rl_config
-            # paraFontSizeHeightOffset=1). Beide Formen haben dort ihre Mitte;
-            # der Kreis füllt CHECKBOX_SIZE aus, das kleinere Quadrat beginnt
-            # links am Einzug.
+            # Mittig auf den Großbuchstaben der ersten Zeile (KAESTCHEN_MITTE
+            # über ihrer Grundlinie; reportlab setzt sie ``fontSize`` unter die
+            # Paragraph-Oberkante, rl_config paraFontSizeHeightOffset=1). Beide
+            # Formen haben dort ihre Mitte; der Kreis füllt CHECKBOX_SIZE aus,
+            # das kleinere Quadrat beginnt links am Einzug.
             mitte = y - CONFIRM_STYLE.fontSize + KAESTCHEN_MITTE
             if rund:
                 c.circle(einzug + CHECKBOX_SIZE / 2, mitte, CHECKBOX_SIZE / 2)

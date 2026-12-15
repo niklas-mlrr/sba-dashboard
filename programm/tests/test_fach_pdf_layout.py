@@ -350,8 +350,8 @@ def test_das_kreuz_fuer_weitere_aenderungen_steht_buendig_unter_dem_text_des_obe
     """Drei Kästchen: die beiden äußeren (genehmigt / nicht genehmigt) sind
     Kreise, das mittlere ist ein Quadrat und beginnt, wo der Text des oberen
     beginnt; die Zeilen folgen von oben nach unten. Das Quadrat hat die Fläche
-    eines Kreises; jedes Kästchen sitzt auf der optischen Mitte der ersten
-    Zeile seines Absatzes, und die Abstände misst der Text."""
+    eines Kreises; jedes Kästchen sitzt mittig auf den Großbuchstaben der
+    ersten Zeile seines Absatzes, und die Abstände misst der Text."""
     from reportlab.pdfgen.canvas import Canvas
 
     block = L.ConfirmationBlock("Chemie", "Schuljahr 26/27", 3, 2)
@@ -377,15 +377,14 @@ def test_das_kreuz_fuer_weitere_aenderungen_steht_buendig_unter_dem_text_des_obe
         par.drawOn = merke  # type: ignore[method-assign]
     block.canv = canvas
     block.draw()
-    # Jedes Kästchen auf der optischen Mitte der ersten Zeile seines Absatzes,
-    # zwischen der Mitte der Klein- und der Großbuchstaben; die Abstände
-    # zwischen den Absätzen misst der Text, nicht das Kästchen.
+    # Jedes Kästchen mittig auf den Großbuchstaben der ersten Zeile seines
+    # Absatzes; die Abstände zwischen den Absätzen misst der Text, nicht das
+    # Kästchen.
     oberkanten = [u + h for u, h in zip(unterkanten, block._checkbox_heights, strict=True)]
     grundlinien = [oben - L.CONFIRM_STYLE.fontSize for oben in oberkanten]
+    assert L.KAESTCHEN_MITTE == L.CONFIRM_CAP_HEIGHT / 2
     assert [mitte for _, _, mitte, _ in kaesten] == pytest.approx(
         [g + L.KAESTCHEN_MITTE for g in grundlinien])
-    x_mitte = L.CONFIRM_STYLE.fontSize * 0.523 / 2
-    assert x_mitte < L.KAESTCHEN_MITTE < L.CONFIRM_CAP_HEIGHT / 2
     assert [unten - oben for unten, oben in zip(unterkanten, oberkanten[1:], strict=False)] \
         == pytest.approx([block.CHECKBOX_ROW_GAP] * 2)
     # Kein Kästchen ragt über seinen Absatz hinaus.
