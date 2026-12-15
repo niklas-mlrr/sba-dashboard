@@ -2004,19 +2004,15 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       for (const feld of felder) feld.style.minWidth = Math.ceil(breite + rand + zusatz) + "px";
     }
   }
-  // Die Bemerkung bricht um und wird so hoch wie ihr Text.
-  function wachse(feld) {
-    feld.style.height = "auto";
-    feld.style.height = feld.scrollHeight + (feld.offsetHeight - feld.clientHeight) + "px";
-  }
+  // Die Bemerkungen sind die des Buchmenüs (``.planung-bemerkung``): sie
+  // klappen beim Anklicken auf; hier bekommen sie nur ihre Vorschau.
   function richteFaecherEin(dialog) {
     dialog.querySelectorAll(".faecher-tabelle").forEach(passeSpaltenAn);
-    dialog.querySelectorAll(".faecher-bemerkung").forEach(wachse);
+    messeBemerkungen(dialog);
   }
   document.addEventListener("input", (ereignis) => {
     const feld = ereignis.target;
     if (!feld.closest || !feld.closest(".faecher-modal")) return;
-    if (feld.classList.contains("faecher-bemerkung")) wachse(feld);
     const tabelle = feld.closest(".faecher-tabelle");
     if (tabelle && feld.tagName === "INPUT") passeSpaltenAn(tabelle);
   });

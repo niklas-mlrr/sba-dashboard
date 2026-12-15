@@ -1222,9 +1222,10 @@ eingetragen oder seine Liste bestätigt ist.
   Aufgabenfeld, Fachkonferenzleitung (Kürzel; der Name steht in „Fach
   bearbeiten“), Jahrgänge 5 bis 13, Bemerkungen. Der Status zeigt nur P, WP
   oder F, aufgeklappt „P – Pflicht“ usw.; jede Spalte ist so breit wie ihr
-  längster Eintrag oder ihre Überschrift, nur die Bemerkung bricht um, und
-  die Überschriften bleiben beim Rollen stehen (Vorgabe vom 2026-12-15). Neue Fächer und Regeln kommen dazu, ein Fach
-  ohne Buchreihe und jede Regel lassen sich entfernen. Der Name eines
+  längster Eintrag oder ihre Überschrift, die Bemerkung nimmt den Rest und
+  klappt wie im Buchmenü beim Anklicken auf, und die Überschriften bleiben
+  beim Rollen stehen (Vorgabe vom 2026-12-15). Neue Fächer und Regeln kommen
+  dazu, ein Fach ohne Buchreihe und jede Regel lassen sich entfernen. Der Name eines
   bestehenden Fachs ist fest. Ein neues Fach darf keines aus Datei oder IServ
   anders geschrieben sein (`setze_faecher`).
 - **„Fach bearbeiten“** auf der Fach-Seite, vor „Liste bestätigen“: die

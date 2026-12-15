@@ -11,7 +11,8 @@
 
   Die Tabellen sind so schmal wie ihr Inhalt (Vorgabe vom 2026-12-15): jede
   Spalte so breit wie ihr längster Eintrag oder ihre Überschrift
-  (``passeSpaltenAn`` in buchplanung.js), nur die Bemerkung bricht um. Der
+  (``passeSpaltenAn`` in buchplanung.js); die Bemerkung nimmt den Rest und
+  klappt wie im Buchmenü beim Anklicken auf. Der
   Status je Jahrgang zeigt geschlossen nur die Abkürzung (P, WP, F): das Feld
   ist zwei Zeichen breit, die Einträge („WP – Wahlpflicht“) stehen in einer
   Schrift gleicher Zeichenbreite, und aufgeklappt ist alles zu lesen.
@@ -30,9 +31,12 @@
 </select>
 {%- endmacro %}
 
-{% macro bemerkungsfeld(wert) -%}
-<textarea class="form-control faecher-bemerkung" data-feld="bemerkung" rows="1"
-  aria-label="Bemerkung">{{ wert }}</textarea>
+{#- Wie im Buchmenü: eingeklappt eine Zeile mit Vorschau („…“), beim Anklicken
+    so hoch wie der Text, beim Verlassen wieder eingeklappt (buchplanung.js). -#}
+{% macro bemerkungsfeld(wert, id="") -%}
+<span class="planung-bemerkung-rahmen"><textarea class="form-control planung-bemerkung"
+  {%- if id %} id="{{ id }}"{% endif %} data-feld="bemerkung" rows="1"
+  aria-label="Bemerkung">{{ wert }}</textarea></span>
 {%- endmacro %}
 
 {% macro fachzeile(kontext, zeile) %}
@@ -201,8 +205,7 @@
     <div class="form-group">
       <label class="control-label spalte-beschriftung" for="fachangaben-bemerkung">Bemerkungen:</label>
       <div class="spalte-inhalt">
-        <textarea class="form-control faecher-bemerkung" id="fachangaben-bemerkung"
-          data-feld="bemerkung" rows="1">{{ zeile.bemerkung }}</textarea>
+        {{ bemerkungsfeld(zeile.bemerkung, "fachangaben-bemerkung") }}
       </div>
     </div>
     <h4>Wahlregeln mit {{ fach }} (über sein Kürzel oder eines seiner Bücher)</h4>

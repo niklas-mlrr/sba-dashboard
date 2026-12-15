@@ -2003,7 +2003,7 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 /* Jede Spalte so breit wie ihr längster Eintrag oder ihre Überschrift
    (``width: 1px`` und ``nowrap``; die Felder bekommen ihre Mindestbreite aus
    buchplanung.js, ``passeSpaltenAn``). Nur die Bemerkung nimmt den Rest und
-   bricht um. */
+   klappt beim Anklicken auf. */
 .faecher-tabelle { width: 100%; border-collapse: collapse; font-size: 13px; }
 .faecher-tabelle th, .faecher-tabelle td { width: 1px; white-space: nowrap; }
 .faecher-tabelle .faecher-spalte-bemerkung { width: auto; min-width: 12em; white-space: normal; }
@@ -2034,17 +2034,10 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
   font-size: 13px;
 }
 .faecher-tabelle input[readonly] { background: #f5f5f5; }
-/* Bemerkungen brechen um und wachsen mit (``wachse``). */
-.faecher-modal .faecher-bemerkung {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 28px;
-  padding: 4px 5px;
-  overflow: hidden;
-  font-size: 13px;
-  line-height: 18px;
-  resize: none;
-}
+/* Die Bemerkung wie im Buchmenü (`.planung-bemerkung`), nur in der Schrift
+   der Tabelle: Feld und Vorschau darüber mit demselben Innenabstand. */
+.faecher-modal .planung-bemerkung { padding: 3px 5px; font-size: 13px; line-height: 1.4; }
+.faecher-modal .planung-bemerkung-vorschau { padding: 3px 5px; font-size: 13px; color: #555; }
 /* Der Status: geschlossen nur die Abkürzung. Das Feld ist zwei Zeichen breit
    (gleiche Zeichenbreite, ``ch``); was dahinter steht („– Wahlpflicht“),
    schneidet es ab, aufgeklappt steht es da - Abkürzungen und Striche bündig.
