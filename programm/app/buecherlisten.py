@@ -66,6 +66,7 @@ from buecherlisten.planung.farben import (
     Markierung,
     entschiedener_stand,
     im_fach,
+    jahrgangsliste,
     markierung,
     ohne_abgelehnte_ausmusterungen,
     verlag_markierung,
@@ -897,7 +898,8 @@ def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]
     Jede Zeile ist gefärbt wie in der Fach- und der Verlags-Ansicht
     (``farben``, Regeln in buecherlisten/planung/farben.py), nur über die
     Einträge dieses Jahrgangs: die Wertspalte ist das Fach, je „leihbar“ eine
-    Teilzeile, und deren Hintergrund schaut nur auf diesen Jahrgang.
+    Teilzeile. Hinterlegt ist, was an dieser Liste zu ändern ist, und die
+    Schrift der Planung trägt die ganze Zeile (``farben.jahrgangsliste``).
     """
     jahrgang = liste.jahrgang
 
@@ -909,14 +911,8 @@ def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]
         buch = eigenes or PlanBuch(isbn=zeile.isbn, titel=zeile.titel, verlag=zeile.verlag)
         farben = markierung(
             v.planung, buch, abweichung, im=lambda eintrag: eintrag[1] == jahrgang,
-            nach=FACH, original=v.original, ganz_je_im=True)
-        # Ist das Buch in diesem Jahrgang ganz neu oder ganz weg (jede Teilzeile
-        # gleich hinterlegt), ist es für diese Liste die ganze Zeile.
-        ganz = {teil.ganz for teil in farben.teilzeilen}
-        if not farben.ganz and len(ganz) == 1 and "" not in ganz:
-            farben = replace(farben, ganz=ganz.pop(), teilzeilen=tuple(
-                replace(teil, ganz="") for teil in farben.teilzeilen))
-        return replace(zeile, farben=farben)
+            nach=FACH, original=v.original)
+        return replace(zeile, farben=jahrgangsliste(farben))
 
     def zeile(buch: Buch) -> Buch:
         eigenes = v.planung.buch(buch.isbn)

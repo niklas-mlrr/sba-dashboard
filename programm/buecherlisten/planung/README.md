@@ -879,15 +879,29 @@ Fach; die Tooltips nennen weiter den Jahrgang.
   jedes Buch, das die Fach-Ansicht in diesem Jahrgang zeigt
   (`gezeigte_paare`): auch das genau nach dem Vorjahr Ausgemusterte und was
   erst noch eingeführt wird.
-- **Hintergrund:** wie in der Fach-Ansicht für die ganze Buchreihe; dazu die
-  Teilzeile, wenn jeder ihrer Einträge in diesem Jahrgang dieselbe Farbe hat.
-  Haben alle Teilzeilen denselben, ist es die ganze Zeile.
-- **Strich vorn, gelbe Felder, ganz markierte Zeile** wie in der Fach-Ansicht.
+- **Hintergrund (Vorgabe vom 2026-12-15):** Die Zeile ist der Eintrag dieser
+  Bücherliste - je Buch höchstens einer, leihbar oder nicht. Hinterlegt ist
+  deshalb nicht, was ganz neu oder ganz weg ist, sondern was an dieser Liste
+  in IServ zu ändern ist (`farben.jahrgangsliste`, `aufgabe`): **blau** die
+  Buchreihe der Liste hinzufügen, **rot** sie aus der Liste entfernen,
+  **gelb** nur „leihbar“ umstellen (die eine Teilzeile fehlt, die andere steht
+  noch). Unterscheiden sich die Teilzeilen, ist jede für sich hinterlegt,
+  sonst die ganze Zeile. Die Hinterlegung gehört zum IServ-Vergleich und steht
+  nur mit seinem Häkchen da.
+- **Markierung:** Am Fach bleibt nur, was die Buchreihe angeht, mit dem Strich
+  oben (blau: der Buchreihe fehlt der Jahrgang; rot: sie geht ganz oder steht
+  nur in IServ). Der Strich unten ist die Hinterlegung. Die Tooltips am Fach
+  bleiben vollständig. Gelbe Felder und die ganz markierte Zeile wie in der
+  Fach-Ansicht.
+- **Schrift:** die Planung dieses Jahrgangs an der ganzen Zeile (blau, rot,
+  grau, durchgestrichen), wenn jedes Fach der Zeile dieselbe hat
+  (`zeilenschrift`); sonst zeigt sie jedes Fach für sich.
+- **Strich vorn** wie in der Fach-Ansicht.
 - Zu bearbeiten ist hier nichts: geplant wird im Fach.
 
-Die Legende ist die der Fach-Seite, mit „Mathe“ statt „7“ als Muster und ohne
-die Fach-Muster der Verlags-Ansicht (das Fach steht hier für die Bücherliste,
-nicht für die Buchreihe: Striche wie sonst am Jahrgang).
+Die Legende hat „Mathe“ als Muster, die Schrift heißt „Zeile“, die Gruppe
+„Buchreihe“ (Hinterlegung der Planung) fehlt, und im IServ-Vergleich stehen
+statt der Striche unten die drei Hinterlegungen der Liste.
 
 ## Verfügbarkeit beim Verlag: Erscheinen und Auslaufen
 

@@ -8,6 +8,20 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## Jahrgangslisten: Hinterlegung nach der Liste (2026-12-15) — gebaut, ein Punkt offen
+
+Die Bücherliste eines Jahrgangs hinterlegt seit 2026-12-15, was an ihr in IServ
+zu ändern ist (hinzufügen, entfernen, „leihbar“ umstellen), statt was ganz neu
+oder weg ist; die Schrift der Planung trägt die ganze Zeile. Regeln:
+`buecherlisten/planung/README.md`, „Die Tabelle der Jahrgangs-Ansicht“.
+
+**Offen (später umsetzen, Vorgabe vom 2026-12-15):** Je Jahrgangsliste steht ein
+Buch höchstens einmal, leihbar oder nicht. Ein Antrag, dessen Annahme zu einem
+Jahrgang führen würde, in dem die Buchreihe zugleich als Leih- und als Kaufbuch
+gilt, soll nicht angenommen werden können; ein Tooltip am gesperrten Knopf
+erklärt, warum. Bis dahin zeigt die Jahrgangsliste so einen Fall in zwei
+Teilzeilen.
+
 ## Buchmenü in der Verlags-Ansicht (2026-12-14) — gebaut
 
 Vorgabe Niklas: In der Verlags-Ansicht ein Buchmenü mit dem Block „Buchreihe“

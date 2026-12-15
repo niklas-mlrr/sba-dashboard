@@ -31,6 +31,7 @@
   --aenderung: #8a6100;
   --aenderung-strich: #e0b000;
   --aenderung-grund: #fff4c2;
+  --aenderung-reihe: #fdf7dc;
   --einfuehrung: #1f5f9e;
   --einfuehrung-strich: #337ab7;
   --einfuehrung-grund: #dbe9f7;
@@ -296,6 +297,9 @@ body {
 .farblegende .flaeche.ganz-einfuehrung { background: var(--einfuehrung-reihe); }
 .farblegende .flaeche.ganz-ausmusterung { background: var(--ausmusterung-reihe); }
 .farblegende .flaeche.ganz-grau { background: var(--grau-reihe); }
+.farblegende .flaeche.aufgabe-einfuehrung { background: var(--einfuehrung-reihe); }
+.farblegende .flaeche.aufgabe-ausmusterung { background: var(--ausmusterung-reihe); }
+.farblegende .flaeche.aufgabe-aenderung { background: var(--aenderung-reihe); }
 /* Das Häkchen vor „IServ-Vergleich für …“ (2026-12-04): aus, solange es nicht
    gesetzt ist - dann stehen die Muster der Gruppe blass da. */
 .farblegende-schalter { display: block; margin: 0; cursor: pointer; }
@@ -727,6 +731,21 @@ td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
 .iserv-tabelle > tbody > tr.ganz-grau > td,
 .iserv-tabelle > tbody > tr > td.ganz-grau,
 .iserv-tabelle .teilzeile.ganz-grau { background: var(--grau-reihe); }
+/* Jahrgangs-Ansicht (Vorgabe vom 2026-12-15, ``farben.jahrgangsliste``): die
+   Hinterlegung sagt, was an dieser Bücherliste in IServ zu ändern ist - blau
+   hinzufügen, rot entfernen, gelb nur „leihbar“ umstellen. Sie gehört zum
+   IServ-Vergleich und steht nur mit ihm da. */
+body.iserv-vergleich .iserv-tabelle > tbody > tr.aufgabe-einfuehrung > td,
+body.iserv-vergleich .iserv-tabelle .teilzeile.aufgabe-einfuehrung { background: var(--einfuehrung-reihe); }
+body.iserv-vergleich .iserv-tabelle > tbody > tr.aufgabe-ausmusterung > td,
+body.iserv-vergleich .iserv-tabelle .teilzeile.aufgabe-ausmusterung { background: var(--ausmusterung-reihe); }
+body.iserv-vergleich .iserv-tabelle > tbody > tr.aufgabe-aenderung > td,
+body.iserv-vergleich .iserv-tabelle .teilzeile.aufgabe-aenderung { background: var(--aenderung-reihe); }
+/* Die Schrift der Planung an der ganzen Zeile, wie ``.schrift-…`` am Wert. */
+.iserv-tabelle > tbody > tr.zeilenschrift-einfuehrung > td { color: var(--einfuehrung); font-weight: 600; }
+.iserv-tabelle > tbody > tr.zeilenschrift-ausmusterung > td { color: var(--ausmusterung); font-weight: 600; }
+.iserv-tabelle > tbody > tr.zeilenschrift-grau > td { color: var(--grau-schrift); }
+.iserv-tabelle > tbody > tr.zeilen-durch > td { text-decoration: line-through; }
 /* Der Strich vorn (buecherlisten/planung/farben.py): ``strich`` trägt die
    Planung - ``--strich`` setzt die Vorlage je Zeile (ein gleich hoher
    Abschnitt je vorkommender Schriftfarbe in Lesefolge, auch Grau).

@@ -66,7 +66,9 @@ Die Fach-Ansicht und die Verlags-Ansicht nutzen dieses Modell. Die
 Verlags-Ansicht rechnet je Fach wie die Fach-Ansicht und fügt die Teilzeilen
 zusammen (:func:`verlag_markierung`). Die Jahrgangs-Ansicht ruft
 :func:`markierung` mit den Einträgen ihres Jahrgangs und ``nach=FACH``: das
-Fach ist dort der Wert, je „leihbar“ eine Teilzeile.
+Fach ist dort der Wert, je „leihbar“ eine Teilzeile. :func:`jahrgangsliste`
+setzt dort den Hintergrund auf das, was an der Liste zu ändern ist, und die
+Schrift auf die ganze Zeile.
 
 Ohne Netz, ohne Excel, ohne HTTP - wie der Rest von ``buecherlisten.planung``.
 """
@@ -150,6 +152,10 @@ class Wert:
     ``unbekannt``: die Datei kennt die ISBN nicht („nur in IServ“) - dann
     hat ein roter Wert nur den Strich oben, wie jedes Feld der Zeile
     (Entscheidung 2026-11-06). ``hinweis`` hat je Aussage eine Zeile.
+
+    ``liste_im_grund``: die Bücherliste zeigt die Zeile selbst, ihre Hinterlegung
+    (:attr:`Teilzeile.aufgabe`) - der Strich unten fällt weg, markiert bleibt
+    nur, was die Buchreihe angeht (Strich oben, Jahrgangs-Ansicht).
     """
 
     text: str
@@ -167,6 +173,7 @@ class Wert:
     unbekannt: bool = False
     fach: bool = False
     schrift: str = ""
+    liste_im_grund: bool = False
 
     @property
     def striche(self) -> str:
@@ -174,8 +181,8 @@ class Wert:
         oder leer (nur unten, wie jede andere Markierung). Blau nach
         ``reihe_fehlt``, rot nach ``reihe_weg``; rot und ``unbekannt`` nur oben.
         Ein Fach (``fach``) gehört der Buchreihe, nicht einer Bücherliste: sein
-        Strich ist immer nur oben."""
-        if self.fach and self.markierung:
+        Strich ist immer nur oben, ebenso jeder Wert mit ``liste_im_grund``."""
+        if (self.fach or self.liste_im_grund) and self.markierung:
             return "oben"
         if self.markierung == AUSMUSTERUNG:
             if self.unbekannt:
@@ -197,7 +204,22 @@ class Wert:
 
     @property
     def markierung(self) -> str:
-        return MARKIERUNG.get(self.iserv, "")
+        """Die Farbe der Markierung; mit ``liste_im_grund`` nur, wenn sie die
+        Buchreihe angeht (der Strich oben): blau ``reihe_fehlt``, rot
+        ``reihe_weg`` oder ``unbekannt``."""
+        farbe = MARKIERUNG.get(self.iserv, "")
+        if not self.liste_im_grund:
+            return farbe
+        oben = self.reihe_fehlt if farbe == EINFUEHRUNG \
+            else (self.reihe_weg or self.unbekannt) if farbe == AUSMUSTERUNG else False
+        return farbe if oben else ""
+
+    @property
+    def schrift_klassen(self) -> tuple[str, ...]:
+        """Die CSS-Klassen der Schrift: ``schrift-<farbe>`` (grau, wenn es das
+        Buch hier nur wegen abgelehnter Einführungen gäbe), ``durch``."""
+        farbe = self.plan or (GRAU if self.grau else "")
+        return (("schrift-" + farbe,) if farbe else ()) + (("durch",) if self.durch else ())
 
     @property
     def lesefarben(self) -> tuple[str, ...]:
@@ -219,12 +241,16 @@ class Teilzeile:
 
     In der Verlags-Ansicht gehört eine Teilzeile außerdem einem Fach
     (``fach``, der Wert der Fach-Zelle) und enthält nur dessen Jahrgänge.
+
+    ``aufgabe`` hinterlegt sie in der Jahrgangs-Ansicht statt ``ganz``: was an
+    der Bücherliste des Jahrgangs in IServ zu tun ist (:func:`jahrgangsliste`).
     """
 
     leihbar: bool
     werte: tuple[Wert, ...]
     ganz: str = ""
     fach: Wert | None = None
+    aufgabe: str = ""
 
     @property
     def jahrgaenge(self) -> tuple[int, ...]:
@@ -266,6 +292,8 @@ class Markierung:
     Buchreihe geht ganz (wie :attr:`Wert.reihe_weg`) - eine rot markierte
     Zeile hat dann auch an jedem Feld den Strich oben (:attr:`zeile_striche`).
     ``unbekannt``: die Datei kennt die ISBN nicht („nur in IServ“).
+    ``aufgabe``: was an der Bücherliste eines Jahrgangs zu tun ist, für die
+    ganze Zeile (:func:`jahrgangsliste`).
     """
 
     teilzeilen: tuple[Teilzeile, ...] = ()
@@ -276,6 +304,7 @@ class Markierung:
     einfuehrung_offen: bool = False
     reihe_weg: bool = False
     unbekannt: bool = False
+    aufgabe: str = ""
 
     @property
     def werte(self) -> tuple[Wert, ...]:
@@ -368,6 +397,13 @@ class Markierung:
                             [wert.markierung for wert in self.werte],
                             [AENDERUNG] if self.felder_anders else [])
         return self.strich_planung
+
+    @property
+    def zeilenschrift(self) -> tuple[str, ...]:
+        """Die Schrift der ganzen Zeile (Jahrgangs-Ansicht): die jedes Werts,
+        wenn alle dieselbe haben - sonst keine, dann zeigt sie jedes Fach."""
+        klassen = {wert.schrift_klassen for wert in self.werte}
+        return klassen.pop() if len(klassen) == 1 else ()
 
     @property
     def strich_klassen(self) -> tuple[str, ...]:
@@ -883,6 +919,42 @@ def markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | None = N
         reihe_weg=reihe_weg,
         unbekannt=unbekannt,
     )
+
+
+def _aufgabe(teil: Teilzeile, andere: Iterable[Teilzeile]) -> str:
+    """Was an der Bücherliste für die Teilzeile zu tun ist: blau hinzufügen
+    (``fehlt``), rot entfernen (``steht_noch``), gelb, wenn die andere
+    Teilzeile andersherum steht - dann ist nur „leihbar“ umzustellen."""
+    hier = {wert.iserv for wert in teil.werte}
+    dort = {wert.iserv for andere_teil in andere for wert in andere_teil.werte}
+    if (FEHLT in hier and STEHT_NOCH in dort) or (STEHT_NOCH in hier and FEHLT in dort):
+        return AENDERUNG
+    farben = geordnet([MARKIERUNG[art] for art in hier if art in MARKIERUNG])
+    return farben[0] if farben else ""
+
+
+def jahrgangsliste(farben: Markierung) -> Markierung:
+    """Die Farben einer Zeile der Bücherliste eines Jahrgangs.
+
+    Die Zeile ist dort der Eintrag, den IServ in dieser Liste führt - je Buch
+    höchstens einer, leihbar oder nicht. Deshalb zeigt die **Hinterlegung**,
+    was an dieser Liste zu ändern ist (``aufgabe``, statt dass ganz Neues oder
+    ganz Weggehendes hinterlegt ist): blau die Buchreihe hinzufügen, rot sie
+    entfernen, gelb nur „leihbar“ umstellen. Die Teilzeile ist hinterlegt,
+    haben alle Teilzeilen dieselbe, die ganze Zeile. Am Fach bleibt markiert,
+    was die Buchreihe angeht (``liste_im_grund``); die **Schrift** der Planung
+    trägt die ganze Zeile, wenn jedes Fach dieselbe hat (``zeilenschrift``).
+    """
+    teile = tuple(replace(teil, ganz="", werte=tuple(
+        replace(wert, liste_im_grund=True) for wert in teil.werte))
+        for teil in farben.teilzeilen)
+    teile = tuple(replace(teil, aufgabe=_aufgabe(teil, teile[:i] + teile[i + 1:]))
+                  for i, teil in enumerate(teile))
+    aufgaben = {teil.aufgabe for teil in teile}
+    aufgabe = aufgaben.pop() if len(aufgaben) == 1 else ""
+    if aufgabe:
+        teile = tuple(replace(teil, aufgabe="") for teil in teile)
+    return replace(farben, ganz="", teilzeilen=teile, aufgabe=aufgabe)
 
 
 def ohne_abgelehnte_ausmusterungen(stand: Buchplanung) -> Buchplanung:

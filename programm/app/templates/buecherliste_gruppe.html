@@ -98,7 +98,8 @@
   buecherlisten/planung/farben.py): die Schrift zeigt die Planung, eine
   Markierung (Textmarker) den Vergleich mit IServ, der Hintergrund nur, was
   ganz neu oder ganz weg ist. Die Verlags-Seite tut das ebenso (``verlagzeile``),
-  die Jahrgangsliste auch (``jahrgangzeile``). Ohne Datei gilt, was hier folgt.
+  die Jahrgangsliste ähnlich (``jahrgangzeile``: dort hinterlegt, was an der
+  Liste zu ändern ist). Ohne Datei gilt, was hier folgt.
 
   Gezeigt wird der Stand der Buchplanungs-Datei, verglichen mit IServ
   (``app/buecherlisten.py``), in drei Farben:
@@ -211,6 +212,13 @@
     {% if buch.farben %}
     {% set klassen = klassen + (buch.farben.strich_klassen | list + [
          "ganz-" ~ buch.farben.ganz if buch.farben.ganz else ""] | select | list) %}
+    {#- Jahrgangs-Ansicht: hinterlegt, was an dieser Liste zu ändern ist
+        (``aufgabe-…``), die Schrift der Planung an der ganzen Zeile
+        (``zeilenschrift-…``, ``zeilen-durch``). -#}
+    {% if jahrgangsicht %}
+    {% if buch.farben.aufgabe %}{% set _ = klassen.append("aufgabe-" ~ buch.farben.aufgabe) %}{% endif %}
+    {% for k in buch.farben.zeilenschrift %}{% set _ = klassen.append("zeilen" ~ k if k.startswith("schrift-") else "zeilen-" ~ k) %}{% endfor %}
+    {% endif %}
     {% else %}
     {% if buch.art %}{% set klassen = klassen + ["zeile-" ~ buch.art] %}{% endif %}
     {% if buch.reihe %}{% set klassen = klassen + ["reihe-" ~ buch.reihe] %}{% endif %}
@@ -427,11 +435,11 @@
 {%- elif teile | length > 1 -%}
 <td data-wert="{{ sortwert }}" class="teilzeilen">
   {%- for t in teile %}
-  <div class="teilzeile{{ ' ganz-' ~ t.ganz if t.ganz }}{{ ' mit-antrag' if art == 'jahrgang' and t.hat_antrag }}" data-leihbar="{{ 0 if t.leihbar else 1 }}"
+  <div class="teilzeile{{ ' ganz-' ~ t.ganz if t.ganz }}{{ ' aufgabe-' ~ t.aufgabe if t.aufgabe }}{{ ' mit-antrag' if art == 'jahrgang' and t.hat_antrag }}" data-leihbar="{{ 0 if t.leihbar else 1 }}"
     data-jahrgaenge="{{ t.jahrgaenge | join(',') }}"{% if t.fach %} data-fach="{{ t.fach.text }}"{% endif %}>{{ inhalt(t) }}</div>
   {%- endfor %}</td>
 {%- else -%}
-{%- set klassen = (["ganz-" ~ teile[0].ganz] if teile and teile[0].ganz else []) + (["mit-antrag"] if art == "jahrgang" and teile and teile[0].hat_antrag else []) -%}
+{%- set klassen = (["ganz-" ~ teile[0].ganz] if teile and teile[0].ganz else []) + (["aufgabe-" ~ teile[0].aufgabe] if teile and teile[0].aufgabe else []) + (["mit-antrag"] if art == "jahrgang" and teile and teile[0].hat_antrag else []) -%}
 <td data-wert="{{ sortwert }}"{% if klassen %} class="{{ klassen | join(' ') }}"{% endif %}>
   {%- if teile %}{{ inhalt(teile[0]) }}{% endif %}</td>
 {%- endif -%}
@@ -537,8 +545,13 @@
 {#
   Eine Zeile der Jahrgangs-Ansicht mit Datei: Spalten wie bei IServ (Titel,
   Fach, Verlag, ISBN, Preise, Leihbar). Das Fach ist dort, was in der
-  Fach-Ansicht der Jahrgang ist (``teilspalte(f, "faecher")``), mit Schrift,
-  Markierung und Tooltip je Fach; Fach und Leihbar teilen sich die Teilzeilen.
+  Fach-Ansicht der Jahrgang ist (``teilspalte(f, "faecher")``), mit Schrift
+  und Tooltip je Fach; Fach und Leihbar teilen sich die Teilzeilen. Die Zeile
+  ist der Eintrag dieser Bücherliste: hinterlegt ist, was an ihr in IServ zu
+  ändern ist (``f.aufgabe``, je Teilzeile ``t.aufgabe``), markiert am Fach nur,
+  was die Buchreihe angeht (Strich oben), und die Schrift der Planung trägt die
+  ganze Zeile, wenn jedes Fach dieselbe hat (``f.zeilenschrift``,
+  ``farben.jahrgangsliste``).
 #}
 {% macro jahrgangzeile(buch, iserv, mit_ruecklagen) %}
 {% set f = buch.farben %}
