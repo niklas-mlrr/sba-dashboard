@@ -1881,6 +1881,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       const datum = dialog.querySelector('[data-planung-feld="datum"]');
       if (datum) datum.value = heute();
       dialog.showModal();
+      // Erst jetzt messen: in einem geschlossenen <dialog> hat nichts eine Höhe.
+      if (dialog.classList.contains("faecher-modal")) richteFaecherEin(dialog);
       const erstes = dialog.querySelector("input");
       if (erstes) erstes.focus();
       return;
@@ -1964,10 +1966,60 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (!vorlage || !ziel) return null;
     ziel.appendChild(vorlage.content.cloneNode(true));
     const zeile = ziel.lastElementChild;
-    const erstes = zeile.querySelector('input:not([readonly])');
+    richteFaecherEin(dialog);
+    const erstes = zeile.querySelector('input:not([readonly]):not([type="hidden"])');
     if (erstes) erstes.focus();
     return zeile;
   }
+
+  // Jede Spalte so breit wie ihr längster Eintrag; die Überschrift hält die
+  // Spalte mindestens so breit wie sich selbst (app.css: nowrap, width 1px).
+  // Gemessen wird der Text in der Schrift des Feldes - ``size`` zählte
+  // Durchschnittszeichen, und „Gesundheit/Ernährung“ wäre abgeschnitten.
+  const messer = typeof document.createElement("canvas").getContext === "function"
+    ? document.createElement("canvas").getContext("2d") : null;
+  function textbreite(feld, text) {
+    const stil = getComputedStyle(feld);
+    if (!messer) return text.length * parseFloat(stil.fontSize || "13") * 0.6;
+    messer.font = [stil.fontStyle, stil.fontWeight, stil.fontSize, stil.fontFamily].join(" ");
+    return messer.measureText(text).width;
+  }
+  function passeSpaltenAn(tabelle) {
+    const spalten = new Map();
+    for (const zeile of tabelle.tBodies[0] ? tabelle.tBodies[0].rows : []) {
+      Array.from(zeile.cells).forEach((zelle, nummer) => {
+        const feld = zelle.querySelector('input[type="text"], input[type="number"]');
+        if (!feld) return;
+        if (!spalten.has(nummer)) spalten.set(nummer, []);
+        spalten.get(nummer).push(feld);
+      });
+    }
+    for (const felder of spalten.values()) {
+      const stil = getComputedStyle(felder[0]);
+      const rand = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"]
+        .reduce((summe, name) => summe + (parseFloat(stil[name]) || 0), 0);
+      // Ein Zahlenfeld hat rechts seine Pfeile.
+      const zusatz = felder[0].type === "number" ? 22 : 2;
+      const breite = Math.max(...felder.map((f) => textbreite(f, f.value || f.placeholder || "")));
+      for (const feld of felder) feld.style.minWidth = Math.ceil(breite + rand + zusatz) + "px";
+    }
+  }
+  // Die Bemerkung bricht um und wird so hoch wie ihr Text.
+  function wachse(feld) {
+    feld.style.height = "auto";
+    feld.style.height = feld.scrollHeight + (feld.offsetHeight - feld.clientHeight) + "px";
+  }
+  function richteFaecherEin(dialog) {
+    dialog.querySelectorAll(".faecher-tabelle").forEach(passeSpaltenAn);
+    dialog.querySelectorAll(".faecher-bemerkung").forEach(wachse);
+  }
+  document.addEventListener("input", (ereignis) => {
+    const feld = ereignis.target;
+    if (!feld.closest || !feld.closest(".faecher-modal")) return;
+    if (feld.classList.contains("faecher-bemerkung")) wachse(feld);
+    const tabelle = feld.closest(".faecher-tabelle");
+    if (tabelle && feld.tagName === "INPUT") passeSpaltenAn(tabelle);
+  });
 
   // Die Felder einer Fachzeile - ohne die der Regeln darin (``Fach
   // bearbeiten`` hat Fach und Regeln in einem Körper).
@@ -2057,6 +2109,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
         fuelle(zeile, status);
       }
     }
+    richteFaecherEin(dialog);
     const info = dialog.querySelector("[data-faecher-info]");
     if (info) {
       info.textContent = (felderGesetzt || neu)

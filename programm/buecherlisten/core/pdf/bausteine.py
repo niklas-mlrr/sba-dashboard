@@ -20,7 +20,6 @@ from reportlab.platypus import (
 from .masse import (
     BOTTOM_MARGIN,
     CHECKBOX_SIZE,
-    CONFIRM_CAP_HEIGHT,
     CONFIRM_STYLE,
     CONTENT_WIDTH,
     FOOTER_CENTER_X,
@@ -304,8 +303,10 @@ class ConfirmationBlock(Flowable):
             par.wrap(self.width - einzug - self.TEXT_EINZUG, 0xFFFFFF)[1]
             for einzug, _, par in self._checkbox_rows
         ]
+        # Die Abstände misst der Text: die Kästchen liegen in seiner ersten
+        # Zeile (``draw``) und ragen nicht über sie hinaus.
         checkbox_block_h = (
-            sum(max(h, CHECKBOX_SIZE) for h in self._checkbox_heights)
+            sum(self._checkbox_heights)
             + self.CHECKBOX_ROW_GAP * (len(self._checkbox_rows) - 1)
         )
 
@@ -351,22 +352,18 @@ class ConfirmationBlock(Flowable):
         y = self.height - self._intro_h - self.INTRO_GAP
         for (einzug, rund, par), par_h in zip(self._checkbox_rows, self._checkbox_heights,
                                               strict=True):
-            row_h = max(par_h, CHECKBOX_SIZE)
-            # Oben bündig mit der sichtbaren Oberkante des Absatzes, der
-            # Versalhöhe seiner ersten Zeile; nach unten so groß wie
-            # CHECKBOX_SIZE. reportlab setzt die erste Grundlinie fontSize
-            # unter die Paragraph-Oberkante (rl_config
-            # paraFontSizeHeightOffset=1, siehe Paragraph.drawPara).
-            box_top = y - CONFIRM_STYLE.fontSize + CONFIRM_CAP_HEIGHT
-            # Beide Formen haben ihre Mitte auf derselben Höhe; der Kreis füllt
+            # Mittig in der ersten Zeile des Absatzes: reportlab legt sie von
+            # der Paragraph-Oberkante ``leading`` tief (die Grundlinie
+            # ``fontSize`` darunter, rl_config paraFontSizeHeightOffset=1).
+            # Beide Formen haben dort ihre Mitte; der Kreis füllt
             # CHECKBOX_SIZE aus, das kleinere Quadrat beginnt links am Einzug.
-            mitte = box_top - CHECKBOX_SIZE / 2
+            mitte = y - CONFIRM_STYLE.leading / 2
             if rund:
                 c.circle(einzug + CHECKBOX_SIZE / 2, mitte, CHECKBOX_SIZE / 2)
             else:
                 c.rect(einzug, mitte - self.QUADRAT / 2, self.QUADRAT, self.QUADRAT)
             par.drawOn(c, einzug + self.TEXT_EINZUG, y - par_h)
-            y -= row_h + self.CHECKBOX_ROW_GAP
+            y -= par_h + self.CHECKBOX_ROW_GAP
         self._sig_table.drawOn(c, 0, 0)
         c.restoreState()
 

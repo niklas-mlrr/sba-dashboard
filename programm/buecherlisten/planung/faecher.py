@@ -40,6 +40,8 @@ PFLICHT = "Pflicht"
 WAHLPFLICHT = "Wahlpflicht"
 FREIWILLIG = "Freiwillig"
 STATUSWERTE: tuple[str, ...] = (PFLICHT, WAHLPFLICHT, FREIWILLIG)
+# So zeigen die Menüs den Status: schmal, damit neun Jahrgänge nebeneinander passen.
+STATUS_KURZ: dict[str, str] = {PFLICHT: "P", WAHLPFLICHT: "WP", FREIWILLIG: "F"}
 
 # Was beim Lesen als Status erkannt wird, klein geschrieben. „Wahl“ allein
 # fehlt mit Absicht: es könnte beides meinen, Wahlpflicht oder Freiwillig.

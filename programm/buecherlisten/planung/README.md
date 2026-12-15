@@ -1218,7 +1218,12 @@ eingetragen oder seine Liste bestätigt ist.
 
 - **„Fächer bearbeiten“** in der Fach-Übersicht, links neben „Fach
   hinzufügen“: alle Fächer (die der Datei, auch ohne Zeile auf `Fächer`) und
-  alle Regeln in zwei Tabellen. Neue Fächer und Regeln kommen dazu, ein Fach
+  alle Regeln in zwei Tabellen. Spalten der Fächer: Fachkürzel, Fach,
+  Aufgabenfeld, Fachkonferenzleitung (Kürzel; der Name steht in „Fach
+  bearbeiten“), Jahrgänge 5 bis 13, Bemerkungen. Der Status zeigt nur P, WP
+  oder F, aufgeklappt „P – Pflicht“ usw.; jede Spalte ist so breit wie ihr
+  längster Eintrag oder ihre Überschrift, nur die Bemerkung bricht um, und
+  die Überschriften bleiben beim Rollen stehen (Vorgabe vom 2026-12-15). Neue Fächer und Regeln kommen dazu, ein Fach
   ohne Buchreihe und jede Regel lassen sich entfernen. Der Name eines
   bestehenden Fachs ist fest. Ein neues Fach darf keines aus Datei oder IServ
   anders geschrieben sein (`setze_faecher`).

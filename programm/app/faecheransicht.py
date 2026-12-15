@@ -38,7 +38,7 @@ from buecherlisten.planung import (
     buecher_der_regeln,
     regeln_des_fachs,
 )
-from buecherlisten.planung.faecher import fehler, hinweise, isbn_schluessel
+from buecherlisten.planung.faecher import STATUS_KURZ, fehler, hinweise, isbn_schluessel
 
 from .buecherlisten import Liste
 
@@ -93,6 +93,23 @@ def _zeile(angabe: Fachangabe, mit_buch: bool) -> dict[str, Any]:
     }
 
 
+def statusauswahl() -> list[dict[str, str]]:
+    """Die Einträge der Auswahl je Jahrgang: Wert und Text („WP – Wahlpflicht“).
+
+    Die Abkürzung steht vorn, auf zwei Zeichen aufgefüllt (geschützte
+    Leerzeichen, die ein ``<option>`` nicht zusammenzieht): in der Schrift
+    gleicher Zeichenbreite des Menüs beginnen so Abkürzungen und Striche
+    bündig, und das schmale Feld zeigt geschlossen nur die Abkürzung.
+    """
+    breite = max(len(kurz) for kurz in STATUS_KURZ.values())
+
+    def text(kurz: str, lang: str) -> str:
+        return kurz + "\u00a0" * (breite - len(kurz)) + "\u00a0– " + lang
+
+    return [{"wert": "", "text": text("", "nicht unterrichtet")}] + [
+        {"wert": status, "text": text(STATUS_KURZ[status], status)} for status in STATUSWERTE]
+
+
 def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = ()) -> dict[str, Any]:
     """Alles für die beiden Menüs; ohne Datei nur der Vorschlag.
 
@@ -101,6 +118,7 @@ def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = ()) -> d
     """
     kontext: dict[str, Any] = {
         "jahrgaenge": list(JAHRGAENGE), "statuswerte": list(STATUSWERTE),
+        "statusauswahl": statusauswahl(),
         "zeilen": [], "regeln": [], "hinweise": [], "fehler": [],
         "vorschlag": vorschlag_aus_iserv(listen),
     }
