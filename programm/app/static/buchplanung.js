@@ -1917,8 +1917,15 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (art === "fach-anlegen") { legeFachAn(knopf.closest("dialog")); return; }
     if (art === "zeile-neu") { neueZeile(knopf); return; }
     if (art === "jahrgaenge-bearbeiten") {
-      const dialog = knopf.closest("dialog");
-      schalteJahrgangsbearbeitung(dialog, knopf.getAttribute("aria-pressed") !== "true");
+      schalteJahrgangsbearbeitung(knopf.closest("dialog"), true);
+      return;
+    }
+    if (art === "jahrgaenge-fertig") {
+      schalteJahrgangsbearbeitung(knopf.closest("dialog"), false);
+      return;
+    }
+    if (art === "jahrgaenge-abbrechen") {
+      brecheJahrgangsbearbeitungAb(knopf.closest("dialog"));
       return;
     }
     if (art === "jahrgangsspalte-hinzufuegen") {
@@ -2020,6 +2027,11 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   // Die Bemerkungen sind die des Buchmenüs (``.planung-bemerkung``): sie
   // klappen beim Anklicken auf; hier bekommen sie nur ihre Vorschau.
   function richteFaecherEin(dialog) {
+    // Wie hoch die erste Kopfzeile ist: so tief hält das CSS die zweite fest.
+    const kopf = dialog.querySelector("[data-jahrgaenge-kopf]");
+    if (kopf && kopf.offsetHeight) {
+      kopf.closest("table").style.setProperty("--kopfhoehe", kopf.offsetHeight + "px");
+    }
     richteStatusEin(dialog);
     dialog.querySelectorAll(".faecher-tabelle").forEach(passeSpaltenAn);
     messeBemerkungen(dialog);
@@ -2079,10 +2091,13 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   // ── Die Jahrgangsspalten von „Fächer bearbeiten“ ──────────────────────────
   //
   // Welche Jahrgänge es gibt, sagen die Köpfe (``data-jahrgang-kopf``): ihre
-  // Felder tragen die Zahl. „Bearbeiten“ macht sie zu Feldern mit „×“ davor,
-  // „Hinzufügen“ hängt eine Spalte an, in deren Kopf eine Zahl muss. Jede
-  // Zeile hat je Kopf eine Auswahl, in derselben Reihenfolge - auch die
-  // Vorlage für neue Zeilen. Gespeichert wird erst mit „Speichern“.
+  // Felder tragen die Zahl. „Bearbeiten“ macht sie zu Feldern mit „×“ davor
+  // und hängt rechts eine Spalte „+“ an; ein Klick darauf macht sie zu einer
+  // Jahrgangsspalte, in deren Kopf eine Zahl muss, und dahinter steht wieder
+  // „+“. „Fertig“ behält, was sich geändert hat, „Abbrechen“ stellt die
+  // Tabelle wieder her, wie sie vor „Bearbeiten“ war. Jede Zeile hat je Kopf
+  // eine Auswahl, in derselben Reihenfolge - auch die Vorlage für neue Zeilen.
+  // Gespeichert wird erst mit „Speichern“.
 
   function jahrgangskoepfe(dialog) {
     return Array.from(dialog.querySelectorAll("[data-jahrgang-kopf]"));
@@ -2095,35 +2110,86 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       ...(vorlage ? vorlage.content.querySelectorAll("tr") : [])];
   }
 
+  function bearbeitetJahrgaenge(dialog) {
+    const tabelle = dialog.querySelector(".faecher-faecher");
+    return Boolean(tabelle && tabelle.classList.contains("jahrgaenge-bearbeiten"));
+  }
+
   function setzeSpaltenzahl(dialog) {
     const kopf = dialog.querySelector("[data-jahrgaenge-kopf]");
-    if (kopf) kopf.colSpan = Math.max(jahrgangskoepfe(dialog).length, 1);
+    const plus = dialog.querySelector(".faecher-faecher .faecher-plus") ? 1 : 0;
+    if (kopf) kopf.colSpan = Math.max(jahrgangskoepfe(dialog).length + plus, 1);
   }
 
-  function schalteJahrgangsbearbeitung(dialog, an) {
-    const tabelle = dialog.querySelector(".faecher-faecher");
-    const knopf = dialog.querySelector('[data-planung="jahrgaenge-bearbeiten"]');
-    tabelle.classList.toggle("jahrgaenge-bearbeiten", an);
-    knopf.setAttribute("aria-pressed", String(an));
-    knopf.textContent = an ? "Fertig" : "Bearbeiten";
-  }
-
-  function fuegeJahrgangHinzu(dialog) {
-    const vorlage = dialog.querySelector("#faecher-neuer-jahrgang");
-    const koepfe = jahrgangskoepfe(dialog);
-    const kopfzeile = dialog.querySelector(".faecher-faecher thead tr + tr");
+  // Hängt an Kopf und jede Zeile hinter die letzte Jahrgangsspalte an, was
+  // die Vorlage für eine Spalte hat (Kopf und Zelle).
+  function haengeSpalteAn(dialog, vorlage) {
     const teile = vorlage.content;
+    const kopfzeile = dialog.querySelector(".faecher-faecher thead tr + tr");
+    const koepfe = kopfzeile.querySelectorAll("th");
     const kopf = teile.querySelector("th").cloneNode(true);
     if (koepfe.length) koepfe[koepfe.length - 1].after(kopf);
     else kopfzeile.prepend(kopf);
     for (const zeile of fachzeilen(dialog)) {
-      const zellen = zeile.querySelectorAll("td.faecher-jahrgang");
+      const zellen = zeile.querySelectorAll("td.faecher-jahrgang, td.faecher-plus-zelle");
       const zelle = teile.querySelector("td").cloneNode(true);
       if (zellen.length) zellen[zellen.length - 1].after(zelle);
       else zeile.cells[3].after(zelle);
     }
+    return kopf;
+  }
+
+  function entfernePlusspalte(dialog) {
+    const kopf = dialog.querySelector(".faecher-faecher .faecher-plus");
+    if (kopf) kopf.remove();
+    for (const zeile of fachzeilen(dialog)) {
+      const zelle = zeile.querySelector("td.faecher-plus-zelle");
+      if (zelle) zelle.remove();
+    }
+  }
+
+  // Wie die Spalten vor „Bearbeiten“ aussahen - für „Abbrechen“.
+  const vorDemBearbeiten = new WeakMap();
+
+  function schalteJahrgangsbearbeitung(dialog, an) {
+    if (bearbeitetJahrgaenge(dialog) === an) return;
+    const tabelle = dialog.querySelector(".faecher-faecher");
+    const vorlage = dialog.querySelector("#faecher-neue-zeile");
+    if (an) {
+      vorDemBearbeiten.set(dialog, {
+        tabelle: tabelle.cloneNode(true),
+        vorlage: vorlage ? vorlage.content.cloneNode(true) : null,
+      });
+      tabelle.classList.add("jahrgaenge-bearbeiten");
+      haengeSpalteAn(dialog, dialog.querySelector("#faecher-plus-spalte"));
+    } else {
+      tabelle.classList.remove("jahrgaenge-bearbeiten");
+      entfernePlusspalte(dialog);
+      vorDemBearbeiten.delete(dialog);
+    }
     setzeSpaltenzahl(dialog);
-    schalteJahrgangsbearbeitung(dialog, true);
+    passeSpaltenAn(tabelle);
+  }
+
+  function brecheJahrgangsbearbeitungAb(dialog) {
+    const vorher = vorDemBearbeiten.get(dialog);
+    if (!vorher) return;
+    dialog.querySelector(".faecher-faecher").replaceWith(vorher.tabelle);
+    const vorlage = dialog.querySelector("#faecher-neue-zeile");
+    if (vorlage && vorher.vorlage) vorlage.content.replaceChildren(vorher.vorlage);
+    vorDemBearbeiten.delete(dialog);
+    richteFaecherEin(dialog);
+  }
+
+  // Ein Klick auf „+“: daraus wird eine Jahrgangsspalte, und dahinter steht
+  // wieder „+“.
+  function fuegeJahrgangHinzu(dialog) {
+    entfernePlusspalte(dialog);
+    const kopf = haengeSpalteAn(dialog, dialog.querySelector("#faecher-neuer-jahrgang"));
+    haengeSpalteAn(dialog, dialog.querySelector("#faecher-plus-spalte"));
+    setzeSpaltenzahl(dialog);
+    richteStatusEin(dialog);
+    passeSpaltenAn(dialog.querySelector(".faecher-faecher"));
     kopf.querySelector(".jahrgang-eingabe").focus();
   }
 

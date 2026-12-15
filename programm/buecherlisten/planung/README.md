@@ -1227,13 +1227,15 @@ eingetragen oder seine Liste bestätigt ist.
   oder F, aufgeklappt „P – Pflicht“ usw.; jede Spalte ist so breit wie ihr
   längster Eintrag oder ihre Überschrift, die Bemerkung nimmt den Rest und
   klappt wie im Buchmenü beim Anklicken auf, und die Überschriften bleiben
-  beim Rollen stehen (Vorgabe vom 2026-12-15). Über den Jahrgängen stehen
-  „Bearbeiten“ und „Hinzufügen“: Bearbeiten macht jede Zahl zu einem Feld mit
-  „ד davor (löschen); Hinzufügen hängt eine Spalte an, in deren Kopf eine
-  Zahl muss. Eine umbenannte Spalte nimmt ihre Einträge mit, eine gelöschte
-  ihre Einträge weg - erst mit „Speichern“. Neue Fächer und Regeln kommen
-  dazu, ein Fach ohne Buchreihe und jede Regel lassen sich entfernen. Der Name eines
-  bestehenden Fachs ist fest. Ein neues Fach darf keines aus Datei oder IServ
+  beim Rollen stehen (Vorgabe vom 2026-12-15). Über den Jahrgängen steht
+  „Bearbeiten“: danach ist jede Zahl ein Feld mit „ד davor (löschen), und
+  rechts steht eine Spalte „+“ - ein Klick darauf macht sie zu einer
+  Jahrgangsspalte, in deren Kopf eine Zahl muss. „Fertig“ behält das,
+  „Abbrechen“ stellt die Tabelle wieder her. Eine umbenannte Spalte nimmt
+  ihre Einträge mit, eine gelöschte ihre Einträge weg - erst mit
+  „Speichern“. Neue Fächer und Regeln kommen dazu, ein Fach ohne Buchreihe
+  und jede Regel lassen sich entfernen. Der Name eines bestehenden Fachs ist
+  fest. Ein neues Fach darf keines aus Datei oder IServ
   anders geschrieben sein (`setze_faecher`).
 - **„Fach bearbeiten“** auf der Fach-Seite, vor „Liste bestätigen“: die
   Angaben dieses Fachs und die Regeln, die sein Kürzel oder eines seiner

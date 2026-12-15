@@ -149,10 +149,12 @@
           <th rowspan="2">Aufgabenfeld</th><th rowspan="2">Fachkonferenzleitung (Kürzel)</th>
           <th colspan="{{ [kontext.jahrgaenge | length, 1] | max }}" class="faecher-jahrgaenge-kopf"
             data-jahrgaenge-kopf>Jahrgänge
-            <button type="button" class="btn btn-default btn-xs" data-planung="jahrgaenge-bearbeiten"
-              aria-pressed="false">Bearbeiten</button>
-            <button type="button" class="btn btn-default btn-xs"
-              data-planung="jahrgangsspalte-hinzufuegen">Hinzufügen</button></th>
+            <button type="button" class="btn btn-default btn-xs jahrgaenge-aus"
+              data-planung="jahrgaenge-bearbeiten">Bearbeiten</button>
+            <button type="button" class="btn btn-default btn-xs jahrgaenge-an"
+              data-planung="jahrgaenge-abbrechen">Abbrechen</button>
+            <button type="button" class="btn btn-default btn-xs jahrgaenge-an"
+              data-planung="jahrgaenge-fertig">Fertig</button></th>
           <th rowspan="2" class="faecher-spalte-bemerkung">Bemerkungen</th><th rowspan="2"></th></tr>
         <tr>{% for jahrgang in kontext.jahrgaenge %}{{ jahrgangskopf(jahrgang) }}{% endfor %}</tr>
       </thead>
@@ -171,6 +173,11 @@
       leer heißt: in diesem Schuljahr nicht unterrichtet. Den Namen der Fachkonferenzleitung
       gibt es unter „Fach bearbeiten“. „Aus IServ vorbelegen“ füllt nur leere Felder, aus
       Grundpaket (P), Wahlbereichen (WP) und individuellen Listen (F).</p>
+    {#- Im Bearbeiten-Modus steht rechts eine Spalte „+“: ein Klick darauf
+        macht sie zu einer Jahrgangsspalte (die Vorlage darunter). -#}
+    <template id="faecher-plus-spalte"><th class="faecher-plus"><button type="button"
+      class="jahrgang-plus" data-planung="jahrgangsspalte-hinzufuegen" title="Jahrgang hinzufügen"
+      aria-label="Jahrgang hinzufügen">+</button></th><td class="faecher-plus-zelle"></td></template>
     <template id="faecher-neuer-jahrgang">{{ jahrgangskopf("") }}<td class="faecher-jahrgang">
       {{- statusauswahl(kontext, "", "") }}</td></template>
     <template id="faecher-neue-zeile">{{ fachzeile(kontext, {"fach": "", "kuerzel": "",

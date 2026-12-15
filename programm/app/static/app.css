@@ -1998,7 +1998,7 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 }
 .faecher-modal .modal-footer .btn + .btn { margin-left: 0; }
 .faecher-modal .planung-menue-meldung, .faecher-info { flex: 0 0 100%; margin: 0; text-align: left; }
-.faecher-modal h4 { margin: 4px 0 8px; font-size: 16px; font-weight: 600; }
+.faecher-modal h4 { margin: 12px 0 0; font-size: 16px; font-weight: 600; }
 .faecher-modal h4 ~ h4 { margin-top: 18px; }
 /* Jede Spalte so breit wie ihr längster Eintrag oder ihre Überschrift
    (``width: 1px`` und ``nowrap``; die Felder bekommen ihre Mindestbreite aus
@@ -2021,9 +2021,18 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 }
 .faecher-tabelle th.faecher-jahrgang, .faecher-tabelle .faecher-jahrgaenge-kopf { text-align: center; }
 /* Die Überschriften bleiben beim Rollen über der Tabelle stehen; die zweite
-   Zeile (die Jahrgänge) unter der ersten. */
-.faecher-faecher thead th { position: sticky; top: 0; z-index: 1; }
-.faecher-faecher thead tr + tr th { top: 24px; }
+   Zeile (die Jahrgänge) unter der ersten - so tief, wie die erste hoch ist
+   (``--kopfhoehe``, buchplanung.js). Die Mitte des Menüs hat oben keinen
+   Innenabstand: Chromium hielte die Köpfe sonst um ihn tiefer fest, und
+   darüber liefen die Zeilen sichtbar durch. Über den Feldern liegen die
+   Köpfe in jedem Fall. */
+.faecher-modal .modal-body { padding-top: 0; }
+/* Getrennte Zellrahmen: bei ``collapse`` gehörte die Linie unter einem Kopf
+   der Tabelle, nicht der festgehaltenen Zelle, und durch die Lücke liefen
+   beim Rollen die Zeilen. */
+.faecher-faecher { border-collapse: separate; border-spacing: 0; }
+.faecher-faecher thead th { position: sticky; top: 0; z-index: 3; }
+.faecher-faecher thead tr + tr th { top: var(--kopfhoehe, 24px); }
 .faecher-tabelle td { padding: 2px 3px; vertical-align: top; }
 .faecher-tabelle td.faecher-jahrgang { padding: 2px 1px; }
 .faecher-tabelle .form-control {
@@ -2088,6 +2097,26 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 }
 .faecher-tabelle .jahrgang-eingabe:focus { outline: 0; border-bottom: 1px solid #66afe9; }
 .faecher-tabelle .faecher-jahrgaenge-kopf .btn-xs { margin-left: 4px; padding: 0 5px; font-weight: normal; }
+/* „Bearbeiten“ außerhalb, „Abbrechen“ und „Fertig“ im Bearbeiten-Modus. */
+.faecher-tabelle .jahrgaenge-an { display: none; }
+.faecher-tabelle.jahrgaenge-bearbeiten .jahrgaenge-an { display: inline-block; }
+.faecher-tabelle.jahrgaenge-bearbeiten .jahrgaenge-aus { display: none; }
+/* Die Spalte „+“: ein Klick macht daraus eine Jahrgangsspalte. */
+.faecher-tabelle .jahrgang-plus {
+  width: 100%;
+  min-width: 28px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: #337ab7;
+  background: none;
+  border: 1px dashed #bbb;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.faecher-tabelle .jahrgang-plus:hover { color: #23527c; border-color: #337ab7; }
 .faecher-buecher { margin: 2px 0 0; padding-left: 16px; font-size: 12px; color: #666; }
 .faecher-knoepfe { margin: 6px 0; display: flex; gap: 6px; }
 .faecher-meldungen {
