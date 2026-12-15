@@ -870,44 +870,71 @@ dort die Bestätigung oder das Warten auf Rücklauf ohne Rückfrage
 geändert (`vorher`), antwortet der Server mit 409, und die Seite lädt neu - ein
 Menü „Unterschiede“ wie im Fach gibt es hier nicht.
 
-## Die Tabelle der Jahrgangs-Ansicht (Vorgabe vom 2026-12-14)
+## Die Tabelle der Jahrgangs-Ansicht (Vorgabe vom 2026-12-16)
 
 Die Bücherliste eines Jahrgangs (`/buecherliste/jahrgang/N`) färbt mit Datei
-wie Fach und Verlag. Das Fach ist dort, was in der Fach-Ansicht der Jahrgang
-ist: `markierung` mit den Einträgen dieses Jahrgangs und `nach=fach`, je
-„leihbar“ eine Teilzeile. Schrift, Zusatz, Markierung und Tooltips hängen am
-Fach; die Tooltips nennen weiter den Jahrgang.
+nach einem eigenen Modell (`farben.jahrgangszeile`, `Jahrgangszeile`): **eine
+Zeile je Buchreihe**. Teilzeilen hat nur „leihbar“. Die Vorgabe vom
+2026-12-14 (das Fach als Wertspalte, je „leihbar“ eine Teilzeile) und die
+Hinterlegung je Teilzeile vom 2026-12-15 sind damit ersetzt.
 
 - **Spalten** wie bei IServ: Titel, Fach, Verlag, ISBN, Neupreis, Leihgebühr,
   Leihbar (dazu Rücklagen, wenn es welche gibt). Grundpaket, Wahlbereiche und
   „Paketansicht“ bleiben, wie IServ sie hat.
-- **Welche Bücher dastehen:** die der IServ-Liste, dazu unter „Nicht in IServ“
-  jedes Buch, das die Fach-Ansicht in diesem Jahrgang zeigt
-  (`gezeigte_paare`): auch das genau nach dem Vorjahr Ausgemusterte und was
-  erst noch eingeführt wird.
-- **Hintergrund (Vorgabe vom 2026-12-15):** Die Zeile ist der Eintrag dieser
-  Bücherliste - je Buch höchstens einer, leihbar oder nicht. Hinterlegt ist
-  deshalb nicht, was ganz neu oder ganz weg ist, sondern was an dieser Liste
-  in IServ zu ändern ist (`farben.jahrgangsliste`, `aufgabe`): **blau** die
-  Buchreihe der Liste hinzufügen, **rot** sie aus der Liste entfernen,
-  **gelb** nur „leihbar“ umstellen (die eine Teilzeile fehlt, die andere steht
-  noch). Unterscheiden sich die Teilzeilen, ist jede für sich hinterlegt,
-  sonst die ganze Zeile. Die Hinterlegung gehört zum IServ-Vergleich und steht
-  nur mit seinem Häkchen da.
-- **Markierung:** Am Fach bleibt nur, was die Buchreihe angeht, mit dem Strich
-  oben (blau: der Buchreihe fehlt der Jahrgang; rot: sie geht ganz oder steht
-  nur in IServ). Der Strich unten ist die Hinterlegung. Die Tooltips am Fach
-  bleiben vollständig. Gelbe Felder und die ganz markierte Zeile wie in der
-  Fach-Ansicht.
-- **Schrift:** die Planung dieses Jahrgangs an der ganzen Zeile (blau, rot,
-  grau, durchgestrichen), wenn jedes Fach der Zeile dieselbe hat
-  (`zeilenschrift`); sonst zeigt sie jedes Fach für sich.
-- **Strich vorn** wie in der Fach-Ansicht.
+- **Welche Bücher dastehen:** jedes der IServ-Liste und jedes, das die Datei
+  in diesem Jahrgang zeigt (`gezeigte_paare`: auch das genau nach dem Vorjahr
+  Ausgemusterte und was erst noch eingeführt wird). Was in der IServ-Liste
+  fehlt, steht vorerst unten unter „Nicht in IServ“. In welche Tabelle
+  (Grundpaket oder ein Wahlbereich) es gehört, soll später die Fächerübersicht
+  entscheiden.
+- **Fach:** alle Fächer der Buchreihe, auch die, die sie nur in anderen
+  Jahrgängen führen. Die stehen grau da, mit dem Tooltip, in welchen
+  Jahrgängen sie es tun.
+- **Hintergrund, nur für das ausgewählte Schuljahr:** was an dieser Liste in
+  IServ zu ändern ist, je Jahrgang gegen den entschiedenen Stand verglichen:
+  - **blau**: die ganze Zeile, die Buchreihe ist der Liste hinzuzufügen.
+  - **rot**: die ganze Zeile, sie ist aus der Liste zu entfernen.
+  - **gelb**: nur das Häkchen, „leihbar“ ist umzustellen. Gezeigt wird der
+    Wert der Datei, der Tooltip nennt den aus IServ.
+
+  Was erst in einem späteren Schuljahr gilt, ist nicht hinterlegt. Die
+  Hinterlegung gehört zum IServ-Vergleich und steht nur mit seinem Häkchen da.
+- **Schrift:** die Planung dieses Jahrgangs an der ganzen Zeile, wie sonst
+  die Jahrgänge in Fach und Verlag:
+  - blau: eine Einführung
+  - rot: eine Ausmusterung
+  - rot und durchgestrichen: nach dem Vorjahr ausgemustert
+  - grau und durchgestrichen: nur abgelehnte Einführungen
+
+  Gefärbt wird die Zeile, wenn jedes Fach dieses Jahrgangs dieselbe Schrift
+  hat (`zeilenschrift`); sonst zeigt sie jedes Fach für sich. Wechselt nur
+  „leihbar“ (eine Zeile endet, die nächste beginnt im Jahr danach), ist das
+  für das Fach weder Einführung noch Ausmusterung (`_verkettet`).
+- **Jahreszahlen** (je Planungszeile, wie der Zusatz der Fach-Ansicht) stehen
+  hinter dem Titel. Wechselt „leihbar“ über die Jahre, hat Leihbar je Wert
+  eine Teilzeile, und die Jahreszahlen stehen dahinter. Pro Schuljahr ist eine
+  Buchreihe in einem Jahrgang entweder leihbar oder nicht (das regeln die
+  Anträge). Haben die Fächer verschiedene Jahreszahlen, steht vor jeder Gruppe
+  ihr Fach. Zur Übersicht ist **grau**, was im ausgewählten Schuljahr nicht
+  gilt: eine Planungszeile, die es nicht betrifft, und eine Leihbar-Teilzeile
+  samt Häkchen. Ein abgelehntes Jahr ist dazu durchgestrichen.
+- **Markierung:** Am Fach steht wie in der Verlags-Ansicht der Strich oben,
+  wenn IServ der Buchreihe das Fach nicht nennt (blau) oder eines nennt, das
+  die Datei nicht mehr führt (rot). Steht die Buchreihe in keiner IServ-Liste,
+  bleibt das weg: dann kennt IServ ihre Fächer nicht. Am Fach dieses
+  Jahrgangs steht außerdem, was die Buchreihe angeht: blau, wenn ihr der
+  Jahrgang fehlt; rot, wenn sie ganz geht oder nur in IServ steht. Die
+  Tooltips am Fach bleiben vollständig. Gelbe Felder und die ganz markierte
+  Zeile gelten wie in der Fach-Ansicht.
+- **Strich vorn:** die Schriftfarben der Fächer dieses Jahrgangs, Grau für
+  einen abgelehnten Antrag.
 - Zu bearbeiten ist hier nichts: geplant wird im Fach.
 
-Die Legende hat „Mathe“ als Muster, die Schrift heißt „Zeile“, die Gruppe
-„Buchreihe“ (Hinterlegung der Planung) fehlt, und im IServ-Vergleich stehen
-statt der Striche unten die drei Hinterlegungen der Liste.
+Die Legende hat „Mathe“ als Muster. Die Schrift heißt „Zeile“ und hat dazu
+„gilt nicht in <Schuljahr>“ (grau), „Einführung abgelehnt“ ist durchgestrichen.
+Die Gruppe „Buchreihe“ (Hinterlegung der Planung) fehlt. Im IServ-Vergleich
+stehen die drei Hinterlegungen der Liste und die Striche oben für Jahrgang und
+Fach.
 
 ## Verfügbarkeit beim Verlag: Erscheinen und Auslaufen
 

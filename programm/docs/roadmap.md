@@ -44,12 +44,25 @@ Jahrgang) und die Jahrgangsliste in IServ damit vergleichen: Paket oder
 individuell, Pflichtbuch im Wahlbereich, Wahlbuch im Grundpaket, fehlende
 Option. Eingetragen wird in IServ weiter von Hand.
 
-## Jahrgangslisten: Hinterlegung nach der Liste (2026-12-15) — gebaut, ein Punkt offen
+## Jahrgangslisten: eine Zeile je Buchreihe (2026-12-16) — gebaut, zwei Punkte offen
 
 Die Bücherliste eines Jahrgangs hinterlegt seit 2026-12-15, was an ihr in IServ
-zu ändern ist (hinzufügen, entfernen, „leihbar“ umstellen), statt was ganz neu
-oder weg ist; die Schrift der Planung trägt die ganze Zeile. Regeln:
-`buecherlisten/planung/README.md`, „Die Tabelle der Jahrgangs-Ansicht“.
+zu ändern ist, statt was ganz neu oder weg ist. Seit 2026-12-16 hat sie eine
+Zeile je Buchreihe:
+- Im Fach stehen alle Fächer der Buchreihe, die anderer Jahrgänge grau.
+- Teilzeilen gibt es nur bei „leihbar“, wenn es über die Jahre wechselt.
+- Hinterlegt ist nur, was das ausgewählte Schuljahr angeht: die Zeile blau
+  oder rot, beim Umstellen von „leihbar“ nur das Häkchen gelb.
+- Die Jahreszahlen stehen hinter dem Titel bzw. dem Häkchen. Was nicht gilt,
+  ist grau, Abgelehntes dazu durchgestrichen.
+
+Regeln: `buecherlisten/planung/README.md`, „Die Tabelle der
+Jahrgangs-Ansicht“.
+
+**Offen (Vorgabe vom 2026-12-16):** Bücher, die in der IServ-Liste fehlen,
+stehen vorerst unten unter „Nicht in IServ“. In welche Tabelle sie gehören
+(Grundpaket oder ein Wahlbereich), soll die Fächerübersicht entscheiden;
+danach werden sie dort eingeordnet.
 
 **Offen (später umsetzen, Vorgabe vom 2026-12-15):** Je Jahrgangsliste steht ein
 Buch höchstens einmal, leihbar oder nicht. Ein Antrag, dessen Annahme zu einem

@@ -162,8 +162,9 @@
 {% set ebenen = planbar or verlagsicht %}
 {#-
   Die Jahrgangsliste wird wie Fach und Verlag gefärbt, sobald es die Datei
-  gibt und die Zeilen aus ihr kommen (``jahrgangzeile``): das Fach ist die
-  Wertspalte, je „leihbar“ eine Teilzeile. Zu bearbeiten ist hier nichts.
+  gibt und die Zeilen aus ihr kommen (``jahrgangzeile``): eine Zeile je
+  Buchreihe mit allen ihren Fächern, Teilzeilen nur bei „leihbar“. Zu
+  bearbeiten ist hier nichts.
 -#}
 {% set jahrgangsicht = ansicht == "jahrgang" and planung.mtime is not none
    and (not buecher or buecher[0].farben) %}
@@ -332,16 +333,32 @@
   Antrag entschieden, nennt der Tooltip der Jahreszahl Entscheidung, Datum und
   Signatur (``teil.hinweis``).
 #}
-{% macro zusatz(w) -%}
-{%- if w.zusaetze %} ({% for zeile in w.zusaetze -%}
-<span class="zusatzzeile">
+{% macro zusatzteile(zeile, durch_abgelehnt=false) -%}
 {%- for teil in zeile.teile -%}
 {%- if teil.antrag -%}
-<span class="zusatzantrag zusatzantrag-{{ teil.antrag }}"{% if teil.hinweis %} title="{{ teil.hinweis }}"{% endif %}><span class="zusatzantrag-art">{{ "Einführung" if teil.art == "einfuehrung" else "Ausmusterung" }}</span><span class="zusatzantrag-jahr">{{ teil.text }}</span><span class="zusatzantrag-status">{{ teil.antrag }}</span></span>
+<span class="zusatzantrag zusatzantrag-{{ teil.antrag }}"{% if teil.hinweis %} title="{{ teil.hinweis }}"{% endif %}><span class="zusatzantrag-art">{{ "Einführung" if teil.art == "einfuehrung" else "Ausmusterung" }}</span><span class="zusatzantrag-jahr{{ ' durch' if durch_abgelehnt and teil.antrag == 'abgelehnt' }}">{{ teil.text }}</span><span class="zusatzantrag-status">{{ teil.antrag }}</span></span>
 {%- elif teil.hinweis -%}<span title="{{ teil.hinweis }}">{{ teil.text }}</span>
 {%- else -%}{{ teil.text }}{%- endif -%}
 {%- endfor -%}
-</span>{{ ", " if not loop.last }}
+{%- endmacro %}
+{% macro zusatz(w) -%}
+{%- if w.zusaetze %} ({% for zeile in w.zusaetze -%}
+<span class="zusatzzeile">{{ zusatzteile(zeile) }}</span>{{ ", " if not loop.last }}
+{%- endfor %}){% endif -%}
+{%- endmacro %}
+{#
+  Die Jahreszahlen der Jahrgangs-Ansicht (``Zusatzgruppe``): hinter dem Titel
+  oder, wenn „leihbar“ über die Jahre wechselt, hinter dem Häkchen. Haben die
+  Fächer verschiedene, steht vor jeder Gruppe ihr Fach. Eine Planungszeile,
+  die im ausgewählten Schuljahr nicht gilt, ist grau (``zahlen.gilt``), ein
+  abgelehntes Jahr dazu durchgestrichen.
+#}
+{% macro jahreszahlen(gruppen) -%}
+{%- if gruppen %} ({% for gruppe in gruppen -%}
+{%- if gruppe.fach %}{{ gruppe.fach }}: {% endif -%}
+{%- for zahlen in gruppe.zeilen -%}
+<span class="zusatzzeile{{ ' schrift-grau' if not zahlen.gilt }}">{{ zusatzteile(zahlen.zeile, true) }}</span>{{ ", " if not loop.last }}
+{%- endfor %}{{ "; " if not loop.last }}
 {%- endfor %}){% endif -%}
 {%- endmacro %}
 {#
@@ -436,11 +453,11 @@
 {%- elif teile | length > 1 -%}
 <td data-wert="{{ sortwert }}" class="teilzeilen">
   {%- for t in teile %}
-  <div class="teilzeile{{ ' ganz-' ~ t.ganz if t.ganz }}{{ ' aufgabe-' ~ t.aufgabe if t.aufgabe }}{{ ' mit-antrag' if art == 'jahrgang' and t.hat_antrag }}" data-leihbar="{{ 0 if t.leihbar else 1 }}"
+  <div class="teilzeile{{ ' ganz-' ~ t.ganz if t.ganz }}{{ ' mit-antrag' if art == 'jahrgang' and t.hat_antrag }}" data-leihbar="{{ 0 if t.leihbar else 1 }}"
     data-jahrgaenge="{{ t.jahrgaenge | join(',') }}"{% if t.fach %} data-fach="{{ t.fach.text }}"{% endif %}>{{ inhalt(t) }}</div>
   {%- endfor %}</td>
 {%- else -%}
-{%- set klassen = (["ganz-" ~ teile[0].ganz] if teile and teile[0].ganz else []) + (["aufgabe-" ~ teile[0].aufgabe] if teile and teile[0].aufgabe else []) + (["mit-antrag"] if art == "jahrgang" and teile and teile[0].hat_antrag else []) -%}
+{%- set klassen = (["ganz-" ~ teile[0].ganz] if teile and teile[0].ganz else []) + (["mit-antrag"] if art == "jahrgang" and teile and teile[0].hat_antrag else []) -%}
 <td data-wert="{{ sortwert }}"{% if klassen %} class="{{ klassen | join(' ') }}"{% endif %}>
   {%- if teile %}{{ inhalt(teile[0]) }}{% endif %}</td>
 {%- endif -%}
@@ -544,29 +561,61 @@
       <td data-wert="{{ buch.leihgebuehr if buch.leihgebuehr is not none else '' }}">{{ zeilenfeld(buch, f, euro(buch.leihgebuehr), iserv_feld(iserv, "leihgebuehr", euro(buch.leihgebuehr))) }}</td>
 {% endmacro %}
 {#
-  Eine Zeile der Jahrgangs-Ansicht mit Datei: Spalten wie bei IServ (Titel,
-  Fach, Verlag, ISBN, Preise, Leihbar). Das Fach ist dort, was in der
-  Fach-Ansicht der Jahrgang ist (``teilspalte(f, "faecher")``), mit Schrift
-  und Tooltip je Fach; Fach und Leihbar teilen sich die Teilzeilen. Die Zeile
-  ist der Eintrag dieser Bücherliste: hinterlegt ist, was an ihr in IServ zu
-  ändern ist (``f.aufgabe``, je Teilzeile ``t.aufgabe``), markiert am Fach nur,
-  was die Buchreihe angeht (Strich oben), und die Schrift der Planung trägt die
-  ganze Zeile, wenn jedes Fach dieselbe hat (``f.zeilenschrift``,
-  ``farben.jahrgangsliste``).
+  Eine Zeile der Jahrgangs-Ansicht mit Datei (``farben.Jahrgangszeile``):
+  Spalten wie bei IServ (Titel, Fach, Verlag, ISBN, Preise, Leihbar), eine
+  Zeile je Buchreihe. Im Fach stehen alle Fächer der Buchreihe; die, die sie
+  nur in anderen Jahrgängen führen, grau. Hinterlegt ist die Zeile mit dem,
+  was an dieser Bücherliste im ausgewählten Schuljahr zu ändern ist
+  (``f.aufgabe``: blau hinzufügen, rot entfernen); ist nur „leihbar“
+  umzustellen, ist nur das Häkchen gelb, mit dem Wert der Datei
+  (``f.leihbar_auf``). Die Schrift der Planung trägt die ganze Zeile, wenn
+  jedes Fach dieses Jahrgangs dieselbe hat (``f.zeilenschrift``). Die
+  Jahreszahlen stehen hinter dem Titel, oder hinter dem Häkchen, wenn
+  „leihbar“ über die Jahre wechselt - nur dann hat Leihbar Teilzeilen.
 #}
 {% macro jahrgangzeile(buch, iserv, mit_ruecklagen) %}
 {% set f = buch.farben %}
-      <td>{{ titelfeld(buch, iserv, f) }}</td>
-      {{ teilspalte(f, "faecher") }}
+      <td{% if f.hat_antrag %} class="mit-antrag"{% endif %}>{{ titelfeld(buch, iserv, f) }}{{ jahreszahlen(f.zusaetze) }}</td>
+      <td data-wert="{{ f.faecher | map(attribute='text') | join('|') }}">
+        {%- for w in f.faecher %}{{ wert(w) }}{{ ", " if not loop.last }}{% endfor %}</td>
       <td>{{ zeilenfeld(buch, f, buch.verlag, iserv_feld(iserv, "verlag", buch.verlag)) }}</td>
       {% set isbn %}<samp>{{ buch.isbn_anzeige }}</samp>{% endset %}
       <td data-wert="{{ buch.isbn }}">{{ zeilenfeld(buch, f, isbn, isbn) }}</td>
       <td data-wert="{{ buch.neupreis if buch.neupreis is not none else '' }}">{{ zeilenfeld(buch, f, euro(buch.neupreis), iserv_feld(iserv, "neupreis", euro(buch.neupreis))) }}</td>
       <td data-wert="{{ buch.leihgebuehr if buch.leihgebuehr is not none else '' }}">{{ zeilenfeld(buch, f, euro(buch.leihgebuehr), iserv_feld(iserv, "leihgebuehr", euro(buch.leihgebuehr))) }}</td>
-      {{ teilspalte(f, "leihbar") }}
+      {{ jahrgangleihbar(f) }}
       {% if mit_ruecklagen %}{% set zurueck = bp.ruecklage_anzahl(planung, buch, none) | trim %}
       <td data-wert="{{ zurueck }}">{{ zurueck }}</td>{% endif %}
 {% endmacro %}
+{#
+  Das Häkchen der Jahrgangs-Ansicht: je „leihbar“ eine Teilzeile, aber nur,
+  wenn es über die Jahre wechselt; was im ausgewählten Schuljahr nicht gilt,
+  ist grau (``gilt-nicht``), was nur an abgelehnten Einführungen hängt, dazu
+  durchgestrichen. Gelb (``aufgabe-aenderung``) ist die ganze Zelle, wenn in
+  IServ nur „leihbar“ umzustellen ist - sie zeigt den Wert der Datei, der
+  Tooltip den aus IServ. Sortiert wird nach dem Häkchen, das dieses
+  Schuljahr gilt (leihbar 0, Kaufbuch 1).
+#}
+{% macro jahrgangleihbar(f) -%}
+{%- set teile = f.leihbarteile -%}
+{%- set gelb = f.leihbar_auf is not none -%}
+{%- macro haekchen(t) -%}
+<input type="checkbox" class="nur-lesen" tabindex="-1" aria-readonly="true"
+  {%- if t.leihbar %} checked{% endif %} aria-label="{{ 'leihbar' if t.leihbar else 'Kaufbuch' }}">
+{%- if t.zusaetze %}<span{% if t.abgelehnt %} class="durch"{% endif %}>{{ jahreszahlen(t.zusaetze) }}</span>{% endif -%}
+{%- endmacro -%}
+{%- set klassen = (["teilzeilen"] if teile | length > 1 else [])
+     + (["gilt-nicht"] if teile | length == 1 and not teile[0].gilt else [])
+     + (["aufgabe-aenderung"] if gelb else []) -%}
+<td data-wert="{{ f.leihbar_sortwert }}"{% if klassen %} class="{{ klassen | join(' ') }}"{% endif %}
+  {%- if gelb %} title="{{ f.leihbar_hinweis }}"{% endif %}>
+{%- if teile | length > 1 -%}
+  {%- for t in teile %}
+  <div class="teilzeile{{ ' gilt-nicht' if not t.gilt }}{{ ' mit-antrag' if t.hat_antrag }}" data-leihbar="{{ 0 if t.leihbar else 1 }}">{{ haekchen(t) }}</div>
+  {%- endfor %}
+{%- elif teile -%}{{ haekchen(teile[0]) }}{%- endif -%}
+</td>
+{%- endmacro %}
 {% macro euro(wert) -%}
 {%- if wert is not none -%}{{ "%.2f"|format(wert)|replace(".", ",") }}&nbsp;€{%- endif -%}
 {%- endmacro %}

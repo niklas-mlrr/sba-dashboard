@@ -66,7 +66,7 @@ from buecherlisten.planung.farben import (
     Markierung,
     entschiedener_stand,
     im_fach,
-    jahrgangsliste,
+    jahrgangszeile,
     markierung,
     ohne_abgelehnte_ausmusterungen,
     verlag_markierung,
@@ -895,11 +895,11 @@ def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]
     stehen und ist „nur in IServ“. Zurück kommt dazu, was laut Datei in diesem
     Jahrgang steht, in der IServ-Liste aber fehlt.
 
-    Jede Zeile ist gefärbt wie in der Fach- und der Verlags-Ansicht
-    (``farben``, Regeln in buecherlisten/planung/farben.py), nur über die
-    Einträge dieses Jahrgangs: die Wertspalte ist das Fach, je „leihbar“ eine
-    Teilzeile. Hinterlegt ist, was an dieser Liste zu ändern ist, und die
-    Schrift der Planung trägt die ganze Zeile (``farben.jahrgangsliste``).
+    Jede Zeile ist eine Buchreihe (``farben``, eine ``Jahrgangszeile``, Regeln
+    im README von buecherlisten/planung/, „Die Tabelle der Jahrgangs-Ansicht“):
+    alle Fächer der Buchreihe, Teilzeilen nur bei „leihbar“, hinterlegt, was an
+    dieser Liste im ausgewählten Schuljahr zu ändern ist, und die Schrift der
+    Planung dieses Jahrgangs an der ganzen Zeile.
     """
     jahrgang = liste.jahrgang
 
@@ -907,12 +907,10 @@ def liste_aus_datei(v: Vergleich, liste: Liste) -> tuple[Liste, tuple[Buch, ...]
         return paar[1] == jahrgang
 
     def gefaerbt(zeile: Buch, eigenes: PlanBuch | None) -> Buch:
-        abweichung = v.ergebnis.get(zeile.isbn)
         buch = eigenes or PlanBuch(isbn=zeile.isbn, titel=zeile.titel, verlag=zeile.verlag)
-        farben = markierung(
-            v.planung, buch, abweichung, im=lambda eintrag: eintrag[1] == jahrgang,
-            nach=FACH, original=v.original)
-        return replace(zeile, farben=jahrgangsliste(farben))
+        return replace(zeile, farben=jahrgangszeile(
+            v.planung, buch, v.ergebnis.get(zeile.isbn), jahrgang=jahrgang or 0,
+            original=v.original))
 
     def zeile(buch: Buch) -> Buch:
         eigenes = v.planung.buch(buch.isbn)

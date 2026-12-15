@@ -9,11 +9,12 @@
   stehen bewusst nicht darin. Das Muster ist der Wert der Wertspalte: eine 7
   (Jahrgang), in der Jahrgangs-Ansicht „Mathe“ (Fach, ``probe``).
 
-  Die Jahrgangs-Ansicht (``farben.jahrgangsliste``) hinterlegt nicht die
+  Die Jahrgangs-Ansicht (``farben.Jahrgangszeile``) hinterlegt nicht die
   Planung, sondern was an der Bücherliste in IServ zu ändern ist: dort fehlt
   die Gruppe Buchreihe, die Schrift heißt „Zeile“ (sie färbt die ganze Zeile),
-  und im IServ-Vergleich stehen statt der Striche unten am Wert die drei
-  Hinterlegungen (``aufgabe-…``).
+  Abgelehntes ist grau und durchgestrichen, was dieses Schuljahr nicht gilt,
+  grau, und im IServ-Vergleich stehen statt der Striche unten am Wert die
+  drei Hinterlegungen (``aufgabe-…``).
 #}
 {% set probe = "Mathe" if ansicht == "jahrgang" else "7" %}
 {#- Der Kopf einer Gruppe; auf der Übersicht mit Haken, gesetzt, wenn ``klasse`` markiert ist. -#}
@@ -30,7 +31,8 @@
     <div><span class="muster strich-einfuehrung"><span class="schrift-einfuehrung">{{ probe }}</span></span> Einführung</div>
     {#- Eine Zeile für beide Rot: erst normal, dann durchgestrichen (nach Vorjahr). -#}
     <div><span class="muster strich-ausmusterung"><span class="schrift-ausmusterung">{{ probe }}</span> <span class="schrift-ausmusterung durch">{{ probe }}</span></span> Ausmusterung (nach Vorjahr)</div>
-    <div><span class="muster strich-grau"><span class="schrift-grau">{{ probe }}</span></span> Einführung abgelehnt</div>
+    <div><span class="muster strich-grau"><span class="schrift-grau{{ ' durch' if ansicht == 'jahrgang' }}">{{ probe }}</span></span> Einführung abgelehnt</div>
+    {% if ansicht == "jahrgang" %}<div><span class="muster"><span class="schrift-grau">{{ probe }}</span></span> gilt nicht in {{ planung.planungsjahr }}</div>{% endif %}
   </div>
   {% if ansicht != "jahrgang" %}
   <div class="farblegende-gruppe farblegende-buchreihe">
@@ -64,21 +66,22 @@
         <label class="farblegende-kopf farblegende-schalter"><input type="checkbox" id="iserv-vergleich" autocomplete="off" data-programmstart="{{ programmstart }}"> IServ-Vergleich für {{ planung.planungsjahr }}</label>
         {%- endif %}
         <div><span class="markierung markierung-einfuehrung">Buchreihe anlegen</span></div>
-        <div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">{{ probe }}</span></span> in Buchreihe ergänzen</div>
+        <div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">{{ probe }}</span></span> {{ "Jahrgang in" if ansicht == "jahrgang" else "in" }} Buchreihe ergänzen</div>
         {% if ansicht == "jahrgang" -%}
         <div class="flaeche aufgabe-einfuehrung">der Bücherliste hinzufügen</div>
         {%- else -%}
         <div><span class="muster"><span class="markierung markierung-einfuehrung">{{ probe }}</span></span> in Bücherliste eintragen</div>
         {%- endif %}
         {#- Ein Fach gehört der Buchreihe, nicht der Bücherliste: sein Strich ist nur oben.
-            In der Jahrgangs-Ansicht hat das Fach nur noch den Strich oben (die
-            Buchreihe); was die Bücherliste angeht, zeigt die Hinterlegung. -#}
-        {% if ansicht not in ("fach", "jahrgang") %}<div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">Mathe</span></span> Fach in Buchreihe ergänzen</div>{% endif %}
+            In der Jahrgangs-Ansicht hat das Fach nur den Strich oben (die
+            Buchreihe: ihr fehlt der Jahrgang oder das Fach); was die
+            Bücherliste angeht, zeigt die Hinterlegung. -#}
+        {% if ansicht != "fach" %}<div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">Mathe</span></span> Fach in Buchreihe ergänzen</div>{% endif %}
       </div>
       <div>
         <div><span class="markierung markierung-aenderung">Wert lautet in IServ anders</span></div>
         <div><span class="markierung markierung-ausmusterung markierung-oben">nur in IServ</span></div>
-        {% if ansicht not in ("fach", "jahrgang") %}<div><span class="muster"><span class="markierung markierung-ausmusterung markierung-oben">Mathe</span></span> Fach aus Buchreihe entfernen</div>{% endif %}
+        {% if ansicht != "fach" %}<div><span class="muster"><span class="markierung markierung-ausmusterung markierung-oben">Mathe</span></span> Fach aus Buchreihe entfernen</div>{% endif %}
         {#- Rot am Jahrgang: unten immer, oben dazu, wenn die Buchreihe ganz geht. -#}
         {% if ansicht == "jahrgang" -%}
         <div class="flaeche aufgabe-ausmusterung">aus Bücherliste entfernen</div>

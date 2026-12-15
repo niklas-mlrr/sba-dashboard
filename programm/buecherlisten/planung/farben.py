@@ -64,11 +64,11 @@ ausgewählte, vorerst immer das laufende (``stand.schuljahr``).
 
 Die Fach-Ansicht und die Verlags-Ansicht nutzen dieses Modell. Die
 Verlags-Ansicht rechnet je Fach wie die Fach-Ansicht und fügt die Teilzeilen
-zusammen (:func:`verlag_markierung`). Die Jahrgangs-Ansicht ruft
-:func:`markierung` mit den Einträgen ihres Jahrgangs und ``nach=FACH``: das
-Fach ist dort der Wert, je „leihbar“ eine Teilzeile. :func:`jahrgangsliste`
-setzt dort den Hintergrund auf das, was an der Liste zu ändern ist, und die
-Schrift auf die ganze Zeile.
+zusammen (:func:`verlag_markierung`). Die Jahrgangs-Ansicht hat ein eigenes
+Modell (:func:`jahrgangszeile`): eine Zeile je Buchreihe mit allen Fächern,
+Teilzeilen nur bei „leihbar“, der Hintergrund das, was an der Liste im
+ausgewählten Schuljahr zu ändern ist, die Schrift an der ganzen Zeile und
+grau, was dieses Schuljahr nicht gilt.
 
 Ohne Netz, ohne Excel, ohne HTTP - wie der Rest von ``buecherlisten.planung``.
 """
@@ -95,7 +95,7 @@ from .modelle import (
     zeitfolge,
 )
 from .vergleich import NUR_EXCEL, NUR_ISERV, Abweichung, Eintrag, aktive_eintraege
-from .zusatz import Zusatzzeile, zusatz_je_zeile
+from .zusatz import Zusatzzeile, zusatz_der_zeile, zusatz_je_zeile
 
 AUSMUSTERUNG = "ausmusterung"
 AENDERUNG = "aenderung"
@@ -152,10 +152,6 @@ class Wert:
     ``unbekannt``: die Datei kennt die ISBN nicht („nur in IServ“) - dann
     hat ein roter Wert nur den Strich oben, wie jedes Feld der Zeile
     (Entscheidung 2026-11-06). ``hinweis`` hat je Aussage eine Zeile.
-
-    ``liste_im_grund``: die Bücherliste zeigt die Zeile selbst, ihre Hinterlegung
-    (:attr:`Teilzeile.aufgabe`) - der Strich unten fällt weg, markiert bleibt
-    nur, was die Buchreihe angeht (Strich oben, Jahrgangs-Ansicht).
     """
 
     text: str
@@ -173,7 +169,6 @@ class Wert:
     unbekannt: bool = False
     fach: bool = False
     schrift: str = ""
-    liste_im_grund: bool = False
 
     @property
     def striche(self) -> str:
@@ -181,8 +176,8 @@ class Wert:
         oder leer (nur unten, wie jede andere Markierung). Blau nach
         ``reihe_fehlt``, rot nach ``reihe_weg``; rot und ``unbekannt`` nur oben.
         Ein Fach (``fach``) gehört der Buchreihe, nicht einer Bücherliste: sein
-        Strich ist immer nur oben, ebenso jeder Wert mit ``liste_im_grund``."""
-        if (self.fach or self.liste_im_grund) and self.markierung:
+        Strich ist immer nur oben."""
+        if self.fach and self.markierung:
             return "oben"
         if self.markierung == AUSMUSTERUNG:
             if self.unbekannt:
@@ -204,15 +199,8 @@ class Wert:
 
     @property
     def markierung(self) -> str:
-        """Die Farbe der Markierung; mit ``liste_im_grund`` nur, wenn sie die
-        Buchreihe angeht (der Strich oben): blau ``reihe_fehlt``, rot
-        ``reihe_weg`` oder ``unbekannt``."""
-        farbe = MARKIERUNG.get(self.iserv, "")
-        if not self.liste_im_grund:
-            return farbe
-        oben = self.reihe_fehlt if farbe == EINFUEHRUNG \
-            else (self.reihe_weg or self.unbekannt) if farbe == AUSMUSTERUNG else False
-        return farbe if oben else ""
+        """Die Farbe der Markierung: blau, was in IServ fehlt, rot, was dort noch steht."""
+        return MARKIERUNG.get(self.iserv, "")
 
     @property
     def schrift_klassen(self) -> tuple[str, ...]:
@@ -241,16 +229,12 @@ class Teilzeile:
 
     In der Verlags-Ansicht gehört eine Teilzeile außerdem einem Fach
     (``fach``, der Wert der Fach-Zelle) und enthält nur dessen Jahrgänge.
-
-    ``aufgabe`` hinterlegt sie in der Jahrgangs-Ansicht statt ``ganz``: was an
-    der Bücherliste des Jahrgangs in IServ zu tun ist (:func:`jahrgangsliste`).
     """
 
     leihbar: bool
     werte: tuple[Wert, ...]
     ganz: str = ""
     fach: Wert | None = None
-    aufgabe: str = ""
 
     @property
     def jahrgaenge(self) -> tuple[int, ...]:
@@ -293,7 +277,7 @@ class Markierung:
     Zeile hat dann auch an jedem Feld den Strich oben (:attr:`zeile_striche`).
     ``unbekannt``: die Datei kennt die ISBN nicht („nur in IServ“).
     ``aufgabe``: was an der Bücherliste eines Jahrgangs zu tun ist, für die
-    ganze Zeile (:func:`jahrgangsliste`).
+    ganze Zeile (:class:`Jahrgangszeile`).
     """
 
     teilzeilen: tuple[Teilzeile, ...] = ()
@@ -781,6 +765,64 @@ def _ganz(plaene: Iterable[tuple[Eintrag, _Plan]]) -> str:
     return farbe
 
 
+@dataclass(frozen=True)
+class _Vergleichsstand:
+    """Was je Buch aus Planung und IServ folgt, bevor eine Ansicht es auf ihre
+    Zeilen verteilt (:func:`markierung`, :func:`jahrgangszeile`).
+
+    ``zeilen`` und ``planung`` je Eintrag (Fach, Jahrgang, leihbar); ``soll``
+    die Einträge, die der entschiedene Stand dieses Schuljahr führt, ``fehlt``
+    die davon, die IServ nicht führt, ``nur_iserv`` umgekehrt; ``ist`` die
+    (Jahrgang, leihbar), die IServ führt; ``buchreihe`` die Jahrgänge, die der
+    Buchreihe in IServ fehlen. Ohne Vergleich sind die vier leer."""
+
+    jetzt: int | None
+    zeilen: dict[Eintrag, _Zeilen]
+    planung: dict[Eintrag, _Plan]
+    soll: frozenset[Eintrag] = frozenset()
+    fehlt: frozenset[Eintrag] = frozenset()
+    nur_iserv: frozenset[Eintrag] = frozenset()
+    ist: frozenset[tuple[int, bool]] = frozenset()
+    fehlt_schrift: frozenset[Eintrag] = frozenset()
+    buchreihe: frozenset[int] = frozenset()
+
+
+def _vergleichsstand(stand: Buchplanung, buch: Buch, abweichung: Abweichung | None,
+                     original: Buchplanung | None) -> _Vergleichsstand:
+    jetzt = _jahr(stand.schuljahr)
+    original = original or stand
+    zeilen = _zeilen_je_eintrag(stand, original, buch) if jetzt is not None else {}
+    soll: frozenset[Eintrag] = frozenset()
+    fehlt: frozenset[Eintrag] = frozenset()
+    nur_iserv: frozenset[Eintrag] = frozenset()
+    ist: frozenset[tuple[int, bool]] = frozenset()
+    fehlt_schrift: frozenset[Eintrag] = frozenset()
+    if abweichung is not None:
+        # Markiert wird, was der entschiedene Stand anders sagt als IServ
+        # (Entscheidung 2026-11-05), je Jahrgang - IServ kennt kein Fach je
+        # Jahrgang (Entscheidung 2026-11-06, ``vergleich``). Die Schrift
+        # rechnet mit dem wirksamen Stand gegen das, was IServ führt (``ist``).
+        soll = aktive_eintraege(entschiedener_stand(stand), buch)
+        fehlt = soll & set(abweichung.eintraege_fehlen)
+        nur_iserv = frozenset(abweichung.eintraege_nur_iserv) - soll
+        ist = abweichung.iserv_jahrgaenge
+        fehlt_schrift = frozenset(e for e, z in zeilen.items()
+                                  if z.wirkt(stand.schuljahr) and (e[1], e[2]) not in ist)
+    buchreihe = frozenset(abweichung.buchreihe_fehlt) if abweichung else frozenset()
+    planung: dict[Eintrag, _Plan] = {}
+    if jetzt is not None:
+        for eintrag, z in zeilen.items():
+            plan = _plan_des_eintrags(
+                stand, jetzt, z,
+                offen=eintrag in fehlt_schrift or eintrag[1] in buchreihe,
+                in_iserv=(eintrag[1], eintrag[2]) in ist)
+            if plan is not None:
+                planung[eintrag] = plan
+    return _Vergleichsstand(jetzt=jetzt, zeilen=zeilen, planung=planung, soll=soll,
+                            fehlt=fehlt, nur_iserv=nur_iserv, ist=ist,
+                            fehlt_schrift=fehlt_schrift, buchreihe=buchreihe)
+
+
 def markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | None = None, *,
                im: Callable[[Eintrag], bool], nach: str = JAHRGANG,
                original: Buchplanung | None = None, ganz_je_im: bool = False) -> Markierung:
@@ -801,35 +843,9 @@ def markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | None = N
     ``ganz_je_im``: der Hintergrund einer Teilzeile schaut nur auf die
     Einträge von ``im`` (Verlags-Ansicht: ein Fach), nicht auf alle Fächer.
     """
-    jetzt = _jahr(stand.schuljahr)
-    original = original or stand
-    zeilen = _zeilen_je_eintrag(stand, original, buch) if jetzt is not None else {}
-    soll: set[Eintrag] = set()
-    fehlt: set[Eintrag] = set()
-    nur_iserv: set[Eintrag] = set()
-    ist: frozenset[tuple[int, bool]] = frozenset()
-    fehlt_schrift: set[Eintrag] = set()
-    if abweichung is not None:
-        # Markiert wird, was der entschiedene Stand anders sagt als IServ
-        # (Entscheidung 2026-11-05), je Jahrgang - IServ kennt kein Fach je
-        # Jahrgang (Entscheidung 2026-11-06, ``vergleich``). Die Schrift
-        # rechnet mit dem wirksamen Stand gegen das, was IServ führt (``ist``).
-        soll = set(aktive_eintraege(entschiedener_stand(stand), buch))
-        fehlt = soll & set(abweichung.eintraege_fehlen)
-        nur_iserv = set(abweichung.eintraege_nur_iserv) - soll
-        ist = abweichung.iserv_jahrgaenge
-        gilt = {e for e, z in zeilen.items() if z.wirkt(stand.schuljahr)}
-        fehlt_schrift = {e for e in gilt if (e[1], e[2]) not in ist}
-    buchreihe = set(abweichung.buchreihe_fehlt) if abweichung else set()
-    planung: dict[Eintrag, _Plan] = {}
-    if jetzt is not None:
-        for eintrag, z in zeilen.items():
-            plan = _plan_des_eintrags(
-                stand, jetzt, z,
-                offen=eintrag in fehlt_schrift or eintrag[1] in buchreihe,
-                in_iserv=(eintrag[1], eintrag[2]) in ist)
-            if plan is not None:
-                planung[eintrag] = plan
+    vs = _vergleichsstand(stand, buch, abweichung, original)
+    jetzt, zeilen, planung = vs.jetzt, vs.zeilen, vs.planung
+    soll, fehlt, nur_iserv, buchreihe = vs.soll, vs.fehlt, vs.nur_iserv, vs.buchreihe
     eintraege = sorted((e for e in set(planung) | nur_iserv if im(e)),
                        key=lambda e: (e[0].casefold(), e[1], not e[2]))
 
@@ -921,40 +937,353 @@ def markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | None = N
     )
 
 
-def _aufgabe(teil: Teilzeile, andere: Iterable[Teilzeile]) -> str:
-    """Was an der Bücherliste für die Teilzeile zu tun ist: blau hinzufügen
-    (``fehlt``), rot entfernen (``steht_noch``), gelb, wenn die andere
-    Teilzeile andersherum steht - dann ist nur „leihbar“ umzustellen."""
-    hier = {wert.iserv for wert in teil.werte}
-    dort = {wert.iserv for andere_teil in andere for wert in andere_teil.werte}
-    if (FEHLT in hier and STEHT_NOCH in dort) or (STEHT_NOCH in hier and FEHLT in dort):
-        return AENDERUNG
-    farben = geordnet([MARKIERUNG[art] for art in hier if art in MARKIERUNG])
-    return farben[0] if farben else ""
+# ── Die Bücherliste eines Jahrgangs ─────────────────────────────────────────
 
 
-def jahrgangsliste(farben: Markierung) -> Markierung:
-    """Die Farben einer Zeile der Bücherliste eines Jahrgangs.
+@dataclass(frozen=True)
+class Jahreszahlen:
+    """Das Ergebnis einer Planungszeile (:mod:`~buecherlisten.planung.zusatz`)
+    in der Jahrgangs-Ansicht. ``gilt``: die Zeile wirkt im ausgewählten
+    Schuljahr - sonst steht sie zur Übersicht grau da."""
 
-    Die Zeile ist dort der Eintrag, den IServ in dieser Liste führt - je Buch
-    höchstens einer, leihbar oder nicht. Deshalb zeigt die **Hinterlegung**,
-    was an dieser Liste zu ändern ist (``aufgabe``, statt dass ganz Neues oder
-    ganz Weggehendes hinterlegt ist): blau die Buchreihe hinzufügen, rot sie
-    entfernen, gelb nur „leihbar“ umstellen. Die Teilzeile ist hinterlegt,
-    haben alle Teilzeilen dieselbe, die ganze Zeile. Am Fach bleibt markiert,
-    was die Buchreihe angeht (``liste_im_grund``); die **Schrift** der Planung
-    trägt die ganze Zeile, wenn jedes Fach dieselbe hat (``zeilenschrift``).
+    zeile: Zusatzzeile
+    gilt: bool
+
+    @property
+    def schluessel(self) -> tuple[object, ...]:
+        """Was man sieht: Text, Kästen und ob es grau ist - nicht die Tooltips."""
+        return (self.gilt, tuple((teil.text, teil.art, teil.antrag) for teil in self.zeile.teile))
+
+
+@dataclass(frozen=True)
+class Zusatzgruppe:
+    """Die Jahreszahlen an einer Stelle der Zeile: ``fach`` ist leer, wenn alle
+    Fächer dort dieselben haben, sonst steht je Fach eine Gruppe mit seinem
+    Namen davor."""
+
+    fach: str
+    zeilen: tuple[Jahreszahlen, ...]
+
+    @property
+    def hat_antrag(self) -> bool:
+        return any(teil.antrag for zahlen in self.zeilen for teil in zahlen.zeile.teile)
+
+
+@dataclass(frozen=True)
+class Leihbarteil:
+    """Das Häkchen der Jahrgangs-Ansicht, je „leihbar“ eins.
+
+    Pro Schuljahr ist eine Buchreihe in einem Jahrgang entweder leihbar oder
+    nicht; zwei Teile gibt es nur, wenn es über die Jahre wechselt. ``gilt``:
+    der Teil gilt im ausgewählten Schuljahr (sonst grau), ``abgelehnt``: er
+    hängt nur an abgelehnten Einführungen (grau und durchgestrichen).
+    ``zusaetze`` stehen hinter dem Häkchen, wenn es zwei Teile gibt.
     """
-    teile = tuple(replace(teil, ganz="", werte=tuple(
-        replace(wert, liste_im_grund=True) for wert in teil.werte))
-        for teil in farben.teilzeilen)
-    teile = tuple(replace(teil, aufgabe=_aufgabe(teil, teile[:i] + teile[i + 1:]))
-                  for i, teil in enumerate(teile))
-    aufgaben = {teil.aufgabe for teil in teile}
-    aufgabe = aufgaben.pop() if len(aufgaben) == 1 else ""
-    if aufgabe:
-        teile = tuple(replace(teil, aufgabe="") for teil in teile)
-    return replace(farben, ganz="", teilzeilen=teile, aufgabe=aufgabe)
+
+    leihbar: bool
+    gilt: bool = True
+    abgelehnt: bool = False
+    zusaetze: tuple[Zusatzgruppe, ...] = ()
+
+    @property
+    def hat_antrag(self) -> bool:
+        return any(gruppe.hat_antrag for gruppe in self.zusaetze)
+
+
+@dataclass(frozen=True)
+class Jahrgangszeile(Markierung):
+    """Wie eine Buchreihe in der Bücherliste eines Jahrgangs aussieht (Regeln:
+    README des Pakets, „Die Tabelle der Jahrgangs-Ansicht“).
+
+    Eine Zeile je Buchreihe; Teilzeilen hat nur „leihbar“ (``leihbarteile``).
+    ``faecher`` sind alle Fächer der Buchreihe, die nur in anderen Jahrgängen
+    (``anderswo``) grau. ``aufgabe`` hinterlegt die Zeile mit dem, was an der
+    Bücherliste in IServ im ausgewählten Schuljahr zu tun ist: blau
+    hinzufügen, rot entfernen. ``leihbar_auf``: nur „leihbar“ ist umzustellen,
+    auf diesen Wert der Datei - dann ist nur das Häkchen gelb
+    (``leihbar_hinweis``). ``zusaetze`` sind die Jahreszahlen hinter dem
+    Titel; bei zwei Leihbar-Teilen stehen sie dort.
+    """
+
+    jahrgang: int = 0
+    faecher: tuple[Wert, ...] = ()
+    anderswo: frozenset[str] = frozenset()
+    leihbarteile: tuple[Leihbarteil, ...] = ()
+    zusaetze: tuple[Zusatzgruppe, ...] = ()
+    leihbar_auf: bool | None = None
+    leihbar_hinweis: str = ""
+
+    @property
+    def faecher_hier(self) -> tuple[Wert, ...]:
+        """Die Fächer, die die Buchreihe in diesem Jahrgang führen."""
+        return tuple(wert for wert in self.faecher if wert.text not in self.anderswo)
+
+    @property
+    def zeilenschrift(self) -> tuple[str, ...]:
+        """Die Schrift der ganzen Zeile: die jedes Fachs dieses Jahrgangs, wenn
+        alle dieselbe haben - sonst keine, dann zeigt sie jedes Fach."""
+        klassen = {wert.schrift_klassen for wert in self.faecher_hier}
+        return klassen.pop() if len(klassen) == 1 else ()
+
+    @property
+    def hat_antrag(self) -> bool:
+        """Hängt hinter dem Titel ein Antragskasten?"""
+        return any(gruppe.hat_antrag for gruppe in self.zusaetze)
+
+    @property
+    def strich_planung(self) -> tuple[str, ...]:
+        """Der Strich vorn: die Schriftfarben der Fächer dieses Jahrgangs, dann
+        Grau für einen abgelehnten Antrag in den Jahreszahlen."""
+        farben = [farbe for wert in self.faecher_hier for farbe in wert.lesefarben]
+        gruppen = self.zusaetze + tuple(g for teil in self.leihbarteile for g in teil.zusaetze)
+        if any(teil.abgelehnt for teil in self.leihbarteile) or any(
+                teil.antrag == ANTRAG_ABGELEHNT
+                for gruppe in gruppen for zahlen in gruppe.zeilen for teil in zahlen.zeile.teile):
+            farben.append(GRAU)
+        return tuple(dict.fromkeys(farben))
+
+    @property
+    def entfernen(self) -> str:
+        return entfernen_hinweis([self.jahrgang]) if self.aufgabe == AUSMUSTERUNG else ""
+
+    @property
+    def leihbar_sortwert(self) -> int:
+        """Sortiert wird nach dem Häkchen, das dieses Schuljahr gilt: leihbar 0, Kaufbuch 1."""
+        teile = self.leihbarteile
+        teil = next((t for t in teile if t.gilt), teile[0] if teile else None)
+        return 0 if teil is not None and teil.leihbar else 1
+
+
+def _verkettet(zeilen: Iterable[Planungszeile]) -> tuple[Planungszeile, ...]:
+    """Die Zeilen eines Paars, wobei zwei, zwischen denen nur „leihbar“
+    wechselt (die neue beginnt im Jahr nach dem Ende der alten), eine werden:
+    für die Schrift des Fachs ist das weder Einführung noch Ausmusterung."""
+    folge: list[Planungszeile] = []
+    for zeile in sorted(zeilen, key=zeitfolge):
+        vorige = folge[-1] if folge else None
+        if (vorige is not None and vorige.ende is not None and zeile.beginn == vorige.ende + 1
+                and vorige.leihbar != zeile.leihbar):
+            folge[-1] = replace(vorige, ausgemustert_nach=zeile.ausgemustert_nach,
+                                antrag_ausmusterung=zeile.antrag_ausmusterung)
+        else:
+            folge.append(zeile)
+    return tuple(folge)
+
+
+def _plan_des_fachs(stand: Buchplanung, vs: _Vergleichsstand, fach: str,
+                    jahrgang: int) -> _Plan | None:
+    """Die Planung eines Fachs in einem Jahrgang, gleich ob leihbar oder nicht:
+    die Zeilen beider Einträge zusammen, ein Wechsel von „leihbar“ verkettet."""
+    lbs = [lb for lb in (True, False) if (fach, jahrgang, lb) in vs.zeilen]
+    if vs.jetzt is None or not lbs:
+        return None
+    teile = [vs.zeilen[(fach, jahrgang, lb)] for lb in lbs]
+    zeilen = teile[0] if len(teile) == 1 else _Zeilen(
+        zaehlend=_verkettet(z for teil in teile for z in teil.zaehlend),
+        urspruenglich=tuple(sorted((z for teil in teile for z in teil.urspruenglich),
+                                   key=zeitfolge)),
+        einfuehrung_abgelehnt=any(teil.einfuehrung_abgelehnt for teil in teile),
+        nur_ausmusterung=tuple(z for teil in teile for z in teil.nur_ausmusterung))
+    return _plan_des_eintrags(
+        stand, vs.jetzt, zeilen,
+        offen=any((fach, jahrgang, lb) in vs.fehlt_schrift for lb in lbs)
+        or jahrgang in vs.buchreihe,
+        in_iserv=any((jahrgang, lb) in vs.ist for lb in lbs))
+
+
+def _fach_im_vergleich(abweichung: Abweichung | None,
+                       soll: Iterable[Eintrag]) -> Callable[[str], str]:
+    """Die Markierung eines Fachs: was IServ der Buchreihe an Fächern nennt
+    gegen das, was die Datei nach dem entschiedenen Stand (``soll``) dieses
+    Schuljahr führt - ``fehlt``, ``steht_noch`` oder leer. Aus der Buchreihe zu
+    entfernen ist ein Fach nur, solange sie noch in einem anderen läuft."""
+    gefuehrt = {_fach_name(fach) for fach, _, _ in soll}
+    ist = {_fach_name(fach) for fach in abweichung.iserv_faecher
+           if fach != OHNE_FACH} if abweichung else set()
+
+    def vergleich(fach: str) -> str:
+        if abweichung is None or fach == OHNE_FACH:
+            return ""
+        name = _fach_name(fach)
+        if name in gefuehrt and name not in ist:
+            return FEHLT
+        return STEHT_NOCH if gefuehrt and name in ist and name not in gefuehrt else ""
+    return vergleich
+
+
+def _fach_hinweis(fach: str, iserv: str, *, anlegen: bool) -> str:
+    """Was die Markierung eines Fachs in IServ zu tun sagt."""
+    if iserv == FEHLT:
+        return BUCHREIHE_ANLEGEN if anlegen else f"Fach {fach} ist der Buchreihe hinzuzufügen"
+    if iserv == STEHT_NOCH:
+        return f"Fach {fach} ist aus der Buchreihe zu entfernen"
+    return ""
+
+
+def _aufgabe_der_liste(vs: _Vergleichsstand, abweichung: Abweichung | None,
+                       jahrgang: int) -> tuple[str, bool | None]:
+    """Was an der Bücherliste des Jahrgangs in IServ im ausgewählten Schuljahr
+    zu tun ist: ``einfuehrung`` (hinzufügen), ``ausmusterung`` (entfernen) oder
+    nur „leihbar“ umstellen - dann der Wert der Datei als zweites. Verglichen
+    wird je Jahrgang mit dem entschiedenen Stand, wie überall."""
+    if abweichung is None:
+        return "", None
+    soll = {lb for _, jg, lb in vs.soll if jg == jahrgang}
+    ist = {lb for jg, lb in vs.ist if jg == jahrgang}
+    if soll and not ist:
+        return EINFUEHRUNG, None
+    if ist and not soll:
+        return AUSMUSTERUNG, None
+    if soll != ist:
+        return "", True in soll
+    return "", None
+
+
+def _jahreszahlen(zeilen: _Zeilen, schuljahr: str) -> tuple[Jahreszahlen, ...]:
+    """Die Jahreszahlen eines Eintrags je Planungszeile, mit ob sie dieses
+    Schuljahr gilt. Eine abgelehnte Ausmusterung gilt nicht (die Zeile läuft
+    weiter), eine abgelehnte Einführung auch nicht (die Zeile gilt nie)."""
+    ergebnis = []
+    for zeile in zeilen.urspruenglich:
+        zusatz = zusatz_der_zeile(zeile, schuljahr)
+        if zusatz is None:
+            continue
+        wirksam = replace(zeile, ausgemustert_nach="") if (
+            zeile.ausgemustert_nach and zeile.antrag_ausmusterung.status == ANTRAG_ABGELEHNT
+        ) else zeile
+        ergebnis.append(Jahreszahlen(zeile=zusatz, gilt=not _einfuehrung_abgelehnt(zeile)
+                                     and wirkt_im_schuljahr(wirksam, schuljahr)))
+    return tuple(ergebnis)
+
+
+def _zusatzgruppen(je_fach: dict[str, tuple[Jahreszahlen, ...]]) -> tuple[Zusatzgruppe, ...]:
+    """Die Jahreszahlen der Fächer an einer Stelle: einmal, wenn alle Fächer
+    dieselben haben, sonst je Fach mit Namen (nur die, die welche haben)."""
+    gefuellt = {fach: zahlen for fach, zahlen in je_fach.items() if zahlen}
+    if not gefuellt:
+        return ()
+    if len({tuple(z.schluessel for z in zahlen) for zahlen in je_fach.values()}) == 1:
+        return (Zusatzgruppe(fach="", zeilen=next(iter(gefuellt.values()))),)
+    return tuple(Zusatzgruppe(fach=fach, zeilen=gefuellt[fach])
+                 for fach in sorted(gefuellt, key=str.casefold))
+
+
+def _leihbarteile(stand: Buchplanung, vs: _Vergleichsstand,
+                  jahrgang: int) -> tuple[Leihbarteil, ...]:
+    """Die Häkchen der Zeile: je „leihbar“, das die Datei in diesem Jahrgang
+    zeigt, eins, in der Zeitfolge; kennt die Datei den Jahrgang nicht, das
+    aus IServ."""
+    datei = [e for e in vs.planung if e[1] == jahrgang]
+    if not datei:
+        arten = sorted({lb for _, jg, lb in vs.nur_iserv if jg == jahrgang}, key=lambda lb: not lb)
+        return tuple(Leihbarteil(leihbar=lb) for lb in arten)
+    teile = []
+    for leihbar in {lb for _, _, lb in datei}:
+        eigene = [e for e in datei if e[2] == leihbar]
+        beginn = min(zeitfolge(z) for e in eigene for z in vs.zeilen[e].urspruenglich)
+        teile.append(((beginn, not leihbar), Leihbarteil(
+            leihbar=leihbar,
+            gilt=any(vs.zeilen[e].wirkt(stand.schuljahr) for e in eigene),
+            abgelehnt=all(vs.planung[e].grau for e in eigene),
+            zusaetze=_zusatzgruppen({e[0]: _jahreszahlen(vs.zeilen[e], stand.schuljahr)
+                                     for e in eigene}),
+        )))
+    return tuple(teil for _, teil in sorted(teile, key=lambda paar: paar[0]))
+
+
+@dataclass(frozen=True)
+class _Liste:
+    """Was an der Bücherliste zu tun ist, für die Tooltips der Fächer."""
+
+    hinweise: tuple[str, ...]
+    iserv: str
+    anlegen: bool
+
+
+def _fachwerte(stand: Buchplanung, vs: _Vergleichsstand, abweichung: Abweichung | None,
+               jahrgang: int, liste: _Liste, unbekannt: bool) -> tuple[tuple[Wert, ...], frozenset[str]]:
+    """Alle Fächer der Buchreihe als Werte, alphabetisch, und die, die sie nur
+    in anderen Jahrgängen führen (grau)."""
+    hier = {f for f, jg, _ in set(vs.planung) | vs.nur_iserv if jg == jahrgang}
+    alle = hier | {f for f, _, _ in set(vs.planung) | vs.nur_iserv}
+    if abweichung is not None:
+        alle |= {f for f, _, _ in abweichung.iserv_eintraege if f != OHNE_FACH}
+    # Die Fächer der Buchreihe nennt IServ nur über die Bücherlisten: steht sie
+    # in keiner, ist darüber nichts zu sagen - das sagt dann die Hinterlegung.
+    im_vergleich = _fach_im_vergleich(
+        abweichung if abweichung is not None and abweichung.iserv_eintraege else None, vs.soll)
+    werte = []
+    for fach in sorted(alle, key=str.casefold):
+        markiert = im_vergleich(fach)
+        fach_hinweis = _fach_hinweis(fach, markiert, anlegen=liste.anlegen)
+        if fach not in hier:
+            jahrgaenge = sorted({jg for f, jg, _ in vs.planung if f == fach})
+            ort = f"Fach {fach} führt die Buchreihe in {jahrgaenge_text(jahrgaenge)}" \
+                if jahrgaenge else ""
+            werte.append(Wert(text=fach, grau=True, iserv=markiert, jahrgang=jahrgang,
+                              hinweis="\n".join(z for z in (ort, fach_hinweis) if z),
+                              unbekannt=unbekannt, fach=True))
+            continue
+        plan = _plan_des_fachs(stand, vs, fach, jahrgang)
+        vorlage = _schrift_vorlage(plan, vs.jetzt or 0)
+        zeilen = (vorlage.replace(ORT, jahrgaenge_text([jahrgang])), *liste.hinweise, fach_hinweis)
+        werte.append(Wert(
+            text=fach, plan=plan.farbe if plan else "",
+            # Abgelehnt ist hier grau und durchgestrichen.
+            weg=bool(plan and (plan.weg or plan.grau)), grau=bool(plan and plan.grau),
+            iserv=markiert or liste.iserv,
+            hinweis="\n".join(dict.fromkeys(z for z in zeilen if z)),
+            jahrgang=jahrgang, jahr=plan.jahr if plan else 0,
+            unbekannt=unbekannt, fach=True, schrift=vorlage,
+        ))
+    return tuple(werte), frozenset(alle - hier)
+
+
+def jahrgangszeile(stand: Buchplanung, buch: Buch, abweichung: Abweichung | None = None, *,
+                   jahrgang: int, original: Buchplanung | None = None) -> Jahrgangszeile:
+    """Die Farben eines Buchs in der Bücherliste eines Jahrgangs (Regeln:
+    README des Pakets, „Die Tabelle der Jahrgangs-Ansicht“).
+
+    Was der ganzen Buchreihe gilt (ganz markierte Zeile, gelbe Felder, „nur in
+    IServ“), rechnet :func:`markierung` über die Einträge des Jahrgangs; die
+    Fächer, die Häkchen, die Jahreszahlen und die Hinterlegung kommen von hier.
+    ``stand`` ist der wirksame Stand (ohne abgelehnte Ausmusterungen).
+    """
+    basis = markierung(stand, buch, abweichung, im=lambda eintrag: eintrag[1] == jahrgang,
+                       nach=FACH, original=original)
+    vs = _vergleichsstand(stand, buch, abweichung, original)
+    aufgabe, leihbar_auf = _aufgabe_der_liste(vs, abweichung, jahrgang)
+    reihe = aufgabe == EINFUEHRUNG and jahrgang in vs.buchreihe
+    anlegen = basis.iserv == FEHLT
+    liste = _Liste(
+        hinweise=tuple(_iserv_hinweise(
+            jahrgang, anlegen=anlegen and aufgabe == EINFUEHRUNG,
+            steht_noch=aufgabe == AUSMUSTERUNG, reihe=reihe, liste=aufgabe == EINFUEHRUNG,
+            wechsel_auf=leihbar_auf)),
+        # Am Fach bleibt, was die Buchreihe angeht: ihr fehlt der Jahrgang (blau),
+        # oder sie geht ganz bzw. steht nur in IServ (rot) - Strich oben.
+        iserv=FEHLT if reihe else STEHT_NOCH if aufgabe == AUSMUSTERUNG and (
+            basis.reihe_weg or basis.unbekannt) else "",
+        anlegen=anlegen,
+    )
+    faecher, anderswo = _fachwerte(stand, vs, abweichung, jahrgang, liste, basis.unbekannt)
+    teile = _leihbarteile(stand, vs, jahrgang)
+    zusaetze: tuple[Zusatzgruppe, ...] = ()
+    if len(teile) == 1:
+        zusaetze, teile = teile[0].zusaetze, (replace(teile[0], zusaetze=()),)
+    leihbar_hinweis = ""
+    if leihbar_auf is not None:
+        leihbar_hinweis = "\n".join(_iserv_hinweise(
+            jahrgang, anlegen=False, steht_noch=False, reihe=False, liste=False,
+            wechsel_auf=leihbar_auf) + ["In IServ: " + ("nicht leihbar" if leihbar_auf
+                                                       else "leihbar")])
+    return Jahrgangszeile(
+        iserv=basis.iserv, felder_anders=basis.felder_anders, eintraege=basis.eintraege,
+        einfuehrung_offen=basis.einfuehrung_offen, reihe_weg=basis.reihe_weg,
+        unbekannt=basis.unbekannt, aufgabe=aufgabe, jahrgang=jahrgang, faecher=faecher,
+        anderswo=anderswo, leihbarteile=teile, zusaetze=zusaetze, leihbar_auf=leihbar_auf,
+        leihbar_hinweis=leihbar_hinweis,
+    )
 
 
 def ohne_abgelehnte_ausmusterungen(stand: Buchplanung) -> Buchplanung:
@@ -1007,11 +1336,8 @@ def _fach_wert(fach: str, werte: tuple[Wert, ...], *, iserv: str, anlegen: bool,
                 je_vorlage.setdefault(wert.schrift, []).append(wert.jahrgang)
         zeilen += [vorlage.replace(ORT, f"{fach} ({jahrgaenge_text(jgs)})")
                    for vorlage, jgs in je_vorlage.items()]
-    if iserv == FEHLT:
-        zeilen.append(BUCHREIHE_ANLEGEN if anlegen
-                      else f"Fach {fach} ist der Buchreihe hinzuzufügen")
-    elif iserv == STEHT_NOCH:
-        zeilen.append(f"Fach {fach} ist aus der Buchreihe zu entfernen")
+    if iserv:
+        zeilen.append(_fach_hinweis(fach, iserv, anlegen=anlegen))
     return Wert(
         text=fach, plan=plan,
         weg=bool(plan == AUSMUSTERUNG and all(wert.weg for wert in werte)),
@@ -1046,25 +1372,20 @@ def verlag_markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | N
     """
     gesamt = markierung(stand, buch, abweichung, im=lambda eintrag: True,
                         original=original)
-    soll = {_fach_name(fach) for fach, _, _ in aktive_eintraege(entschiedener_stand(stand), buch)}
-    ist = {_fach_name(fach) for fach in abweichung.iserv_faecher
-           if fach != OHNE_FACH} if abweichung else set()
+    gefuehrt = aktive_eintraege(entschiedener_stand(stand), buch)
+    soll = {_fach_name(fach) for fach, _, _ in gefuehrt}
     anlegen = gesamt.iserv == FEHLT
     # Aus der Buchreihe zu entfernen ist ein Fach nur, solange sie dieses
     # Schuljahr noch läuft, in einem anderen Fach; geht sie ganz, bleiben ihre
     # Fächer in IServ, wie sie sind - das sagen dann die Jahrgänge.
-    laeuft = bool(soll)
+    im_vergleich = _fach_im_vergleich(abweichung, gefuehrt)
     faecher = {fach for fach, _, _ in gesamt.eintraege}
     if abweichung is not None:
         faecher |= {fach for fach, _, _ in abweichung.iserv_eintraege
                     if fach != OHNE_FACH and _fach_name(fach) not in soll}
     teilzeilen: list[Teilzeile] = []
     for fach in sorted(faecher, key=str.casefold):
-        name = _fach_name(fach)
-        liste = ""
-        if abweichung is not None and fach != OHNE_FACH:
-            liste = FEHLT if name in soll and name not in ist else \
-                STEHT_NOCH if laeuft and name in ist and name not in soll else ""
+        liste = im_vergleich(fach)
         je = markierung(stand, buch, abweichung, im=im_fach(fach), original=original,
                         ganz_je_im=True).teilzeilen
         if liste == STEHT_NOCH and abweichung is not None:

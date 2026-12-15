@@ -896,7 +896,12 @@ def test_die_jahrgangsliste_hinterlegt_was_an_ihr_zu_aendern_ist(
                       ("aenderung", "„leihbar“ umstellen")):
         assert f'<div class="flaeche aufgabe-{art}">{wort}</div>' in legende
     assert "in Bücherliste eintragen" not in legende
-    assert "Fach in Buchreihe ergänzen" not in legende
+    # Am Fach die Striche oben wie in der Verlags-Ansicht, dazu der Jahrgang.
+    assert "Fach in Buchreihe ergänzen" in legende and "Fach aus Buchreihe entfernen" in legende
+    assert "Jahrgang in Buchreihe ergänzen" in legende
+    # Abgelehnt ist grau und durchgestrichen, was nicht gilt, grau.
+    assert '<span class="schrift-grau durch">Mathe</span></span> Einführung abgelehnt' in legende
+    assert '<span class="schrift-grau">Mathe</span></span> gilt nicht in 2026/2027' in legende
     assert '<table class="iserv-tabelle sortierbar fach-tabelle">' in text
 
 
@@ -1537,12 +1542,16 @@ def test_korrigiertes_leihbar_steht_in_der_liste(seiten: TestClient, abgeglichen
     assert (f'<span class="markierung markierung-ausmusterung" title="{umstellen}">'
             '5</span>') in zeile
     assert "in IServ: nein" not in _vorlage(text, KAUF, "Latein")
-    # Die Jahrgangsliste: die ganze Zeile gelb hinterlegt, nur „leihbar“ ist
-    # umzustellen; das Fach je Teilzeile mit dem Tooltip, ohne Markierung.
+    # Die Jahrgangsliste: eine Zeile, nur „leihbar“ ist umzustellen - nur das
+    # Häkchen gelb, mit dem Wert der Datei; das Fach mit dem Tooltip, ohne
+    # Markierung.
     jahrgang = _zeile_von(seiten.get("/buecherliste/jahrgang/5").text, KAUF)
-    assert jahrgang.startswith(' class="aufgabe-aenderung">')
-    assert 'data-wert="0.5" class="teilzeilen"' in jahrgang
-    assert jahrgang.count(f'<span title="{umstellen}">Latein</span>') == 2
+    assert jahrgang.startswith(">")
+    assert "teilzeile" not in jahrgang
+    assert jahrgang.count(f'<span title="{umstellen}">Latein</span>') == 1
+    assert (f'<td data-wert="0" class="aufgabe-aenderung" title="{umstellen}\n'
+            'In IServ: nicht leihbar"><input type="checkbox" class="nur-lesen" tabindex="-1" '
+            'aria-readonly="true" checked aria-label="leihbar"></td>') in jahrgang
     assert "markierung" not in jahrgang
     # Jetzt gibt es auch den Rücklage-Block.
     assert "Rücklage für die Fachschaft Latein" in text
@@ -1580,6 +1589,20 @@ def test_leihbar_umschalten_teilt_die_zeile(seiten: TestClient, abgeglichen: dic
         " ganz-ausmusterung mit-antrag", " ganz-einfuehrung mit-antrag"]
     assert '<span class="schrift-ausmusterung durch">5</span></span>' in teile[2][1]
     assert '<span class="schrift-einfuehrung">5</span>' in teile[3][1]
+    # Die Jahrgangsliste: eine Zeile, das Fach ungefärbt (es wechselt nur
+    # „leihbar“), Teilzeilen nur am Häkchen mit ihren Jahreszahlen; das
+    # Leihbuch gilt dieses Schuljahr nicht mehr und ist grau. Beide Anträge
+    # sind offen: IServ ist noch richtig, gelb ist nichts.
+    jahrgang = _zeile_von(seiten.get("/buecherliste/jahrgang/5").text, DEUTSCH)
+    assert '<td data-wert="Deutsch">Deutsch</td>' in jahrgang
+    haekchen = re.findall(r'<div class="teilzeile([^"]*)" data-leihbar="(\d)">(.*?)</div>',
+                          jahrgang, re.S)
+    assert [(klasse, leihbar) for klasse, leihbar, _ in haekchen] == [
+        (" gilt-nicht mit-antrag", "0"), (" mit-antrag", "1")]
+    assert '<span class="zusatzzeile schrift-grau">bis ' in haekchen[0][2]
+    assert '<span class="zusatzzeile">ab ' in haekchen[1][2]
+    assert '<td data-wert="1" class="teilzeilen">' in jahrgang
+    assert "aufgabe-" not in jahrgang
     # Die Änderungsliste führt beides als Antrag.
     liste = seiten.get("/buecherliste/aenderungen").text
     assert liste.count(f'data-isbn="{DEUTSCH}"') == 2
