@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import math
 
 import pypdf
 import pytest
@@ -348,20 +349,21 @@ def test_leere_tabelle_teilt_die_breite_ein_sechstel_ein_drittel_die_haelfte():
 def test_das_kreuz_fuer_weitere_aenderungen_steht_buendig_unter_dem_text_des_oberen():
     """Drei Kästchen: die beiden äußeren (genehmigt / nicht genehmigt) sind
     Kreise, das mittlere ist ein Quadrat und beginnt, wo der Text des oberen
-    beginnt; die Zeilen folgen von oben nach unten, alle gleich groß."""
+    beginnt; die Zeilen folgen von oben nach unten. Das Quadrat hat die Fläche
+    eines Kreises und seine Mitte auf derselben Höhe wie in seiner Zeile."""
     from reportlab.pdfgen.canvas import Canvas
 
     block = L.ConfirmationBlock("Chemie", "Schuljahr 26/27", 3, 2)
     block.wrap(block.width, 10_000)
     canvas = Canvas(io.BytesIO())
-    # (Form, linke Kante, Oberkante, Breite) je Kästchen.
+    # (Form, linke Kante, Mitte in der Höhe, Breite) je Kästchen.
     kaesten: list[tuple[str, float, float, float]] = []
 
     def kreis(x, y, r, *args, **kwargs):
-        kaesten.append(("kreis", x - r, y + r, 2 * r))
+        kaesten.append(("kreis", x - r, y, 2 * r))
 
     def quadrat(x, y, w, h, *args, **kwargs):
-        kaesten.append(("quadrat", x, y + h, w))
+        kaesten.append(("quadrat", x, y + h / 2, w))
 
     canvas.circle = kreis  # type: ignore[method-assign]
     canvas.rect = quadrat  # type: ignore[method-assign]
@@ -371,4 +373,7 @@ def test_das_kreuz_fuer_weitere_aenderungen_steht_buendig_unter_dem_text_des_obe
     assert [(form, links) for form, links, _, _ in kaesten] \
         == [("kreis", 0), ("quadrat", einzug), ("kreis", 0)]
     assert kaesten[0][2] > kaesten[1][2] > kaesten[2][2]
-    assert {breite for *_, breite in kaesten} == {L.CHECKBOX_SIZE}
+    (_, _, _, kreis_d), (_, _, _, seite), _ = kaesten
+    assert kreis_d == L.CHECKBOX_SIZE == kaesten[2][3]
+    assert seite == pytest.approx(math.sqrt(math.pi / 4) * kreis_d)
+    assert seite < kreis_d

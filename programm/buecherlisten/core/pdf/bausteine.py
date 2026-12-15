@@ -5,6 +5,7 @@ importiert wird weiter über ``buecherlisten.core.layout``.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 
 from reportlab.lib import colors
@@ -225,7 +226,8 @@ class ConfirmationBlock(Flowable):
     weiteren Änderungen für spätere Schuljahre und Rücklagen. Unteres Kreuz:
     nicht genehmigt, die handschriftlichen Änderungen sind beantragt. Die beiden
     äußeren schließen sich aus und sind Kreise (eins von beiden), das innere ist
-    ein Zusatz zum oberen und bleibt ein Quadrat. Fett nur „Bücherliste
+    ein Zusatz zum oberen und bleibt ein Quadrat, so groß wie ein Kreis an
+    Fläche. Fett nur „Bücherliste
     <Fach>“, ISBN, Jahrgänge und Schuljahr im Einleitungssatz sowie
     „genehmigt“ bzw. „nicht … genehmigt“ in den Ankreuzzeilen (Vorgabe vom
     2026-12-11). Fließt normal im Textfluss
@@ -239,6 +241,9 @@ class ConfirmationBlock(Flowable):
     INTRO_GAP = CHECKBOX_ROW_GAP = SIGNATURE_GAP = CONFIRM_STYLE.leading / 2
     # Wo der Text einer Ankreuzzeile hinter ihrem Kästchen beginnt.
     TEXT_EINZUG = CHECKBOX_SIZE + 6
+    # Ein Kreis füllt sein Quadrat nur zu π/4: damit das Quadrat neben den
+    # Kreisen nicht größer wirkt, hat es dieselbe Fläche wie sie.
+    QUADRAT = CHECKBOX_SIZE * math.sqrt(math.pi) / 2
 
     def __init__(
         self, subject: str, schoolyear_name: str, book_count: int, grade_count: int | None = None, *,
@@ -353,12 +358,13 @@ class ConfirmationBlock(Flowable):
             # unter die Paragraph-Oberkante (rl_config
             # paraFontSizeHeightOffset=1, siehe Paragraph.drawPara).
             box_top = y - CONFIRM_STYLE.fontSize + CONFIRM_CAP_HEIGHT
+            # Beide Formen haben ihre Mitte auf derselben Höhe; der Kreis füllt
+            # CHECKBOX_SIZE aus, das kleinere Quadrat beginnt links am Einzug.
+            mitte = box_top - CHECKBOX_SIZE / 2
             if rund:
-                # Derselbe Platz wie das Quadrat: der Kreis füllt es aus.
-                halb = CHECKBOX_SIZE / 2
-                c.circle(einzug + halb, box_top - halb, halb)
+                c.circle(einzug + CHECKBOX_SIZE / 2, mitte, CHECKBOX_SIZE / 2)
             else:
-                c.rect(einzug, box_top - CHECKBOX_SIZE, CHECKBOX_SIZE, CHECKBOX_SIZE)
+                c.rect(einzug, mitte - self.QUADRAT / 2, self.QUADRAT, self.QUADRAT)
             par.drawOn(c, einzug + self.TEXT_EINZUG, y - par_h)
             y -= row_h + self.CHECKBOX_ROW_GAP
         self._sig_table.drawOn(c, 0, 0)
