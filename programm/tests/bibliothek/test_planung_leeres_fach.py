@@ -92,16 +92,16 @@ def test_die_zeile_ohne_isbn_ueberlebt_schreiben_und_lesen(tmp_path, stand):
     gelesen = lies_datei(pfad)
     assert gelesen.leere_faecher == (Fachzeile("Kunst", "ABC", date(2026, 9, 3)),)
     assert gelesen.planung == neu.planung
-    # In Excel: Fach und Bestätigung, ISBN und Jahrgang leer - an der Stelle des
-    # Fachs im Alphabet.
-    ws = load_workbook(pfad)["Fächer & Jahrgang"]
+    # In Excel: das Fach und seine Bestätigung auf „Fächer“, auf „Fächer &
+    # Jahrgang“ nur die Bücher.
+    wb = load_workbook(pfad)
+    assert [z.value for z in wb["Fächer & Jahrgang"]["B"][1:]] == ["Deutsch"]
+    ws = wb["Fächer"]
     kopf = [zelle.value for zelle in ws[1]]
     zeilen = [dict(zip(kopf, (zelle.value for zelle in zeile), strict=True))
               for zeile in ws.iter_rows(min_row=2)]
-    assert [z["Fach"] for z in zeilen] == ["Deutsch", "Kunst"]
-    kunst = zeilen[1]
-    assert (kunst["ISBN"], kunst["Jahrgang"]) == (None, None)
-    assert kunst["Fachlistenbestätigung Kürzel"] == "ABC"
+    assert [z["Fach"] for z in zeilen] == ["Kunst"]
+    assert zeilen[0]["Fachlistenbestätigung Kürzel"] == "ABC"
 
 
 def test_eine_zeile_ohne_isbn_aber_mit_jahrgang_ist_kein_fach(tmp_path, stand):

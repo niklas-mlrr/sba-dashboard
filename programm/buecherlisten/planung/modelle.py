@@ -546,14 +546,13 @@ class Ruecklage:
 
 @dataclass(frozen=True)
 class Fachzeile:
-    """Ein Fach ohne Buchreihe - eine Zeile auf ``Fächer & Jahrgang`` ohne ISBN
-    und ohne Jahrgang (Vorgabe vom 2026-12-05, „Fach hinzufügen“).
+    """Ein Fach ohne Buchreihe und die Bestätigung seiner leeren Liste.
 
-    Ein Fach gibt es sonst nur über seine Bücher. Ein neues Fach hat noch
-    keines; damit es trotzdem in der Datei steht, angezeigt und gedruckt
-    werden kann, steht es als eigene Zeile da. Sie trägt wie jede Zeile des
-    Fachs Kürzel und Datum der Fachlistenbestätigung - so lässt sich auch eine
-    leere Liste bestätigen oder auf Rückmeldung warten.
+    Ein Fach gibt es sonst nur über seine Bücher. Damit ein Fach ohne eines
+    angezeigt, gedruckt und bestätigt werden kann, trägt diese Zeile wie jede
+    Zeile eines Fachs Kürzel und Datum der Fachlistenbestätigung - so lässt
+    sich auch eine leere Liste bestätigen oder auf Rückmeldung warten. In der
+    Datei steht das Fach auf ``Fächer`` (``mappe.py``).
 
     Bekommt das Fach seine erste Buchreihe, fällt die Zeile weg
     (:class:`Buchplanung`): dann steht das Fach über seine Bücher in der Datei.
@@ -1011,6 +1010,30 @@ def fach_wartemarke(stand: Buchplanung, fach: str) -> tuple[str, date | None]:
     abgaben = [d for zeile in zeilen if (d := lies_datum(zeile.kuerzel)) is not None]
     gesendet = max((zeile.datum for zeile in zeilen if zeile.datum), default=None)
     return wartemarke(min(abgaben) if abgaben else None), gesendet
+
+
+def bestaetigung_der_liste(stand: Buchplanung, fach: str) -> tuple[str, date | None]:
+    """Was in der Datei für das Fach steht: Kürzel und Datum der Bestätigung,
+    die Wartemarke - oder nichts, wenn die Liste weder ganz bestätigt ist noch
+    ganz wartet.
+
+    Gespeichert wird die Bestätigung einmal je Fach (Blatt ``Fächer``), gerechnet
+    wird mit ihr je Zeile. Sind alle Zeilen bestätigt, aber mit verschiedenen
+    Kürzeln (aus der Zeit, als sie je Zeile in der Datei stand), gilt die
+    jüngste Bestätigung.
+    """
+    zeilen: list[Planungszeile | Fachzeile] = list(bestaetigungszeilen(stand, fach))
+    if not zeilen:
+        return "", None
+    if all(zeile.bestaetigt for zeile in zeilen):
+        kuerzel, datum = fach_bestaetigung(stand, fach)
+        if kuerzel:
+            return kuerzel, datum
+        juengste = max(zeilen, key=lambda zeile: zeile.datum or date.min)
+        return juengste.kuerzel, juengste.datum
+    if all(zeile.wartet for zeile in zeilen):
+        return fach_wartemarke(stand, fach)
+    return "", None
 
 
 def planungs_status(zeile: Planungszeile | None, schuljahr: str) -> str:

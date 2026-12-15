@@ -2764,20 +2764,18 @@ def test_gesendet_steht_wie_eine_bestaetigung_in_der_datei(
     seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
     _gesendet(einstellungen, ["Deutsch", "Latein"], date.today())
-    blatt = openpyxl.load_workbook(_datei(einstellungen))["Fächer & Jahrgang"]
+    # Einmal je Fach, auf „Fächer“ (die Fächer haben sonst nichts eingetragen).
+    blatt = openpyxl.load_workbook(_datei(einstellungen))["Fächer"]
     kopf = {zelle.value: zelle.column - 1 for zelle in blatt[1]}
-    zeilen = [[z.value for z in zeile] for zeile in blatt.iter_rows(min_row=2)]
+    zeilen = {z[kopf["Fach"]]: z for z in ([c.value for c in zeile]
+                                           for zeile in blatt.iter_rows(min_row=2))}
+    assert set(zeilen) == {"Deutsch", "Latein"}
     for fach in ("Deutsch", "Latein"):
-        werte = {(z[kopf["Fachlistenbestätigung Kürzel"]], z[kopf["Fachlistenbestätigung Datum"]])
-                 for z in zeilen if z[kopf["Fach"]] == fach}
+        kuerzel = zeilen[fach][kopf["Fachlistenbestätigung Kürzel"]]
+        datum = zeilen[fach][kopf["Fachlistenbestätigung Datum"]]
         # Kürzel: das Abgabedatum; Datum: der Tag des Drucks.
-        assert len(werte) == 1
-        (kuerzel, datum), = werte
         assert kuerzel == date.today().strftime("%d.%m.%Y")
         assert datum is not None and datum.date() == date.today()
-    # Andere Fächer bleiben unberührt.
-    assert {z[kopf["Fachlistenbestätigung Kürzel"]] for z in zeilen
-            if z[kopf["Fach"]] == "Erdkunde"} == {None}
 
 
 def test_die_seiten_zeigen_den_stand_mit_den_tagen(
@@ -2898,10 +2896,10 @@ def test_ein_neues_fach_steht_in_datei_uebersicht_und_eigener_seite(
     assert daten["fach"] == "Darstellendes Spiel"
     assert _fach_stand(daten, "Darstellendes Spiel")["status"] == "offen"
 
-    # In Excel: eine Zeile mit Fach, ohne ISBN und Jahrgang.
-    ws = openpyxl.load_workbook(_datei(einstellungen))["Fächer & Jahrgang"]
-    zeilen = [(z[0].value, z[1].value, z[2].value) for z in ws.iter_rows(min_row=2)]
-    assert (None, "Darstellendes Spiel", None) in zeilen
+    # In Excel: eine Zeile auf „Fächer“, auf „Fächer & Jahrgang“ keine.
+    wb = openpyxl.load_workbook(_datei(einstellungen))
+    assert [z.value for z in wb["Fächer"]["B"][1:]] == ["Darstellendes Spiel"]
+    assert "Darstellendes Spiel" not in [z.value for z in wb["Fächer & Jahrgang"]["B"]]
 
     uebersicht = seiten.get("/buecherliste/fach").text
     assert '<a href="/buecherliste/fach/Darstellendes%20Spiel">Darstellendes Spiel</a>' \

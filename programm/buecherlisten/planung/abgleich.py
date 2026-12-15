@@ -913,9 +913,9 @@ def fuege_fach_hinzu(
 ) -> Buchplanung:
     """Legt ein Fach ohne Buchreihe an - „Fach hinzufügen“ (Vorgabe vom 2026-12-05).
 
-    Es steht danach als eigene Zeile ohne ISBN und Jahrgang auf ``Fächer &
-    Jahrgang`` (:class:`~buecherlisten.planung.modelle.Fachzeile`) und
-    bekommt seine Buchreihen wie jedes andere Fach über „Buchreihe hinzufügen“.
+    Es steht danach auf ``Fächer``
+    (:class:`~buecherlisten.planung.modelle.Fachzeile`) und bekommt seine
+    Buchreihen wie jedes andere Fach über „Buchreihe hinzufügen“.
 
     Abgelehnt wird ein leerer Name, „(ohne Fach)“ und ein Fach, das es schon
     gibt - in der Datei oder unter ``vorhandene`` (die Fächer aus IServ).

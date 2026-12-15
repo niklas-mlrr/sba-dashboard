@@ -28,7 +28,7 @@ alles andere darunter.
 
 | Blatt | Schlüssel | eintragbar |
 | `Buchreihen` | ISBN | Bemerkung; Titel, Verlag, Neupreis, Leihpreis (das Soll, ohne Kommentar) |
-| `Fächer & Jahrgang` | (ISBN, Fach, Jahrgang, Einführung); ein Fach ohne Buchreihe: nur Fach (siehe „Ein Fach hinzufügen“) | leihbar, Einführung, Einführung Bemerkung, Ausmusterung nach Schuljahr, Ausmusterung Bemerkung, je Antrag Entscheidung/Signatur/Datum, Begründung, Fachlistenbestätigung Kürzel/Datum |
+| `Fächer & Jahrgang` | (ISBN, Fach, Jahrgang, Einführung) | leihbar, Einführung, Einführung Bemerkung, Ausmusterung nach Schuljahr, Ausmusterung Bemerkung, je Antrag Entscheidung/Signatur/Datum, Begründung, Fachlistenbestätigung Kürzel/Datum |
 | `Rücklage` | (ISBN, Fach) | Anzahl, Kürzel, Datum, Status, Signatur, Bemerkung |
 | `Fächer` | Fach | alles: Kürzel, Fach, Aufgabenfeld, Fachkonferenzleitung (Name, Kürzel), `Jg. 5` bis `Jg. 13`, Bemerkung (siehe „Fächer und Wahlregeln“) |
 | `Wahlregeln` | Regel | alles: Regel, Jahrgänge, Optionen, mindestens, höchstens, Bemerkung |
@@ -207,10 +207,14 @@ hat zwei Zeilen, nicht vier.
 
 ## Eine Fachliste ist ganz oder gar nicht bestätigt (oder wartet)
 
-Kürzel und Datum der Fachkonferenzleitung sind zwei Spalten auf
-`Fächer & Jahrgang`. Gesetzt und gelöscht werden sie aber immer für **alle**
-Zeilen des Fachs (Entscheidung 2026-10-30): „Liste bestätigen" schreibt sie in
-jede Zeile, „Bestätigung zurückziehen" löscht sie überall. Eine Liste kennt
+Kürzel und Datum der Fachkonferenzleitung sind zwei Spalten auf `Fächer`,
+einmal je Fach (seit 2026-12-15; bis dahin in jeder Zeile auf `Fächer &
+Jahrgang`). Gerechnet wird weiter je Zeile: beim Lesen trägt jede Zeile des
+Fachs den Wert vom Blatt `Fächer`, und gesetzt und gelöscht wird er immer für
+**alle** Zeilen des Fachs (Entscheidung 2026-10-30). Beim Schreiben steht dort,
+was für die ganze Liste gilt (`bestaetigung_der_liste`): die Bestätigung, wenn
+jede Zeile bestätigt ist, die Wartemarke, wenn jede wartet, sonst nichts. Eine
+Zeile auf `Fächer` dafür entsteht, wenn es sie noch nicht gibt. Eine Liste kennt
 genau vier Stände (`fach_status`):
 
 | Stand | wann |
@@ -225,8 +229,8 @@ genau vier Stände (`fach_status`):
 „Status: Auf Rücklauf(-datum) setzen“ im Druckmenü der Fächer (nur ohne
 IServ-Stand und nur mit „Genehmigungsaufforderung“) setzt die gedruckten
 Fächer auf diesen Stand (`sende_faecher`), nachdem das PDF erzeugt ist. Er ist
-**wie eine Bestätigung gespeichert**, in denselben zwei Spalten und in jeder
-Zeile des Fachs - nur mit anderem Inhalt:
+**wie eine Bestätigung gespeichert**, in denselben zwei Spalten auf `Fächer` -
+nur mit anderem Inhalt:
 
 | Spalte | Bestätigung | Warten auf Rücklauf |
 |--------|-------------|------------------------|
@@ -1100,14 +1104,13 @@ IServ mit), Groß- und Kleinschreibung zählt nicht (`fuege_fach_hinzu`).
 Danach geht die Seite zum neuen Fach, und dort kommen mit „Buchreihe
 hinzufügen“ die Bücher dazu. Ohne Planungsdatei ist der Knopf gesperrt.
 
-Ein Fach gibt es sonst nur über seine Bücher. Das neue steht deshalb als
-eigene Zeile auf `Fächer & Jahrgang`: Fach ausgefüllt, **ISBN und Jahrgang
-leer** (`Fachzeile`, `Buchplanung.leere_faecher`), und seit 2026-12-15 auch auf
-`Fächer` (siehe „Fächer und Wahlregeln“). Eine Zeile ohne ISBN, aber
-mit Jahrgang ist kein Fach und wird wie bisher übergangen. Die Zeile trägt
-Kürzel und Datum der Fachlistenbestätigung wie jede Zeile des Fachs; so lässt
-sich auch eine leere Liste bestätigen, zurückziehen und auf Rückmeldung setzen
-(`bestaetigungszeilen`).
+Ein Fach gibt es sonst nur über seine Bücher. Das neue steht deshalb auf
+`Fächer` (siehe „Fächer und Wahlregeln“), mit der Bestätigung seiner leeren
+Liste; so lässt sie sich bestätigen, zurückziehen und auf Rückmeldung setzen.
+Im Modell ist es eine `Fachzeile` (`Buchplanung.leere_faecher`,
+`bestaetigungszeilen`). Bis 2026-12-15 stand es als Zeile ohne ISBN und
+Jahrgang auf `Fächer & Jahrgang`; eine solche Zeile wird weiter gelesen. Eine
+Zeile ohne ISBN, aber mit Jahrgang ist kein Fach und wird übergangen.
 
 Mit der ersten Buchreihe fällt die Zeile weg: dann steht das Fach über deren
 Zeilen in der Datei. Die Bestätigung geht dabei nach denselben Regeln über wie
@@ -1187,13 +1190,10 @@ Blätter nach und nach ausfüllt, ist zwischendurch nie stimmig: ein Fach auf
 Wahlpflicht ohne Regel, ein Fach einer Regel, das dort nicht Wahlpflicht ist,
 ein Fach in zwei Regeln desselben Jahrgangs.
 
-**Fächer ohne Buch.** Seit diesen Blättern steht ein Fach ohne Buchreihe auf
-`Fächer`; seine Zeile auf `Fächer & Jahrgang` (siehe „Ein Fach hinzufügen“)
-bleibt, weil an ihr die Bestätigung der leeren Liste hängt. Beides hält
-`Buchplanung` zusammen: wer ein Fach nur auf `Fächer` einträgt, bekommt die
-Zeile dazu, und eine ältere Datei mit nur der Zeile bekommt das Fach auf
-`Fächer`. Ein Fach mit Buchreihe steht dort erst, wenn etwas zu ihm
-eingetragen ist.
+**Fächer ohne Buch** stehen nur auf `Fächer`; dort steht auch die
+Fachlistenbestätigung jedes Fachs (siehe „Eine Fachliste ist ganz oder gar
+nicht bestätigt“). Ein Fach mit Buchreihe steht dort, sobald etwas zu ihm
+eingetragen oder seine Liste bestätigt ist.
 
 **Bearbeiten** im Dashboard:
 

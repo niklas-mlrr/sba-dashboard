@@ -242,12 +242,23 @@ def test_ein_leeres_fach_steht_auf_beiden_blaettern(tmp_path, stand):
 
 
 def test_eine_aeltere_leere_fachzeile_kommt_auf_faecher(tmp_path, stand):
+    """Bis 2026-12-15 stand ein Fach ohne Buch als Zeile ohne ISBN auf „Fächer &
+    Jahrgang“, mit seiner Bestätigung."""
     pfad = tmp_path / "planung.xlsx"
-    schreibe_datei(pfad, fuege_fach_hinzu(stand, fach="Kunst"))
+    schreibe_datei(pfad, stand)
     wb = load_workbook(pfad)
     del wb["Fächer"]
+    ws = wb["Fächer & Jahrgang"]
+    ws.cell(1, ws.max_column + 1, "Fachlistenbestätigung Kürzel")
+    ws.append([None, "Kunst"] + [None] * (ws.max_column - 3) + ["ABC"])
     wb.save(pfad)
-    assert lies_datei(pfad).fachangaben == (Fachangabe("Kunst"),)
+    gelesen = lies_datei(pfad)
+    assert gelesen.fachangaben == (Fachangabe("Kunst"),)
+    assert gelesen.leere_faecher == (Fachzeile("Kunst", "ABC"),)
+    # Danach steht beides auf „Fächer“.
+    schreibe_datei(pfad, gelesen)
+    assert lies_datei(pfad).leere_faecher == (Fachzeile("Kunst", "ABC"),)
+    assert [z.value for z in load_workbook(pfad)["Fächer & Jahrgang"]["B"][1:]] == ["Religion"]
 
 
 def test_ein_fach_nur_auf_faecher_bekommt_eine_fachzeile(tmp_path, stand):
@@ -370,3 +381,33 @@ def test_das_kuerzel_eines_fachs_aendert_sich_in_seinen_regeln_mit(stand):
     neu = setze_fachangabe(mit, fach="Religion", angabe=Fachangabe("Religion", kuerzel="Rel"),
                            regeln=mit.wahlregeln)
     assert neu.wahlregeln[0].optionen == "Rel, WN"
+
+
+# ── Die Fachlistenbestätigung, einmal je Fach ───────────────────────────────
+
+
+def test_die_bestaetigung_steht_einmal_je_fach_auf_faecher(tmp_path, stand):
+    from dataclasses import replace
+
+    from buecherlisten.planung import bestaetigung_der_liste
+
+    bestaetigt, _ = bestaetige_fach(stand, fach="Religion", kuerzel="ABC",
+                                    datum=date(2026, 9, 3))
+    assert bestaetigung_der_liste(bestaetigt, "Religion") == ("ABC", date(2026, 9, 3))
+    pfad = tmp_path / "planung.xlsx"
+    schreibe_datei(pfad, bestaetigt)
+    # Religion hat sonst nichts auf „Fächer“: die Bestätigung bekommt eine Zeile.
+    gelesen = lies_datei(pfad)
+    assert gelesen.fachangaben == (Fachangabe("Religion"),)
+    assert gelesen.planungszeile(RELI, "Religion", 5).kuerzel == "ABC"
+    assert [z.value for z in load_workbook(pfad)["Fächer"]["B"][1:]] == ["Religion"]
+
+    # Aus der Zeit je Zeile: zwei Kürzel - es gilt die jüngste Bestätigung.
+    zweite = replace(bestaetigt.planung[0], jahrgang=6, kuerzel="XY", datum=date(2026, 10, 1))
+    gemischt = Buchplanung(**{**bestaetigt.__dict__,
+                              "planung": bestaetigt.planung + (zweite,)})
+    assert bestaetigung_der_liste(gemischt, "Religion") == ("XY", date(2026, 10, 1))
+    # Teils bestätigt: nichts.
+    offen = Buchplanung(**{**bestaetigt.__dict__, "planung": bestaetigt.planung + (
+        replace(zweite, kuerzel="", datum=None),)})
+    assert bestaetigung_der_liste(offen, "Religion") == ("", None)

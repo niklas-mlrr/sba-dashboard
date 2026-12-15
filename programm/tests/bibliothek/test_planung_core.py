@@ -11,7 +11,7 @@ Die beiden Fragen, an denen diese Datei hängt:
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -1462,12 +1462,21 @@ def test_eine_alte_datei_wird_mit_kuerzel_gelesen_und_bekommt_signatur(tmp_path,
     pfad = tmp_path / "Buchplanung.xlsx"
     schreibe_datei(pfad, stand)
     wb = load_workbook(pfad)
+    # Eine Datei von damals: ohne „Fächer“, die Bestätigung je Zeile unter
+    # „Kürzel“/„Datum“.
+    del wb["Fächer"]
     ws = wb["Fächer & Jahrgang"]
     alt = {"Antrag Ausmusterung Signatur": "Antrag Ausmusterung Kürzel",
-           "Antrag Einführung Signatur": "Antrag Einführung Kürzel",
-           "Fachlistenbestätigung Kürzel": "Kürzel", "Fachlistenbestätigung Datum": "Datum"}
+           "Antrag Einführung Signatur": "Antrag Einführung Kürzel"}
     for zelle in ws[1]:
         zelle.value = alt.get(zelle.value, zelle.value)
+    spalte = ws.max_column + 1
+    ws.cell(1, spalte, "Kürzel")
+    ws.cell(1, spalte + 1, "Datum")
+    for nummer in range(2, ws.max_row + 1):
+        if ws.cell(nummer, 2).value == "Deutsch":
+            ws.cell(nummer, spalte, "FK")
+            ws.cell(nummer, spalte + 1, date(2026, 10, 1))
     wb.save(pfad)
 
     gelesen = lies_datei(pfad)
@@ -1476,9 +1485,13 @@ def test_eine_alte_datei_wird_mit_kuerzel_gelesen_und_bekommt_signatur(tmp_path,
     assert (zeile.kuerzel, zeile.datum) == ("FK", date(2026, 10, 1))
 
     schreibe_datei(pfad, gelesen)
-    kopf = [z.value for z in load_workbook(pfad)["Fächer & Jahrgang"][1]]
+    wb = load_workbook(pfad)
+    kopf = [z.value for z in wb["Fächer & Jahrgang"][1]]
     assert "Antrag Ausmusterung Kürzel" not in kopf and "Kürzel" not in kopf
-    assert kopf[-2:] == ["Fachlistenbestätigung Kürzel", "Fachlistenbestätigung Datum"]
+    assert "Fachlistenbestätigung Kürzel" not in kopf
+    # Die Bestätigung steht jetzt einmal je Fach auf „Fächer“.
+    faecher = {z[1].value: (z[-2].value, z[-1].value) for z in wb["Fächer"].iter_rows(min_row=2)}
+    assert faecher["Deutsch"] == ("FK", datetime(2026, 10, 1))
     assert lies_datei(pfad).planungszeile(DEUTSCH, "Deutsch", 9) == zeile
 
 
@@ -1851,7 +1864,7 @@ def test_ein_datum_als_excel_zelle_im_kuerzel_gilt_als_abgabedatum(tmp_path, sta
     pfad = tmp_path / "Buchplanung.xlsx"
     schreibe_datei(pfad, _wartend(stand))
     wb = openpyxl.load_workbook(pfad)
-    blatt = wb["Fächer & Jahrgang"]
+    blatt = wb["Fächer"]
     kopf = {zelle.value: zelle.column for zelle in blatt[1]}
     for zeile in blatt.iter_rows(min_row=2):
         if zeile[kopf["Fach"] - 1].value == "Deutsch":

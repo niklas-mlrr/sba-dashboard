@@ -14,9 +14,7 @@ Blatt                   Schlüssel                   eintragbar
                                                     Schuljahr eine Bemerkung,
                                                     je Antrag Entscheidung,
                                                     Signatur, Datum,
-                                                    Begründung;
-                                                    Fachlistenbestätigung
-                                                    Kürzel und Datum
+                                                    Begründung
 ``Rücklage``            (ISBN, Fach)                Anzahl, Kürzel, Datum,
                                                     Status, Signatur,
                                                     Bemerkung
@@ -24,7 +22,9 @@ Blatt                   Schlüssel                   eintragbar
                                                     Aufgabenfeld,
                                                     Fachkonferenzleitung,
                                                     je Jahrgang der Status,
-                                                    Bemerkung
+                                                    Bemerkung,
+                                                    Fachlistenbestätigung
+                                                    Kürzel und Datum
 ``Wahlregeln``          Regel                       alles: Jahrgänge,
                                                     Optionen, mindestens,
                                                     höchstens, Bemerkung
@@ -39,18 +39,21 @@ Bis 2026-09-20 standen die Bücher dreimal in der Mappe, einmal je Achse
 (Verlag, Fach, Jahrgang), dazu ein eigenes Blatt für die Fachbestätigung. Die
 Titel stehen jetzt **einmal**, auf ``Buchreihen``; die beiden anderen Blätter
 tragen nur noch ihren Schlüssel und das, was dazu eingetragen wird. Die
-Bestätigung der Fachkonferenzleitung steht als Kürzel und Datum in der Zeile,
-die sie bestätigt (Spalten ``Fachlistenbestätigung Kürzel``/``… Datum``, bis
-2026-11-04 nur ``Kürzel``/``Datum``; ältere Dateien werden mit den alten
-Überschriften gelesen, ``_ALTE_KOEPFE``). Bis 2026-12-04 hatte jede Zeile eine
+Bestätigung der Fachkonferenzleitung steht seit 2026-12-15 einmal je Fach auf
+``Fächer`` (``Fachlistenbestätigung Kürzel``/``… Datum``) und gilt beim Lesen
+für jede Zeile des Fachs. Bis dahin stand sie in jeder Zeile auf ``Fächer &
+Jahrgang`` (bis 2026-11-04 unter ``Kürzel``/``Datum``); eine solche Datei wird
+so gelesen (``_ALTE_KOEPFE``), und beim nächsten Speichern zieht die
+Bestätigung um. Bis 2026-12-04 hatte jede Zeile eine
 Spalte ``Bemerkung`` am Ende; seither steht hinter Einführung und Ausmusterung
 je eine eigene (``Einführung Bemerkung``, ``Ausmusterung Bemerkung``). Eine
 ältere Datei wird gelesen, als stünde ihre Bemerkung bei der Einführung - hat
 die Zeile nur eine Ausmusterung, bei der (``_alte_bemerkung``).
 
-Ein Fach ohne Buchreihe („Fach hinzufügen“, seit 2026-12-05) steht auf
-``Fächer & Jahrgang`` als Zeile mit Fach, aber ohne ISBN und ohne Jahrgang;
-sie trägt nur die Fachlistenbestätigung (``Fachzeile``).
+Ein Fach ohne Buchreihe („Fach hinzufügen“) steht nur auf ``Fächer``. Bis
+2026-12-15 stand es auf ``Fächer & Jahrgang`` als Zeile mit Fach, aber ohne
+ISBN und ohne Jahrgang; eine solche Zeile wird weiter gelesen
+(``Fachzeile``).
 
 Unverändert gilt die Regel, die die Mappe widerspruchsfrei hält:
 
@@ -102,6 +105,7 @@ from .modelle import (
     Ruecklage,
     Verfuegbarkeit,
     Wahlregel,
+    bestaetigung_der_liste,
     zeitfolge,
 )
 
@@ -212,8 +216,6 @@ _SPALTEN: dict[str, tuple[tuple[str, float, bool], ...]] = {
         (f"{SPALTE_ANTRAG_AUSMUSTERUNG} {SIGNATUR}", 12, True),
         (f"{SPALTE_ANTRAG_AUSMUSTERUNG} Datum", 12, True),
         (SPALTE_BEGRUENDUNG_AUSMUSTERUNG, 30, True),
-        (SPALTE_BESTAETIGUNG_KUERZEL, 10, True),
-        (SPALTE_BESTAETIGUNG_DATUM, 12, True),
     ),
     BLATT_RUECKLAGE: (
         ("ISBN", 18, False),
@@ -234,6 +236,9 @@ _SPALTEN: dict[str, tuple[tuple[str, float, bool], ...]] = {
         (SPALTE_FKL_KUERZEL, 12, True),
         *((jahrgangsspalte(j), 12, True) for j in JAHRGAENGE),
         ("Bemerkung", 30, True),
+        # Die Freigabe der Fachliste, je Fach einmal (``bestaetigung_der_liste``).
+        (SPALTE_BESTAETIGUNG_KUERZEL, 12, True),
+        (SPALTE_BESTAETIGUNG_DATUM, 12, True),
     ),
     BLATT_WAHLREGELN: (
         ("Regel", 28, True),
@@ -407,9 +412,24 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
     mit_leihbar = SPALTE_LEIHBAR in _kopf(wb[BLATT_FACH_JAHRGANG])
     leihbar_alt = {_text(zeile.get("ISBN")): _ja(zeile.get(SPALTE_LEIHBAR)) for zeile in buch_roh}
 
+    fachangaben = _lies_fachangaben(wb)
+    # Steht die Bestätigung auf „Fächer“, gilt sie für jede Zeile des Fachs;
+    # sonst ist die Datei älter und trägt sie je Zeile.
+    je_fach = _lies_bestaetigungen(wb)
+
+    def bestaetigung(fach: str, zeile: dict[str, object]) -> tuple[str, date | None]:
+        if je_fach is not None:
+            return je_fach.get(fach.casefold(), ("", None))
+        return (_text(_wert(zeile, SPALTE_BESTAETIGUNG_KUERZEL)),
+                _datum(_wert(zeile, SPALTE_BESTAETIGUNG_DATUM)))
+
     kombinationen: dict[str, set[tuple[str, int]]] = {}
     planung: list[Planungszeile] = []
-    leere_faecher: list[Fachzeile] = []
+    # Ein Fach auf „Fächer“ ohne Buchreihe trägt dort die Bestätigung seiner
+    # leeren Liste; eines mit Buchreihe fällt in ``Buchplanung`` wieder weg.
+    leere_faecher: list[Fachzeile] = [
+        Fachzeile(angabe.fach, *bestaetigung(angabe.fach, {})) for angabe in fachangaben
+    ] if je_fach is not None else []
     gesehen: set[tuple[str, str, int, object]] = set()
     for zeile in planung_roh:
         isbn = _text(zeile.get("ISBN"))
@@ -417,14 +437,13 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
         jahrgang = _ganzzahl(zeile.get("Jahrgang"))
         if not isbn and jahrgang is None and _text(zeile.get("Jahrgang")) == "" \
                 and _text(zeile.get("Fach")):
-            # Ein Fach ohne Buchreihe („Fach hinzufügen“): nur der Name, dazu
-            # die Fachlistenbestätigung.
-            leere_faecher.append(Fachzeile(
-                fach=fach, kuerzel=_text(_wert(zeile, SPALTE_BESTAETIGUNG_KUERZEL)),
-                datum=_datum(_wert(zeile, SPALTE_BESTAETIGUNG_DATUM))))
+            # Ein Fach ohne Buchreihe in einer Datei, die es noch nicht auf
+            # „Fächer“ führt: nur der Name, dazu die Fachlistenbestätigung.
+            leere_faecher.append(Fachzeile(fach, *bestaetigung(fach, zeile)))
             continue
         if not isbn or jahrgang is None:
             continue
+        kuerzel, datum = bestaetigung(fach, zeile)
         eintrag = Planungszeile(
             isbn=isbn,
             fach=fach,
@@ -432,8 +451,8 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
             leihbar=_ja(zeile.get(SPALTE_LEIHBAR)) if mit_leihbar else leihbar_alt.get(isbn, False),
             eingefuehrt_ab=_text(zeile.get(SPALTE_EINFUEHRUNG)),
             ausgemustert_nach=_text(zeile.get(SPALTE_AUSMUSTERUNG)),
-            kuerzel=_text(_wert(zeile, SPALTE_BESTAETIGUNG_KUERZEL)),
-            datum=_datum(_wert(zeile, SPALTE_BESTAETIGUNG_DATUM)),
+            kuerzel=kuerzel,
+            datum=datum,
             **_lies_bemerkungen(zeile),
             antrag_einfuehrung=_lies_antrag(zeile, SPALTE_ANTRAG_EINFUEHRUNG),
             antrag_ausmusterung=_lies_antrag(zeile, SPALTE_ANTRAG_AUSMUSTERUNG),
@@ -503,8 +522,25 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
         schuljahr=schuljahr, vorjahr=vorjahr, stand=stand, buecher=buecher,
         bemerkungen=bemerkungen, planung=tuple(planung), ruecklagen=ruecklagen,
         leere_faecher=tuple(leere_faecher), verfuegbarkeiten=verfuegbarkeiten,
-        fachangaben=_lies_fachangaben(wb), wahlregeln=_lies_wahlregeln(wb),
+        fachangaben=fachangaben, wahlregeln=_lies_wahlregeln(wb),
     )
+
+
+def _lies_bestaetigungen(wb: Workbook) -> dict[str, tuple[str, date | None]] | None:
+    """Fach (klein) → Kürzel und Datum der Fachlistenbestätigung, vom Blatt ``Fächer``.
+
+    ``None``, wenn das Blatt die Spalten nicht hat: dann steht die Bestätigung
+    noch je Zeile auf ``Fächer & Jahrgang``.
+    """
+    if BLATT_FAECHER not in wb.sheetnames \
+            or SPALTE_BESTAETIGUNG_KUERZEL not in _kopf(wb[BLATT_FAECHER]):
+        return None
+    return {
+        " ".join(_text(zeile.get("Fach")).split()).casefold(): (
+            _text(zeile.get(SPALTE_BESTAETIGUNG_KUERZEL)),
+            _datum(zeile.get(SPALTE_BESTAETIGUNG_DATUM)))
+        for zeile in _zeilen(wb[BLATT_FAECHER]) if _text(zeile.get("Fach"))
+    }
 
 
 def _lies_fachangaben(wb: Workbook) -> tuple[Fachangabe, ...]:
@@ -716,26 +752,15 @@ def _planungszeilen(stand: Buchplanung) -> list[dict[str, object]]:
     """Jede Planungszeile eines Buchs der Datei - sortiert nach Fach, Jahrgang,
     Titel und, bei mehreren Zeilen eines Paars, nach der Einführung.
 
-    Ein Fach ohne Buchreihe steht als Zeile mit leerer ISBN und leerem
-    Jahrgang an seiner Stelle im Alphabet (:class:`Fachzeile`)."""
+    Ein Fach ohne Buchreihe steht nur auf ``Fächer``, und die
+    Fachlistenbestätigung steht dort einmal je Fach (:func:`_fachzeilen`)."""
     titel = {buch.isbn: buch.titel.casefold() for buch in stand.buecher}
     zeilen: list[dict[str, object]] = []
-    eintraege: list[Planungszeile | Fachzeile] = [
-        *(z for z in stand.planung if z.isbn in titel), *stand.leere_faecher]
 
-    def reihenfolge(z: Planungszeile | Fachzeile) -> tuple:
-        if isinstance(z, Fachzeile):
-            return (z.fach.casefold(), -1, "", "", (0, 0, ""))
+    def reihenfolge(z: Planungszeile) -> tuple:
         return (z.fach.casefold(), z.jahrgang, titel[z.isbn], z.isbn, zeitfolge(z))
 
-    for zeile in sorted(eintraege, key=reihenfolge):
-        if isinstance(zeile, Fachzeile):
-            zeilen.append({
-                "ISBN": "", "Fach": zeile.fach, "Jahrgang": None,
-                SPALTE_BESTAETIGUNG_KUERZEL: zeile.kuerzel,
-                SPALTE_BESTAETIGUNG_DATUM: zeile.datum,
-            })
-            continue
+    for zeile in sorted((z for z in stand.planung if z.isbn in titel), key=reihenfolge):
         zeilen.append({
             "ISBN": zeile.isbn,
             "Fach": zeile.fach,
@@ -749,8 +774,6 @@ def _planungszeilen(stand: Buchplanung) -> list[dict[str, object]]:
             SPALTE_BEMERKUNG_AUSMUSTERUNG: zeile.bemerkung_ausmusterung,
             **_schreibe_antrag(SPALTE_ANTRAG_AUSMUSTERUNG, zeile.antrag_ausmusterung),
             SPALTE_BEGRUENDUNG_AUSMUSTERUNG: zeile.begruendung_ausmusterung,
-            SPALTE_BESTAETIGUNG_KUERZEL: zeile.kuerzel,
-            SPALTE_BESTAETIGUNG_DATUM: zeile.datum,
         })
     return zeilen
 
@@ -780,9 +803,22 @@ def _ruecklagenzeilen(stand: Buchplanung) -> list[dict[str, object]]:
 
 
 def _fachzeilen(stand: Buchplanung) -> list[dict[str, object]]:
-    """Die Fächer in der Reihenfolge, in der sie eingetragen sind."""
-    return [
-        {
+    """Die Fächer in der Reihenfolge, in der sie eingetragen sind, je mit ihrer
+    Fachlistenbestätigung.
+
+    Ein bestätigtes oder wartendes Fach, zu dem sonst nichts eingetragen ist,
+    kommt alphabetisch dahinter: die Bestätigung braucht eine Zeile.
+    """
+    eingetragen = {angabe.fach.casefold() for angabe in stand.fachangaben}
+    angaben = list(stand.fachangaben) + [
+        Fachangabe(fach) for fach in stand.faecher
+        if fach != OHNE_FACH and fach.casefold() not in eingetragen
+        and bestaetigung_der_liste(stand, fach)[0]
+    ]
+    zeilen: list[dict[str, object]] = []
+    for angabe in angaben:
+        kuerzel, datum = bestaetigung_der_liste(stand, angabe.fach)
+        zeilen.append({
             "Kürzel": angabe.kuerzel,
             "Fach": angabe.fach,
             "Aufgabenfeld": angabe.aufgabenfeld,
@@ -790,9 +826,10 @@ def _fachzeilen(stand: Buchplanung) -> list[dict[str, object]]:
             SPALTE_FKL_KUERZEL: angabe.fkl_kuerzel,
             **{jahrgangsspalte(j): s for j, s in zip(JAHRGAENGE, angabe.status, strict=True)},
             "Bemerkung": angabe.bemerkung,
-        }
-        for angabe in stand.fachangaben
-    ]
+            SPALTE_BESTAETIGUNG_KUERZEL: kuerzel,
+            SPALTE_BESTAETIGUNG_DATUM: datum,
+        })
+    return zeilen
 
 
 def _regelzeilen(stand: Buchplanung) -> list[dict[str, object]]:
@@ -882,7 +919,8 @@ def _schreibe_info(ws: Worksheet, stand: Buchplanung) -> None:
                         "Fachkonferenzleitung und je Jahrgang Pflicht, Wahlpflicht oder "
                         "Freiwillig; leer heißt: in diesem Schuljahr nicht unterrichtet. "
                         "Wahlpflicht braucht eine Wahlregel, Freiwillig nicht - ein Jahrgang "
-                        "mit einem freiwilligen Fach wird individuell ausgeliehen.")
+                        "mit einem freiwilligen Fach wird individuell ausgeliehen. Dort "
+                        "steht auch die Fachlistenbestätigung, einmal je Fach.")
     zeile(13, "Wahlregeln", "Optionen durch Komma getrennt, die Fächer einer Option mit + "
                             "oder & verbunden, je über ihr Kürzel (etwa „Fr, La, GE + DS“). "
                             "„mindestens“ und „höchstens“ zählen Optionen; „höchstens“ leer "
