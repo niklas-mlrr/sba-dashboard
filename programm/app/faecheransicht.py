@@ -21,7 +21,7 @@ Freiwillig.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 from buecherlisten.core.erzeugen import Zuordnungen
@@ -40,14 +40,40 @@ from buecherlisten.planung import (
 )
 from buecherlisten.planung.faecher import STATUS_KURZ, fehler, hinweise, isbn_schluessel
 
-from .buecherlisten import Liste
+from .buecherlisten import Buch, Liste, Option
 
 _RANG = {PFLICHT: 3, WAHLPFLICHT: 2, FREIWILLIG: 1}
 # So heißen in IServ das Grundpaket und seine eine Option.
 _OHNE_TITEL = {"", "default"}
 
 
-def vorschlag_aus_iserv(listen: Iterable[Liste]) -> dict[str, dict[int, str]]:
+# Die Fächer eines Buchs in einem Jahrgang. IServ kennt sie nur an der
+# Buchreihe; beim Anlegen sagt die Auswahl Fach × Jahrgang, was wo gilt.
+FaecherVon = Callable[[Buch, int], Iterable[str]]
+
+
+def _faecher_der_reihe(buch: Buch, jahrgang: int) -> Iterable[str]:
+    return buch.faecher
+
+
+def _fachname(text: str) -> str:
+    name = " ".join(text.split())
+    return "" if name == OHNE_FACH else name
+
+
+def _faecher_der_option(option: Option, jahrgang: int, faecher_von: FaecherVon,
+                        wahlbereich: bool) -> frozenset[str]:
+    """Die Fächer einer Option; ohne Fach an einem Buch der Titel der Option
+    („Werte & Normen“) - außer im Grundpaket und bei einer Option ohne Titel."""
+    faecher = {name for buch in option.buecher for fach in faecher_von(buch, jahrgang)
+               if (name := _fachname(fach))}
+    if not faecher and wahlbereich and option.titel.strip().casefold() not in _OHNE_TITEL:
+        faecher = {_fachname(option.titel)} - {""}
+    return frozenset(faecher)
+
+
+def vorschlag_aus_iserv(listen: Iterable[Liste], faecher_von: FaecherVon = _faecher_der_reihe,
+                        ) -> dict[str, dict[int, str]]:
     """Fach → {Jahrgang: Status}, aus den Jahrgangslisten.
 
     Jeder Jahrgang, den IServ führt; das Menü belegt davon die Spalten vor,
@@ -56,8 +82,8 @@ def vorschlag_aus_iserv(listen: Iterable[Liste]) -> dict[str, dict[int, str]]:
     je_fach: dict[str, dict[int, str]] = {}
 
     def setze(fach: str, jahrgang: int, status: str) -> None:
-        name = " ".join(fach.split())
-        if not name or name == OHNE_FACH:
+        name = _fachname(fach)
+        if not name:
             return
         bisher = je_fach.setdefault(name, {}).get(jahrgang, "")
         if _RANG[status] > _RANG.get(bisher, 0):
@@ -69,17 +95,14 @@ def vorschlag_aus_iserv(listen: Iterable[Liste]) -> dict[str, dict[int, str]]:
             continue
         if not liste.paket:
             for buch in liste.alle_buecher:
-                for fach in buch.faecher:
+                for fach in faecher_von(buch, jahrgang):
                     setze(fach, jahrgang, FREIWILLIG)
             continue
         for bereich in liste.bereiche:
             status = PFLICHT if bereich.grundpaket else WAHLPFLICHT
             for option in bereich.optionen:
-                faecher = {fach for buch in option.buecher for fach in buch.faecher}
-                if not faecher and not bereich.grundpaket \
-                        and option.titel.strip().casefold() not in _OHNE_TITEL:
-                    faecher = {option.titel}
-                for fach in faecher:
+                for fach in _faecher_der_option(option, jahrgang, faecher_von,
+                                                not bereich.grundpaket):
                     setze(fach, jahrgang, status)
     return {
         fach: dict(sorted(je_jahrgang.items()))
@@ -90,7 +113,7 @@ def vorschlag_aus_iserv(listen: Iterable[Liste]) -> dict[str, dict[int, str]]:
 def _zeile(angabe: Fachangabe, mit_buch: bool) -> dict[str, Any]:
     return {
         "fach": angabe.fach, "kuerzel": angabe.kuerzel, "aufgabenfeld": angabe.aufgabenfeld,
-        "fkl_name": angabe.fkl_name, "fkl_kuerzel": angabe.fkl_kuerzel,
+        "fkl_kuerzel": angabe.fkl_kuerzel,
         "status": dict(angabe.status), "bemerkung": angabe.bemerkung,
         # Ein Fach mit Buchreihe lässt sich nicht entfernen, nur leeren.
         "mit_buch": mit_buch,
@@ -204,20 +227,15 @@ def fachkontext(stand: Buchplanung | None, fach: str,
 def zuordnungen_aus(stand: Buchplanung | None) -> Zuordnungen:
     """Fachkonferenzleitung und Aufgabenfeld aus dem Blatt ``Fächer``, für die Fach-PDFs.
 
-    Ohne Namen der Leitung steht ihr Kürzel an seiner Stelle. Ein
+    Die Datei kennt von der Leitung nur das Kürzel; der Druck schlägt zum
+    Namen das Kürzel nach (``kollegium``), hier steht es für beides. Ein
     Aufgabenfeld „A“ heißt „Aufgabenfeld A“ (:func:`aufgabenfelder`).
     """
     if stand is None:
         return Zuordnungen()
-    fkl: dict[str, str] = {}
-    kollegium: dict[str, str] = {}
-    for angabe in stand.fachangaben:
-        leitung = angabe.fkl_name or angabe.fkl_kuerzel
-        if leitung:
-            fkl[angabe.fach] = leitung
-            if angabe.fkl_kuerzel:
-                kollegium[leitung] = angabe.fkl_kuerzel
-    return Zuordnungen(fkl=fkl, kollegium=kollegium, aufgabenfeld=aufgabenfelder(stand))
+    fkl = {a.fach: a.fkl_kuerzel for a in stand.fachangaben if a.fkl_kuerzel}
+    return Zuordnungen(fkl=fkl, kollegium={k: k for k in fkl.values()},
+                       aufgabenfeld=aufgabenfelder(stand))
 
 
 def aufgabenfelder(stand: Buchplanung | None) -> dict[str, str]:

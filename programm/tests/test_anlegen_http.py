@@ -38,13 +38,25 @@ def _anlegen(seiten: TestClient, schuljahr: str, weg: str, **mehr) -> dict:
     return antwort.json()
 
 
+def ausgefuellt(vorschlag: dict) -> list[dict]:
+    """Die vorgeschlagenen Fächer, mit Kürzel und Kürzel der Leitung, wo sie fehlen."""
+    return [{**zeile, "kuerzel": zeile["kuerzel"] or f"K{nummer}",
+             "fkl_kuerzel": zeile["fkl_kuerzel"] or "Bsp"}
+            for nummer, zeile in enumerate(vorschlag["zeilen"])]
+
+
 def _anlegen_wie_vorgeschlagen(seiten: TestClient, schuljahr: str, weg: str) -> dict:
-    """Anlegen; fragt der Server nach Fach und Jahrgang, gilt die Vorauswahl."""
+    """Anlegen; fragt der Server nach Fach und Jahrgang, gilt die Vorauswahl, und
+    Fächer und Regeln wie vorgeschlagen, mit erfundenen Kürzeln."""
     antwort = _anlegen(seiten, schuljahr, weg)
     if "token" not in antwort:
         return antwort
-    return _anlegen(seiten, schuljahr, weg, token=antwort["token"],
-                    auswahl={b["isbn"]: b["vorauswahl"] for b in antwort["auswahl"]})
+    auswahl = {b["isbn"]: b["vorauswahl"] for b in antwort["auswahl"]}
+    if "vorschlag" not in antwort:
+        antwort = _anlegen(seiten, schuljahr, weg, token=antwort["token"], auswahl=auswahl)
+    return _anlegen(seiten, schuljahr, weg, token=antwort["token"], auswahl=auswahl,
+                    faecher=ausgefuellt(antwort["vorschlag"]),
+                    regeln=antwort["vorschlag"]["regeln"])
 
 
 def _waehle(seiten: TestClient, kennung: str) -> None:
@@ -167,10 +179,116 @@ def test_mehrere_faecher_in_mehreren_jahrgaengen_fragen_nach(
     assert falsch.status_code == 400
     assert "Jahrgang 6" in falsch.json()["fehler"]
 
-    antwort = _anlegen(seiten, "2026/2027", "iserv", token=frage["token"],
-                       auswahl={TERRA: [["Erdkunde", 5], ["Politik", 6]]})
+    auswahl = {TERRA: [["Erdkunde", 5], ["Politik", 6]]}
+    schritt = _anlegen(seiten, "2026/2027", "iserv", token=frage["token"], auswahl=auswahl)
+    # Die Fächer zeigen die Auswahl: Erdkunde nur in 5, Politik nur in 6.
+    status = {z["fach"]: z["status"] for z in schritt["vorschlag"]["zeilen"]}
+    assert status["Erdkunde"] == {"5": "Freiwillig"}
+    assert status["Politik"] == {"6": "Freiwillig"}
+    antwort = _anlegen(seiten, "2026/2027", "iserv", token=frage["token"], auswahl=auswahl,
+                       faecher=ausgefuellt(schritt["vorschlag"]), regeln=[])
     assert _zeilen(antwort, TERRA) == [("Erdkunde", 5, True, "vor 2026/2027", ""),
                                        ("Politik", 6, True, "2026/2027", "")]
+
+
+def _mit_paketlisten(monkeypatch: pytest.MonkeyPatch, wahlbereich: dict) -> list[int]:
+    """2026/2027 als Paketlisten: Jahrgang 5 mit Deutsch im Grundpaket und
+    ``wahlbereich``. Gibt die Listen zurück, die IServ liefert, je Abruf einmal."""
+    klasse = type(FakeClient.schoolyears)
+    abgerufen: list[int] = []
+    roh = klasse.get_booklist
+
+    def get_booklists(self: object, schoolyear_id: str) -> list[dict]:
+        # Keinen Rückblick: das Vorjahr hat keine Listen.
+        return [{"id": 105, "grade": 5, "package": True}] if schoolyear_id == "2026/2027" else []
+
+    def get_booklist(self: object, schoolyear_id: str, booklist_id: int) -> dict:
+        abgerufen.append(booklist_id)
+        liste = roh(self, schoolyear_id, booklist_id)
+        return {"sections": [{"title": "default", "options": [
+            {"title": "default", "items": liste["sections"][0]["options"][0]["items"]}]},
+            wahlbereich]}
+
+    monkeypatch.setitem(_BUECHER, "2026/2027", {5: _BUECHER["2026/2027"][5]})
+    # An der Klasse, nicht an der Instanz: sonst bliebe nach dem Test eine
+    # gebundene Methode an ihr, und spätere Tests patchten die Klasse vergebens.
+    monkeypatch.setattr(klasse, "get_booklists", get_booklists)
+    monkeypatch.setattr(klasse, "get_booklist", get_booklist)
+    return abgerufen
+
+
+def _option(titel: str, isbn: str, fach: str) -> dict:
+    return {"title": titel, "items": [{"borrowable": True, "series": isbn, "series_data": {
+        "isbn": isbn, "title": titel, "subjectsFlat": [fach], "publisher": "Klett"}}]}
+
+
+RELI = "9783120066088"
+PHILO = "9783661211015"
+
+
+def test_aus_iserv_kommen_faecher_und_wahlregeln_mit(
+    seiten: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    abgerufen = _mit_paketlisten(monkeypatch, {"title": "Religion", "options": [
+        _option("Religion", RELI, "Religion"), {"title": "Werte und Normen", "items": []}]})
+    schritt = _anlegen(seiten, "2026/2027", "iserv")
+    # Rückblick und Wahlbereiche lesen dieselbe Liste: IServ wird einmal gefragt.
+    assert abgerufen == [105]
+    assert schritt["auswahl"] == [] and 'data-teile=' in schritt["faecher"]
+    vorschlag = schritt["vorschlag"]
+    assert vorschlag["jahrgaenge"] == [5]
+    assert {z["fach"]: z["status"] for z in vorschlag["zeilen"]} == {
+        "Deutsch": {"5": "Pflicht"}, "Latein": {"5": "Pflicht"},
+        "Religion": {"5": "Wahlpflicht"}, "Werte und Normen": {"5": "Wahlpflicht"}}
+    assert [(r["name"], r["jahrgaenge"], r["optionen"]) for r in vorschlag["regeln"]] == [
+        ("Religion", "5", "Religion, Werte und Normen")]
+    koerper = {"token": schritt["token"], "auswahl": {}}
+
+    # Ohne Kürzel wird nichts geschrieben.
+    ohne = seiten.post("/api/buchplanung/anlegen", json={
+        "schuljahr": "2026/2027", "weg": "iserv", **koerper, "faecher": vorschlag["zeilen"],
+        "regeln": vorschlag["regeln"]})
+    assert ohne.status_code == 400
+    assert ohne.json()["fehler"].startswith("Es fehlt das Kürzel bei Deutsch, Latein, ")
+
+    faecher = [{**z, "kuerzel": z["fach"][:2], "fkl_kuerzel": "Bsp"} for z in vorschlag["zeilen"]]
+    # Die Regel nennt die Fächer noch über ihre Namen: so passt sie zu keinem Kürzel.
+    falsch = seiten.post("/api/buchplanung/anlegen", json={
+        "schuljahr": "2026/2027", "weg": "iserv", **koerper, "faecher": faecher,
+        "regeln": vorschlag["regeln"]})
+    assert falsch.status_code == 400 and "bei keinem Fach" in falsch.json()["fehler"]
+
+    regeln = [{**vorschlag["regeln"][0], "optionen": "Re, We"}]
+    antwort = _anlegen(seiten, "2026/2027", "iserv", **koerper, faecher=faecher, regeln=regeln)
+    assert antwort["planung"]["schuljahr"] == "2026/2027"
+    seite = seiten.get("/buecherliste/fach").text
+    assert 'value="Re, We"' in seite and 'value="Bsp"' in seite
+
+
+def test_ein_unklarer_wahlbereich_braucht_eine_regel_von_hand(
+    seiten: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mit_paketlisten(monkeypatch, {"title": "Religion", "options": [
+        _option("Religion A", RELI, "Religion"), _option("Religion B", PHILO, "Religion"),
+        {"title": "Werte und Normen", "items": []}]})
+    schritt = _anlegen(seiten, "2026/2027", "iserv")
+    vorschlag = schritt["vorschlag"]
+    assert vorschlag["regeln"] == []
+    assert vorschlag["offen"] == [
+        "Jahrgang 5, Wahlbereich „Religion“: Religion A (Religion); Religion B (Religion); "
+        "Werte und Normen (Werte und Normen) - daraus ließ sich keine Regel ablesen. Bitte "
+        "von Hand eintragen."]
+    assert "Nicht aus IServ übernommen" in schritt["faecher"]
+    faecher = [{**z, "kuerzel": z["fach"][:2], "fkl_kuerzel": "Bsp"} for z in vorschlag["zeilen"]]
+    koerper = {"schuljahr": "2026/2027", "weg": "iserv", "token": schritt["token"],
+               "auswahl": {}, "faecher": faecher}
+    ohne = seiten.post("/api/buchplanung/anlegen", json={**koerper, "regeln": []})
+    assert ohne.status_code == 400
+    assert "Wahlpflicht, aber keine Wahlregel" in ohne.json()["fehler"]
+    antwort = _anlegen(seiten, **koerper, regeln=[
+        {"name": "Religion", "jahrgaenge": "5", "optionen": f"{RELI}, {PHILO}, We",
+         "mindestens": 1, "hoechstens": 1}])
+    assert antwort["planung"]["schuljahr"] == "2026/2027"
 
 
 def test_ein_unbekanntes_token_faengt_von_vorn_an(seiten: TestClient) -> None:
@@ -190,7 +308,7 @@ def test_das_naechste_schuljahr_aus_den_listen_des_vorjahrs(seiten: TestClient) 
     assert "(Schuljahr noch nicht angelegt)" in leer
     assert 'value="iserv" disabled' in leer
 
-    antwort = _anlegen(seiten, "2027/2028", "iserv_vorjahr")
+    antwort = _anlegen_wie_vorgeschlagen(seiten, "2027/2028", "iserv_vorjahr")
     assert antwort["planung"]["schuljahr"] == "2027/2028"
     assert _zeilen(antwort, TERRA) == [("Erdkunde", 6, True, "2026/2027", ""),
                                        ("Politik", 6, True, "2026/2027", "")]
@@ -200,7 +318,7 @@ def test_das_naechste_schuljahr_aus_den_listen_des_vorjahrs(seiten: TestClient) 
 
 def test_ohne_iserv_zeigen_die_seiten_die_datei_ohne_vergleich(seiten: TestClient) -> None:
     _waehle(seiten, "2027/2028")
-    _anlegen(seiten, "2027/2028", "iserv_vorjahr")
+    _anlegen_wie_vorgeschlagen(seiten, "2027/2028", "iserv_vorjahr")
     fach = seiten.get("/buecherliste/fach/Deutsch").text
     assert "Deutschbuch 5" in fach
     assert "nicht in IServ" not in fach

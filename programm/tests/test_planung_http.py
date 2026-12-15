@@ -3281,8 +3281,8 @@ def test_faecher_bearbeiten_schreibt_beide_blaetter(
     seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
     antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
-        {"fach": "Deutsch", "kuerzel": "De", "aufgabenfeld": "A", "fkl_name": "Anna Beispiel",
-         "fkl_kuerzel": "Bsp", "status": _jg("Pflicht", 5, 13)},
+        {"fach": "Deutsch", "kuerzel": "De", "aufgabenfeld": "A", "fkl_kuerzel": "Bsp",
+         "status": _jg("Pflicht", 5, 13)},
         {"fach": "Religion", "kuerzel": "Re", "status": _jg("Wahlpflicht", 5, 10)},
         {"fach": "Werte und Normen", "kuerzel": "WN", "status": _jg("Wahlpflicht", 5, 10)},
     ], [_RELI_REGEL])
@@ -3297,7 +3297,7 @@ def test_faecher_bearbeiten_schreibt_beide_blaetter(
     seite = seiten.get("/buecherliste/fach").text
     assert 'data-menue="faecher-menue"' in seite
     assert 'id="faecher-menue"' in seite
-    assert 'value="Anna Beispiel"' in seite
+    assert 'value="Bsp"' in seite
     assert 'value="Re, WN"' in seite
 
 

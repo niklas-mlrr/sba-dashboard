@@ -81,6 +81,8 @@ from buecherlisten.planung import (
 from buecherlisten.planung.laden import AusleiheClient
 
 from .ablage import Datei, buchplanung_datei
+from .anlegevorschlag import anlegekontext, fehlende_angaben
+from .buecherlisten import Liste, lade_buecherlisten
 from .excel import (
     Dateizustand,
     ExcelFehlt,
@@ -252,7 +254,9 @@ class Vorschau:
     """Was für die Wege 2 und 3 aus IServ geholt wurde - bis die Auswahl kommt.
 
     ``kandidaten`` sind alle Bücher der neuen Datei; gefragt wird nach denen
-    mit ``braucht_auswahl``.
+    mit ``braucht_auswahl``. ``listen`` sind die Jahrgangslisten, aus denen
+    die Datei entsteht, samt Grundpaket und Wahlbereichen: aus ihnen kommen
+    die Vorschläge für ``Fächer`` und ``Wahlregeln`` (``app/anlegevorschlag.py``).
     """
 
     schuljahr: str
@@ -260,6 +264,7 @@ class Vorschau:
     verlauf: tuple[Jahresstand, ...]
     kandidaten: tuple[Kandidat, ...]
     vorjahresplanung: Buchplanung | None
+    listen: tuple[Liste, ...] = ()
 
     @property
     def fragen(self) -> tuple[Kandidat, ...]:
@@ -279,7 +284,8 @@ def lade_vorschau(client: AusleiheClient, einstellungen: Einstellungen, schuljah
         vorjahr = vorjahr_kennung(schuljahr)
     except UnbekanntesSchuljahr as exc:
         raise UngueltigeAenderung(str(exc)) from exc
-    verlauf = lade_verlauf(lambda kennung: jahresstand(client, kennung),
+    gemerkt = _GemerkterClient(client)
+    verlauf = lade_verlauf(lambda kennung: jahresstand(gemerkt, kennung),
                            frueheste_kennungen(basis, bekannte))
     if not verlauf:
         raise UngueltigeAenderung(
@@ -294,19 +300,82 @@ def lade_vorschau(client: AusleiheClient, einstellungen: Einstellungen, schuljah
     return Vorschau(schuljahr=schuljahr, weg=weg, verlauf=verlauf,
                     kandidaten=kandidaten(verlauf, mit_ausmusterungen=weg == WEG_ISERV,
                                           vorjahresplanung=vorjahresplanung),
-                    vorjahresplanung=vorjahresplanung)
+                    vorjahresplanung=vorjahresplanung,
+                    listen=lade_buecherlisten(gemerkt, schuljahr_id=basis).listen)
+
+
+class _GemerkteSchuljahre:
+    """Die Schuljahre eines Clients; die Bücherlisten je nur einmal geholt."""
+
+    def __init__(self, schuljahre: Any) -> None:
+        self._schuljahre = schuljahre
+        self._gemerkt: dict[tuple[Any, ...], Any] = {}
+
+    def _einmal(self, name: str, *argumente: Any) -> Any:
+        schluessel = (name, *argumente)
+        if schluessel not in self._gemerkt:
+            self._gemerkt[schluessel] = getattr(self._schuljahre, name)(*argumente)
+        return self._gemerkt[schluessel]
+
+    def get_current(self) -> dict:
+        return self._schuljahre.get_current()
+
+    def get_by_id(self, schoolyear_id: str) -> dict:
+        return self._einmal("get_by_id", schoolyear_id)
+
+    def get_booklists(self, schoolyear_id: str) -> list[dict]:
+        return self._einmal("get_booklists", schoolyear_id)
+
+    def get_booklist(self, schoolyear_id: str, booklist_id: int) -> dict:
+        return self._einmal("get_booklist", schoolyear_id, booklist_id)
+
+
+class _GemerkterClient:
+    """Für das Anlegen: Rückblick und Wahlbereiche lesen dieselben Listen,
+    IServ wird je Liste einmal gefragt."""
+
+    def __init__(self, client: AusleiheClient) -> None:
+        self.schoolyears = _GemerkteSchuljahre(client.schoolyears)
+
+
+def _geplant(vorschau: Vorschau, auswahl: Mapping[str, Sequence[tuple[str, int]]],
+             heute: date) -> Buchplanung:
+    try:
+        return plane_aus_iserv(
+            vorschau.verlauf, schuljahr=vorschau.schuljahr,
+            mit_ausmusterungen=vorschau.weg == WEG_ISERV, auswahl=auswahl,
+            heute=heute, vorjahresplanung=vorschau.vorjahresplanung)
+    except UngueltigeAuswahl as exc:
+        raise UngueltigeAenderung(str(exc)) from exc
+
+
+def faecher_zum_anlegen(vorschau: Vorschau,
+                        auswahl: Mapping[str, Sequence[tuple[str, int]]]) -> dict[str, Any]:
+    """Weg 2 und 3, zweiter Teil: mit der Auswahl von Fach und Jahrgang die
+    Vorschläge für ``Fächer`` und ``Wahlregeln`` (``anlegekontext``)."""
+    return anlegekontext(vorschau.listen, _geplant(vorschau, auswahl, date.today()),
+                         vorschau.vorjahresplanung)
 
 
 def lege_aus_iserv_an(einstellungen: Einstellungen, vorschau: Vorschau,
                       auswahl: Mapping[str, Sequence[tuple[str, int]]],
+                      angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
                       heute: date | None = None) -> Stand:
-    """Weg 2 und 3, zweiter Teil: mit der Auswahl von Fach und Jahrgang schreiben."""
+    """Weg 2 und 3, dritter Teil: mit Auswahl, Fächern und Wahlregeln schreiben.
+
+    Jedes vorgeschlagene Fach braucht sein Kürzel und das der
+    Fachkonferenzleitung; Fächer und Regeln müssen zusammen stimmen wie in
+    „Fächer bearbeiten“ (``setze_faecher``). Sonst wird nichts geschrieben.
+    """
+    stand = _geplant(vorschau, auswahl, heute or date.today())
+    kontext = anlegekontext(vorschau.listen, stand, vorschau.vorjahresplanung)
+    fehlt = fehlende_angaben([zeile["fach"] for zeile in kontext["zeilen"]], angaben)
+    if fehlt:
+        raise UngueltigeAenderung(" ".join(fehlt))
     try:
-        stand = plane_aus_iserv(
-            vorschau.verlauf, schuljahr=vorschau.schuljahr,
-            mit_ausmusterungen=vorschau.weg == WEG_ISERV, auswahl=auswahl,
-            heute=heute or date.today(), vorjahresplanung=vorschau.vorjahresplanung)
-    except UngueltigeAuswahl as exc:
+        stand = setze_faecher(stand, angaben=angaben, regeln=regeln,
+                              jahrgaenge=kontext["jahrgaenge"])
+    except UngueltigeEingabe as exc:
         raise UngueltigeAenderung(str(exc)) from exc
     return _neue_datei(einstellungen, stand)
 

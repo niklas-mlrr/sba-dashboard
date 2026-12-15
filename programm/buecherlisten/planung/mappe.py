@@ -20,7 +20,8 @@ Blatt                   Schlüssel                   eintragbar
                                                     Bemerkung
 ``Fächer``              Fach                        alles: Kürzel,
                                                     Aufgabenfeld,
-                                                    Fachkonferenzleitung,
+                                                    Kürzel der Fach-
+                                                    konferenzleitung,
                                                     je Jahrgang der Status,
                                                     Bemerkung,
                                                     Fachlistenbestätigung
@@ -33,7 +34,9 @@ Blatt                   Schlüssel                   eintragbar
 
 ``Fächer`` und ``Wahlregeln`` (seit 2026-12-15, ``faecher.py``) werden von
 Hand ausgefüllt und fehlen in älteren Dateien; dann sind sie leer und kommen
-beim nächsten Speichern dazu.
+beim nächsten Speichern dazu. Die Spalte ``Fachkonferenzleitung`` (der Name)
+wird nicht mehr gelesen und fällt beim nächsten Schreiben weg: es genügt das
+Kürzel.
 
 Bis 2026-09-20 standen die Bücher dreimal in der Mappe, einmal je Achse
 (Verlag, Fach, Jahrgang), dazu ein eigenes Blatt für die Fachbestätigung. Die
@@ -167,7 +170,6 @@ SIGNATUR = "Signatur"
 # Was in „Liste bestätigen“ eingegeben wird (bis 2026-11-04 „Kürzel“/„Datum“).
 SPALTE_BESTAETIGUNG_KUERZEL = "Fachlistenbestätigung Kürzel"
 SPALTE_BESTAETIGUNG_DATUM = "Fachlistenbestätigung Datum"
-SPALTE_FKL = "Fachkonferenzleitung"
 SPALTE_FKL_KUERZEL = "Fachkonferenzleitung Kürzel"
 SPALTE_MINDESTENS = "mindestens"
 SPALTE_HOECHSTENS = "höchstens"
@@ -251,7 +253,6 @@ def _faecher_spalten(jahrgaenge: tuple[int, ...]) -> tuple[tuple[str, float, boo
         ("Kürzel", 9, True),
         ("Fach", 24, True),
         ("Aufgabenfeld", 13, True),
-        (SPALTE_FKL, 24, True),
         (SPALTE_FKL_KUERZEL, 12, True),
         *((jahrgangsspalte(j), 12, True) for j in jahrgaenge),
         ("Bemerkung", 30, True),
@@ -578,7 +579,6 @@ def _lies_fachangaben(wb: Workbook) -> tuple[Fachangabe, ...]:
             fach=" ".join(_text(zeile.get("Fach")).split()),
             kuerzel=_text(zeile.get("Kürzel")),
             aufgabenfeld=_text(zeile.get("Aufgabenfeld")),
-            fkl_name=_text(zeile.get(SPALTE_FKL)),
             fkl_kuerzel=_text(zeile.get(SPALTE_FKL_KUERZEL)),
             status=tuple((j, _text(zeile.get(name))) for name, j in spalten.items()),
             bemerkung=_text(zeile.get("Bemerkung")),
@@ -853,7 +853,6 @@ def _fachzeilen(stand: Buchplanung) -> list[dict[str, object]]:
             "Kürzel": angabe.kuerzel,
             "Fach": angabe.fach,
             "Aufgabenfeld": angabe.aufgabenfeld,
-            SPALTE_FKL: angabe.fkl_name,
             SPALTE_FKL_KUERZEL: angabe.fkl_kuerzel,
             **{jahrgangsspalte(j): angabe.status_in(j) for j in stand.jahrgangsspalten},
             "Bemerkung": angabe.bemerkung,
@@ -950,8 +949,8 @@ def _schreibe_info(ws: Worksheet, stand: Buchplanung) -> None:
                         "Eine Einführung davor oder danach wird abgelehnt, jede spätere "
                         "Zeile nach diesem Schuljahr ausgemustert und genehmigt.")
     zeile(12, "Fächer", "Von Hand auszufüllen: je Fach Kürzel, Aufgabenfeld, "
-                        "Fachkonferenzleitung und je Jahrgang (die Spalten „Jg. N“ sind "
-                        "die Jahrgänge) Pflicht, Wahlpflicht oder "
+                        "Kürzel der Fachkonferenzleitung und je Jahrgang (die "
+                        "Spalten „Jg. N“ sind die Jahrgänge) Pflicht, Wahlpflicht oder "
                         "Freiwillig; leer heißt: in diesem Schuljahr nicht unterrichtet. "
                         "Wahlpflicht braucht eine Wahlregel, Freiwillig nicht - ein Jahrgang "
                         "mit einem freiwilligen Fach wird individuell ausgeliehen. Dort "

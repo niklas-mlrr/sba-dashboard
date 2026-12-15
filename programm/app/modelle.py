@@ -137,9 +137,11 @@ class AnlegenAnfrage(BaseModel):
     """``POST /api/buchplanung/anlegen`` - eine neue Planungsdatei (Vorgabe vom 2026-12-04).
 
     ``weg`` ist ``kopie``, ``iserv`` oder ``iserv_vorjahr``. Bei den beiden
-    Wegen aus IServ kommt beim ersten Mal die Frage nach Fach und Jahrgang
-    zurück, wenn ein Buch sie braucht, mit einem ``token``; die zweite
-    Anfrage bringt ``token`` und ``auswahl`` (ISBN -> [[Fach, Jahrgang], ...]).
+    Wegen aus IServ kommt beim ersten Mal ein ``token`` zurück, dazu die
+    Frage nach Fach und Jahrgang, wenn ein Buch sie braucht; die nächste
+    Anfrage bringt ``token`` und ``auswahl`` (ISBN -> [[Fach, Jahrgang], ...])
+    und bekommt Fächer und Wahlregeln zum Ausfüllen. Die letzte bringt
+    dazu ``faecher`` und ``regeln`` - erst sie schreibt.
     """
 
     schuljahr: NichtLeer
@@ -147,6 +149,8 @@ class AnlegenAnfrage(BaseModel):
     abgelehnte_mitnehmen: bool = False
     token: str | None = None
     auswahl: dict[str, list[tuple[str, int]]] | None = None
+    faecher: list[FachangabeEingabe] | None = None
+    regeln: list[WahlregelEingabe] = []
 
 
 class _BuchplanungAnfrage(BaseModel):
@@ -345,7 +349,6 @@ class FachangabeEingabe(BaseModel):
     fach: str = ""
     kuerzel: str = ""
     aufgabenfeld: str = ""
-    fkl_name: str = ""
     fkl_kuerzel: str = ""
     status: dict[int, str] = {}
     bemerkung: str = ""

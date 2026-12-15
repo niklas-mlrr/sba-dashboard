@@ -2126,6 +2126,9 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 }
 .faecher-tabelle .jahrgang-plus:hover { color: #23527c; border-color: #337ab7; }
 .faecher-buecher { margin: 2px 0 0; padding-left: 16px; font-size: 12px; color: #666; }
+/* Beim Anlegen aus IServ derselbe Aufbau im Menü „Planungsdatei anlegen“
+   (``anlegeschritt``); die Einleitung steht über der ersten Tabelle. */
+.anlegen-faecher > p:first-child { margin-top: 12px; }
 .faecher-knoepfe { margin: 6px 0; display: flex; gap: 6px; }
 .faecher-meldungen {
   margin: 0 0 12px;

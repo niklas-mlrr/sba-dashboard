@@ -2,10 +2,12 @@
 
 Ein Fach gibt es in der Buchplanung sonst nur über seine Bücher. Die Blätter
 ``Fächer`` und ``Wahlregeln`` führen jedes Fach, auch eines ohne Buch, und
-sagen, wie es je Jahrgang belegt wird. Beide werden von Hand ausgefüllt; kein
-Weg, eine Datei anzulegen, füllt sie vor.
+sagen, wie es je Jahrgang belegt wird. Beide werden von Hand ausgefüllt;
+beim Anlegen aus IServ schlägt das Dashboard vor, was die Bücherlisten
+hergeben (``app/anlegevorschlag.py``).
 
-* :class:`Fachangabe` - Kürzel, Aufgabenfeld, Fachkonferenzleitung und je
+* :class:`Fachangabe` - Kürzel, Aufgabenfeld, das Kürzel der
+  Fachkonferenzleitung und je
   Jahrgang ein Status: :data:`PFLICHT`, :data:`WAHLPFLICHT`,
   :data:`FREIWILLIG` oder leer (in diesem Schuljahr nicht unterrichtet).
   Welche Jahrgänge es gibt, sagen die Spalten des Blatts; ohne eigene sind es
@@ -88,7 +90,6 @@ class Fachangabe:
     fach: str
     kuerzel: str = ""
     aufgabenfeld: str = ""
-    fkl_name: str = ""
     fkl_kuerzel: str = ""
     status: tuple[tuple[int, str], ...] = field(default=())
     bemerkung: str = ""
@@ -111,7 +112,7 @@ class Fachangabe:
     @property
     def leer(self) -> bool:
         """Nichts eingetragen außer dem Namen."""
-        return not any((self.kuerzel, self.aufgabenfeld, self.fkl_name, self.fkl_kuerzel,
+        return not any((self.kuerzel, self.aufgabenfeld, self.fkl_kuerzel,
                         self.bemerkung, self.status))
 
 

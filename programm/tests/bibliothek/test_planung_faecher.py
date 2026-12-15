@@ -234,8 +234,8 @@ def test_eine_korrigierte_isbn_aendert_sich_in_den_regeln_mit():
 
 def test_beide_blaetter_kommen_zurueck_wie_eingetragen(tmp_path, stand):
     angaben = [
-        Fachangabe("Religion", kuerzel="Re", aufgabenfeld="B", fkl_name="Anna Beispiel",
-                   fkl_kuerzel="Bsp", status=_alle(WAHLPFLICHT, *range(5, 14)), bemerkung="ev."),
+        Fachangabe("Religion", kuerzel="Re", aufgabenfeld="B", fkl_kuerzel="Bsp",
+                   status=_alle(WAHLPFLICHT, *range(5, 14)), bemerkung="ev."),
         Fachangabe("Gesundheit/Ernährung", kuerzel="GE", status=_status(j6=WAHLPFLICHT)),
     ]
     regeln = [Wahlregel("2. FS oder GE+DS", "6-10", "Fr, La, GE & DS", 1, None, "ab 6")]
@@ -249,13 +249,12 @@ def test_beide_blaetter_kommen_zurueck_wie_eingetragen(tmp_path, stand):
 
     wb = load_workbook(pfad)
     ws = wb["Fächer"]
-    assert [z.value for z in ws[1]][:7] == [
-        "Kürzel", "Fach", "Aufgabenfeld", "Fachkonferenzleitung",
-        "Fachkonferenzleitung Kürzel", "Jg. 5", "Jg. 6"]
+    assert [z.value for z in ws[1]][:6] == [
+        "Kürzel", "Fach", "Aufgabenfeld", "Fachkonferenzleitung Kürzel", "Jg. 5", "Jg. 6"]
     # Jede Jahrgangsspalte hat die Auswahl, auch unter den Fächern.
     auswahl = ws.data_validations.dataValidation
     assert len(auswahl) == 1
-    assert str(auswahl[0].sqref) == "F2:N203"
+    assert str(auswahl[0].sqref) == "E2:M203"
     assert wb["Wahlregeln"]["B2"].number_format == "@"
 
 

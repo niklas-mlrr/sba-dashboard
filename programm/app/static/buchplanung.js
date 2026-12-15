@@ -882,11 +882,76 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
 
   // ── Planungsdatei anlegen (Vorgabe vom 2026-12-04) ─────────────────────────
   //
-  // Der erste Klick auf „Anlegen“ schickt den Weg. Kommt ein ``token``
-  // zurück, fragt der Server nach Fach und Jahrgang: je Buch eine Tabelle,
-  // Fächer in den Zeilen, Jahrgänge in den Spalten, vorbelegt mit der
-  // Vorauswahl. Der zweite Klick schickt die Häkchen mit demselben Token.
+  // Der erste Klick schickt den Weg; die Kopie ist damit angelegt. Aus IServ
+  // kommt ein ``token`` zurück, und es geht in bis zu zwei Schritten weiter:
+  //   1. fragt der Server nach Fach und Jahrgang (``auswahl``): je Buch eine
+  //      Tabelle, Fächer in den Zeilen, Jahrgänge in den Spalten, vorbelegt
+  //      mit der Vorauswahl. „Weiter“ schickt die Häkchen.
+  //   2. Fächer und Wahlregeln (``faecher``, das HTML aus _faechermenue.html,
+  //      ``anlegeschritt``) - gebaut wie „Fächer bearbeiten“, darum trägt das
+  //      Menü dann auch dessen Klasse. „Anlegen“ schickt Auswahl, Fächer und
+  //      Regeln; erst das schreibt.
   // Wird das Menü geschlossen, beginnt das Anlegen beim nächsten Öffnen neu.
+
+  function setzeAnlegeknopf(dialog, text) {
+    dialog.querySelector('[data-planung="anlegen"]').textContent = text;
+  }
+  function passeAnlegeknopfAn(dialog) {
+    const weg = dialog.querySelector('input[name="anlegen-weg"]:checked');
+    setzeAnlegeknopf(dialog, weg && weg.value !== "kopie" ? "Weiter" : "Anlegen");
+  }
+
+  function zeigeFaecherschritt(dialog, html) {
+    const ziel = dialog.querySelector("[data-anlegen-faecher]");
+    ziel.innerHTML = html;
+    for (const feld of ziel.querySelectorAll("[data-teile]")) {
+      feld.dataset.zusammengesetzt = feld.value;
+    }
+    dialog.querySelector("[data-anlegen-wege]").hidden = true;
+    dialog.querySelector("[data-anlegen-auswahl]").hidden = true;
+    ziel.hidden = false;
+    dialog.classList.add("faecher-modal");
+    dialog.dataset.schritt = "faecher";
+    setzeAnlegeknopf(dialog, "Anlegen");
+    richteFaecherEin(dialog);
+    const erstes = ziel.querySelector('[data-faecher-zeile] [data-feld="kuerzel"]');
+    if (erstes) erstes.focus();
+  }
+
+  // Die Optionen einer vorgeschlagenen Regel nennen die Fächer über ihre
+  // Kürzel. Wird ein Kürzel getippt, setzt es sich dort ein - solange niemand
+  // die Optionen von Hand geändert hat (sie stehen dann nicht mehr so da, wie
+  // sie zuletzt zusammengesetzt wurden). Ohne Kürzel steht noch der Name.
+  function setzeKuerzelEin(dialog) {
+    const kuerzel = new Map();
+    for (const zeile of dialog.querySelectorAll("[data-anlegen-faecher] [data-faecher-zeile]")) {
+      const fach = zeile.querySelector('[data-feld="fach"]').value.trim().toLowerCase();
+      const wert = zeile.querySelector('[data-feld="kuerzel"]').value.trim();
+      if (wert) kuerzel.set(fach, wert);
+    }
+    for (const feld of dialog.querySelectorAll("[data-anlegen-faecher] [data-teile]")) {
+      if (feld.value !== feld.dataset.zusammengesetzt) continue;
+      const text = JSON.parse(feld.dataset.teile).map((option) => option.map(([art, wert]) =>
+        (art === "fach" ? kuerzel.get(wert.toLowerCase()) || wert : wert)).join(" + "))
+        .join(", ");
+      feld.value = text;
+      feld.dataset.zusammengesetzt = text;
+    }
+  }
+  document.addEventListener("input", (ereignis) => {
+    const feld = ereignis.target;
+    if (feld.dataset && feld.dataset.feld === "kuerzel" && feld.closest("[data-anlegen-faecher]")) {
+      setzeKuerzelEin(feld.closest("dialog"));
+    }
+  });
+  document.addEventListener("change", (ereignis) => {
+    if (ereignis.target.name === "anlegen-weg") passeAnlegeknopfAn(ereignis.target.closest("dialog"));
+  });
+
+  function anlegefaecher(dialog) {
+    return Array.from(dialog.querySelectorAll("[data-anlegen-faecher] tbody [data-faecher-zeile]"),
+      (zeile) => fachangabe(zeile));
+  }
 
   function zeigeAuswahl(dialog, buecher) {
     const ziel = dialog.querySelector("[data-anlegen-tabellen]");
@@ -942,16 +1007,24 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   }
 
   function setzeAnlegenZurueck(dialog) {
-    delete dialog.dataset.token;
-    delete dialog.dataset.weg;
+    for (const schluessel of ["token", "weg", "schritt", "auswahl"]) delete dialog.dataset[schluessel];
     dialog.querySelector("[data-anlegen-tabellen]").replaceChildren();
+    const faecher = dialog.querySelector("[data-anlegen-faecher]");
+    faecher.replaceChildren();
+    faecher.hidden = true;
+    dialog.classList.remove("faecher-modal");
     dialog.querySelector("[data-anlegen-auswahl]").hidden = true;
     dialog.querySelector("[data-anlegen-wege]").hidden = false;
+    passeAnlegeknopfAn(dialog);
   }
 
   async function legeAn(dialog) {
     const koerper = { schuljahr: dialog.dataset.schuljahr };
-    if (dialog.dataset.token) {
+    if (dialog.dataset.schritt === "faecher") {
+      Object.assign(koerper, { weg: dialog.dataset.weg, token: dialog.dataset.token,
+                               auswahl: JSON.parse(dialog.dataset.auswahl || "{}"),
+                               faecher: anlegefaecher(dialog), regeln: wahlregeln(dialog) });
+    } else if (dialog.dataset.token) {
       Object.assign(koerper, { weg: dialog.dataset.weg, token: dialog.dataset.token,
                                auswahl: gewaehlt(dialog) });
     } else {
@@ -966,8 +1039,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       });
     }
     meldeImMenue(dialog, "");
-    const schleier = verschleiere(dialog, koerper.weg === "kopie" || koerper.token
-      ? "Wird angelegt…" : "Wird aus IServ geholt…");
+    const schleier = verschleiere(dialog, koerper.weg === "kopie" || koerper.faecher
+      ? "Wird angelegt…" : koerper.token ? "Wird vorbereitet…" : "Wird aus IServ geholt…");
     let antwort;
     let daten;
     try {
@@ -992,7 +1065,13 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (daten.token) {
       dialog.dataset.token = daten.token;
       dialog.dataset.weg = koerper.weg;
-      zeigeAuswahl(dialog, daten.auswahl);
+      if (daten.faecher === undefined) {
+        zeigeAuswahl(dialog, daten.auswahl);
+        setzeAnlegeknopf(dialog, "Weiter");
+        return;
+      }
+      dialog.dataset.auswahl = JSON.stringify(koerper.auswahl || {});
+      zeigeFaecherschritt(dialog, daten.faecher);
       return;
     }
     verschleiere(dialog, "Angelegt");
@@ -1000,7 +1079,10 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   }
 
   const anlegenMenue = document.getElementById("anlegen-menue");
-  if (anlegenMenue) anlegenMenue.addEventListener("close", () => setzeAnlegenZurueck(anlegenMenue));
+  if (anlegenMenue) {
+    anlegenMenue.addEventListener("close", () => setzeAnlegenZurueck(anlegenMenue));
+    passeAnlegeknopfAn(anlegenMenue);
+  }
 
   // Escape schließt ein Menü - aber nicht, während es speichert.
   document.addEventListener("cancel", (ereignis) => {

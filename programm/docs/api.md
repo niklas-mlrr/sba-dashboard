@@ -39,7 +39,7 @@ Mappe liest oder schreibt, die Anmeldung und antwortet sonst 401.
 | Route | Zweck | Körper |
 |-------|-------|--------|
 | `GET /api/buchplanung` | Gespeicherter Stand eines Schuljahrs (`?schuljahr=…`; ohne Datei `planung: null`) | |
-| `POST /api/buchplanung/anlegen` | Planungsdatei eines Schuljahrs anlegen: als Kopie, aus IServ oder aus dem IServ-Vorjahr; fragt der Server nach Fach und Jahrgang, folgt eine zweite Anfrage mit `token` | `AnlegenAnfrage` |
+| `POST /api/buchplanung/anlegen` | Planungsdatei eines Schuljahrs anlegen: als Kopie (sofort), aus IServ oder aus dem IServ-Vorjahr; dort kommt ein `token` mit der Frage nach Fach und Jahrgang zurück, dann Fächer und Wahlregeln zum Ausfüllen (`faecher` als HTML, `vorschlag` als Daten); geschrieben wird erst mit `faecher` und `regeln` | `AnlegenAnfrage` |
 | `POST /api/buchplanung/abgleich` | Beide Schuljahre aus IServ holen und zusammenführen | `AbgleichAnfrage` |
 | `POST /api/buchplanung/fach` | Freigabe der Fachkonferenzleitung | `FachbestaetigungAnfrage` |
 | `POST /api/buchplanung/fach/neu` | „Fach hinzufügen“: ein Fach ohne Buchreihe | `FachHinzufuegenAnfrage` |

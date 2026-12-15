@@ -147,9 +147,17 @@ Für 2. und 3. gilt:
 * Bei Weg 2 endet nach dem Vorjahr, was dort leihbar war und jetzt fehlt
   oder ein Kaufbuch ist (dann mit einer neuen Zeile ab diesem Schuljahr).
 
-Angelegt wird nie über eine vorhandene Datei. Braucht kein Buch die Frage,
-schreibt der erste Klick; sonst hält der Server das Geholte, bis die Auswahl
-kommt (`app.state.anlegen`, eine Vorschau je Anwendung).
+* **Fächer und Wahlregeln** (Vorgabe vom 2026-12-16, `app/anlegevorschlag.py`):
+  nach der Frage nach Fach und Jahrgang zeigt das Menü beide Blätter wie
+  „Fächer bearbeiten“, vorbelegt aus den Listen (siehe „Fächer und
+  Wahlregeln“, „Beim Anlegen aus IServ“). Erst „Anlegen“ schreibt die
+  Datei, und nur mit Kürzel und Kürzel der Fachkonferenzleitung für jedes
+  Fach und ohne Fehler an Fächern und Regeln.
+
+Angelegt wird nie über eine vorhandene Datei. Die Kopie schreibt der erste
+Klick. Aus IServ hält der Server das Geholte, bis Auswahl, Fächer und Regeln
+kommen (`app.state.anlegen`, eine Vorschau je Anwendung); geholt wird jede
+Liste einmal, auch wenn Rückblick und Wahlbereiche sie beide lesen.
 
 ## Welche Bücher in der Datei stehen
 
@@ -1168,12 +1176,15 @@ Vorgabe vom 2026-12-15. Ein Fach gibt es sonst nur über seine Bücher. Die
 Blätter `Fächer` und `Wahlregeln` führen **jedes** Fach, auch eines ohne Buch,
 und sagen, wie es je Jahrgang belegt wird - als Grundlage, um später die
 Wahlbereiche der Jahrgangslisten zu prüfen und anzulegen. Beide werden von
-Hand ausgefüllt; kein Weg, eine Datei anzulegen, füllt sie vor
+Hand ausgefüllt; beim Anlegen aus IServ sind sie vorbelegt und werden dort
+ausgefüllt (siehe unten), die Kopie übernimmt sie aus dem Vorjahr
 (`faecher.py`).
 
 **`Fächer`**, eine Zeile je Fach: Kürzel, Fach (der Name wie in IServ und auf
 `Fächer & Jahrgang` - darüber hängen die Bücher am Fach), Aufgabenfeld,
-Fachkonferenzleitung mit Name und Kürzel, je Jahrgang ein Status und eine
+das Kürzel der Fachkonferenzleitung (ihr Name steht seit 2026-12-16 nicht
+mehr in der Datei; eine ältere Spalte „Fachkonferenzleitung“ fällt beim
+nächsten Schreiben weg), je Jahrgang ein Status und eine
 Bemerkung. **Welche Jahrgänge es gibt, sagen die Spalten** `Jg. N` des Blatts
 (`Buchplanung.jahrgangsspalten`); ohne das Blatt sind es 5 bis 13. Möglich
 sind 1 bis 13, jeder einmal. Eine Wahlregel nennt nur Jahrgänge, die es gibt;
@@ -1282,13 +1293,43 @@ Wahlbereich `Wahlpflicht`. Trägt kein Buch einer Option ein Fach, ist der
 Titel der Option das Fach - so kommen auch Fächer vor, die IServ nur als
 Überschrift kennt. Pflicht geht vor Wahlpflicht vor Freiwillig.
 
-**Im Druck** nehmen die Fach-PDFs Fachkonferenzleitung (Name und Kürzel) und
+**Im Druck** nehmen die Fach-PDFs die Fachkonferenzleitung (ihr Kürzel) und
 Aufgabenfeld nur aus `Fächer` (`app/faecheransicht.py`, `zuordnungen_aus`);
 fehlt eines für ein gedrucktes Fach, warnt der Druck, und die Kopfzeile zeigt
 einen Platzhalter bzw. das Fach steht hinter denen mit Aufgabenfeld. Ein
 Aufgabenfeld „A“ heißt dabei „Aufgabenfeld A“, wie in der
 Mehrjahresbände-Übersicht, die ihre Aufgabenfelder ebenfalls von hier nimmt.
 Die Schulwebsite wird seit 2026-12-15 nicht mehr gefragt.
+
+**Beim Anlegen aus IServ** (Vorgabe vom 2026-12-16, `app/anlegevorschlag.py`)
+kommen nach der Frage nach Fach und Jahrgang beide Blätter, vorbelegt:
+
+- **Fächer**: jedes Fach der neuen Datei und jedes, das IServ nur als Titel
+  einer Option kennt. Die Namen sind fest; Fächer kommen erst danach in
+  „Fächer bearbeiten“ dazu oder weg. Der Status je Jahrgang wie bei „Aus
+  IServ vorbelegen“, mit den Fächern, die die Auswahl Fach × Jahrgang dem
+  Buch im Jahrgang gegeben hat. Kürzel, Aufgabenfeld und Kürzel der Leitung
+  aus der Datei des Vorjahrs, wenn es sie gibt. Die Spalten sind die
+  Jahrgänge, für die IServ eine Liste hat. **Pflicht** sind Kürzel und
+  Kürzel der Fachkonferenzleitung; Aufgabenfeld, Status und Bemerkung dürfen
+  leer bleiben.
+- **Wahlregeln**: je Wahlbereich einer Paketliste eine. In IServ wählt man
+  je Wahlbereich genau eine Option. Daraus wird:
+
+  | Optionen in IServ | Regel |
+  |-------------------|-------|
+  | jede andere Fächer, keine zwei teilen eines („Fr“, „La“, „GE + DS“) | „Fr, La, GE + DS“, mind. 1, höchst. 1 |
+  | genau alle Kombinationen von k aus n Fächern („Bi + Ch“, „Bi + Ph“, „Ch + Ph“) | „Bi, Ch, Ph“, mind. k, höchst. k |
+  | alle dasselbe eine Fach | die ISBNs der Bücher je Option, mind. 1, höchst. 1 |
+
+  Alles andere ist nicht eindeutig: keine Regel, das Menü nennt den
+  Wahlbereich mit seinen Optionen, und die Regel ist von Hand einzutragen -
+  ohne sie steht das Fach auf Wahlpflicht ohne Regel, und die Datei lässt
+  sich nicht anlegen. Gleiche Wahlbereiche mehrerer Jahrgänge sind eine
+  Regel; heißen zwei verschiedene gleich, stehen ihre Jahrgänge im Namen.
+  Die Optionen nennen die Fächer über ihre Kürzel; wird im Menü ein Kürzel
+  getippt, setzt es sich ein, solange die Optionen nicht von Hand geändert
+  sind.
 
 Noch nicht gebaut: Grundpaket und Wahlbereiche je Jahrgang aus den Regeln
 vorschlagen und mit IServ vergleichen (`docs/roadmap.md`).

@@ -72,13 +72,13 @@ def test_die_datei_gibt_leitung_kuerzel_und_aufgabenfeld_vor():
     from app.faecheransicht import zuordnungen_aus
 
     stand = Buchplanung(schuljahr="2026/2027", fachangaben=(
-        Fachangabe("Deutsch", aufgabenfeld="A", fkl_name="Anna Beispiel", fkl_kuerzel="Bsp"),
+        Fachangabe("Deutsch", aufgabenfeld="A", fkl_kuerzel="Bsp"),
         Fachangabe("Kunst", fkl_kuerzel="Ku"),
         Fachangabe("Musik", aufgabenfeld="Aufgabenfeld A"),
     ))
     z = zuordnungen_aus(stand)
-    assert z.fkl == {"Deutsch": "Anna Beispiel", "Kunst": "Ku"}
-    assert z.kollegium == {"Anna Beispiel": "Bsp", "Ku": "Ku"}
+    assert z.fkl == {"Deutsch": "Bsp", "Kunst": "Ku"}
+    assert z.kollegium == {"Bsp": "Bsp", "Ku": "Ku"}
     assert z.aufgabenfeld == {"Deutsch": "Aufgabenfeld A", "Musik": "Aufgabenfeld A"}
 
 

@@ -15,10 +15,15 @@ ohne Buch, ihren Kürzeln, der Fachkonferenzleitung und je Jahrgang, wie das
 Fach belegt wird, dazu Regeln wie „Religion oder Werte und Normen“ oder „in
 Jg. 11 mindestens 3 aus Ch, Bi, Inf, Ph“. Entschieden in drei Runden:
 
-- Zwei Blätter `Fächer` und `Wahlregeln`, von Hand auszufüllen. Kein Weg
-  zum Anlegen der Datei füllt sie vor; Fachnamen und Status lassen sich im
-  Menü **aus IServ vorbelegen** (nur leere Felder, auch Fächer, die nur als
-  Titel einer Option im Wahlbereich vorkommen).
+- Zwei Blätter `Fächer` und `Wahlregeln`, von Hand auszufüllen. Fachnamen
+  und Status lassen sich im Menü **aus IServ vorbelegen** (nur leere Felder,
+  auch Fächer, die nur als Titel einer Option im Wahlbereich vorkommen).
+- Nachtrag 2026-12-16: **Beim Anlegen aus IServ** kommen beide Blätter nach
+  der Frage nach Fach und Jahrgang, vorbelegt (Status aus den Listen,
+  Kürzel aus dem Vorjahr, je Wahlbereich eine Regel, wo sie eindeutig ist);
+  Kürzel und Kürzel der Fachkonferenzleitung sind dort Pflicht, die
+  Fachnamen fest. Der **Name der Fachkonferenzleitung fällt weg**, überall:
+  das Kürzel reicht (der Druck zeigte ohnehin das Kürzel).
 - Status je Jahrgang: Pflicht, Wahlpflicht (braucht eine Regel; ohne eine
   speichert das Menü nicht), Freiwillig (ohne Regel; heißt individuelle
   Ausleihe - so ist heute die Oberstufe). Eine Auswahl Paket/Individuell je

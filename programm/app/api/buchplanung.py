@@ -56,7 +56,7 @@ from ..modelle import (
 )
 from ..settings import EinstellungsFehler
 from ..zustand import zustand
-from .gemeinsam import aktuelle_einstellungen
+from .gemeinsam import aktuelle_einstellungen, vorlagen
 
 router = APIRouter()
 
@@ -233,11 +233,14 @@ async def api_anlegen(request: Request, anfrage: AnlegenAnfrage) -> JSONResponse
 
     * ``kopie`` schreibt sofort.
     * ``iserv``/``iserv_vorjahr`` holen die Bücherlisten samt Rückblick aus
-      IServ. Braucht kein Buch die Frage nach Fach und Jahrgang, wird sofort
-      geschrieben; sonst kommt ``auswahl`` mit einem ``token`` zurück, und
-      geschrieben wird erst mit der zweiten Anfrage, die beides mitbringt.
-      Gehalten wird je Anwendung eine Vorschau: das Geholte sind ein Dutzend
-      Anfragen je Schuljahr, die beim Antworten nicht noch einmal laufen sollen.
+      IServ und antworten mit einem ``token`` und ``auswahl``: den Büchern,
+      die nach Fach und Jahrgang fragen. Ist sie leer, steht der nächste
+      Schritt gleich dabei (``faecher``: Fächer und Wahlregeln, als HTML des
+      Menüs); sonst kommt er auf die Anfrage mit ``token`` und ``auswahl``.
+      Geschrieben wird erst mit der Anfrage, die dazu ``faecher`` und
+      ``regeln`` bringt. Gehalten wird je Anwendung eine Vorschau: das
+      Geholte sind ein Dutzend Anfragen je Schuljahr, die beim Antworten
+      nicht noch einmal laufen sollen.
     """
     einstellungen = aktuelle_einstellungen(request)
     domaene.pruefe_ohne_datei(einstellungen, anfrage.schuljahr)
@@ -256,8 +259,14 @@ async def api_anlegen(request: Request, anfrage: AnlegenAnfrage) -> JSONResponse
                            "noch einmal beginnen."}, status_code=409)
         auswahl = anfrage.auswahl or {}
         gehalten = gemerkt
-        stand = await run_in_threadpool(
-            lambda: domaene.lege_aus_iserv_an(einstellungen, gehalten, auswahl))
+        if anfrage.faecher is None:
+            kontext = await run_in_threadpool(
+                lambda: domaene.faecher_zum_anlegen(gehalten, auswahl))
+            return JSONResponse({"ok": True, "token": anfrage.token, **_anlegeschritt(kontext)})
+        angaben = [_fachangabe(f) for f in anfrage.faecher]
+        regeln = _wahlregeln(anfrage.regeln)
+        stand = await run_in_threadpool(lambda: domaene.lege_aus_iserv_an(
+            einstellungen, gehalten, auswahl, angaben, regeln))
         vorschauen.clear()
         return _antwort(stand)
 
@@ -274,21 +283,30 @@ async def api_anlegen(request: Request, anfrage: AnlegenAnfrage) -> JSONResponse
             {"fehler": f"Die Bücherlisten konnten nicht geladen werden: {exc}"},
             status_code=502,
         )
-    if not vorschau.fragen:
-        stand = await run_in_threadpool(
-            lambda: domaene.lege_aus_iserv_an(einstellungen, vorschau, {}))
-        return _antwort(stand)
     token = secrets.token_urlsafe(16)
     vorschauen.clear()
     vorschauen[token] = vorschau
-    return JSONResponse({
+    antwort: dict[str, Any] = {
         "ok": True, "token": token,
         "auswahl": [
             {"isbn": k.isbn, "titel": k.titel, "verlag": k.verlag, "faecher": list(k.faecher),
              "jahrgaenge": list(k.jahrgaenge), "vorauswahl": [list(p) for p in k.vorauswahl]}
             for k in vorschau.fragen
         ],
-    })
+    }
+    if not vorschau.fragen:
+        kontext = await run_in_threadpool(lambda: domaene.faecher_zum_anlegen(vorschau, {}))
+        antwort.update(_anlegeschritt(kontext))
+    return JSONResponse(antwort)
+
+
+def _anlegeschritt(kontext: dict[str, Any]) -> dict[str, Any]:
+    """Der Schritt „Fächer und Wahlregeln“ des Anlegens: ``faecher`` das HTML,
+    das das Menü einsetzt, ``vorschlag`` dasselbe als Daten."""
+    html = vorlagen.env.get_template("_faechermenue.html").module.anlegeschritt(  # type: ignore[attr-defined]
+        kontext)
+    return {"faecher": str(html), "vorschlag": {
+        schluessel: kontext[schluessel] for schluessel in ("jahrgaenge", "zeilen", "regeln", "offen")}}
 
 
 def _menueantwort(schreiben: Callable[[], domaene.Stand],
@@ -405,7 +423,7 @@ def api_fach_neu(request: Request, anfrage: FachHinzufuegenAnfrage) -> JSONRespo
 def _fachangabe(eingabe: FachangabeEingabe) -> Fachangabe:
     return Fachangabe(
         fach=eingabe.fach, kuerzel=eingabe.kuerzel, aufgabenfeld=eingabe.aufgabenfeld,
-        fkl_name=eingabe.fkl_name, fkl_kuerzel=eingabe.fkl_kuerzel,
+        fkl_kuerzel=eingabe.fkl_kuerzel,
         status=tuple(eingabe.status.items()), bemerkung=eingabe.bemerkung,
     )
 

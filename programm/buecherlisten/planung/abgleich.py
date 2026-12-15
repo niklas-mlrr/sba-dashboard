@@ -952,7 +952,7 @@ def _saubere_angabe(angabe: Fachangabe, fach: str | None = None) -> Fachangabe:
     return Fachangabe(
         fach=" ".join((fach if fach is not None else angabe.fach).split()),
         kuerzel=angabe.kuerzel.strip(), aufgabenfeld=angabe.aufgabenfeld.strip(),
-        fkl_name=" ".join(angabe.fkl_name.split()), fkl_kuerzel=angabe.fkl_kuerzel.strip(),
+        fkl_kuerzel=angabe.fkl_kuerzel.strip(),
         status=angabe.status, bemerkung=angabe.bemerkung.strip(),
     )
 
