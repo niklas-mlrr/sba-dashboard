@@ -166,9 +166,9 @@ BOTTOM_MARGIN = (
     + 2 * CONFIRM_STYLE.leading - CONFIRM_CAP_HEIGHT
     - (SIGNATURE_LABEL_STYLE.leading - SIGNATURE_LABEL_STYLE.fontSize)
 )
-# Durchmesser der Ankreuzkreise vor dem Bestätigungstext: 1,5-mal die
-# Versalhöhe der Textzeile daneben, mittig in ihr (siehe ConfirmationBlock) -
-# kleiner als ihr Zeilenabstand, ragt also nicht über die Zeile hinaus.
+# Kantenlänge des quadratischen Ankreuzkästchens vor dem Bestätigungstext:
+# 1,5-mal die Versalhöhe der Textzeile daneben, oben bündig mit der Oberkante
+# ihrer Großbuchstaben (Vorgabe vom 2026-12-11, siehe ConfirmationBlock).
 CHECKBOX_SIZE = 1.5 * CONFIRM_CAP_HEIGHT
 # Freier Platz über den Unterschriftslinien für die handschriftliche
 # Unterschrift: zwei Zeilen im Zeilenabstand des Bestätigungstexts (Vorgabe
