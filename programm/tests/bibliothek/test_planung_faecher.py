@@ -143,36 +143,89 @@ def test_fehler_nennen_was_unbrauchbar_ist():
 
 
 def test_mindestens_mehr_als_optionen_ist_ein_fehler():
-    texte = [t for _, t in fehler(_faecher(), [Wahlregel("R", "5", "Re, WN", 3)])]
+    texte = [t for _, t in fehler(_faecher(), [Wahlregel("R", "5-11", "Re, WN", 3)])]
     assert texte == ["Wahlregel „R“: mindestens 3, aber es gibt nur 2 Optionen."]
 
 
-def test_hinweise_nennen_was_noch_nicht_zusammenpasst():
+def test_status_und_regeln_muessen_zusammenpassen():
+    """Wahlpflicht ohne Regel und ein Fach in einer Regel, das dort nicht
+    Wahlpflicht ist, sind Fehler - und gehören dem Fach."""
     regeln = [
         Wahlregel("Religion/WuN", "5-10", "Re, WN", 1, 1),
         Wahlregel("Informatik 11", "11", "Inf, Re", 1),
     ]
-    assert hinweise(_faecher(), regeln) == [
+    assert fehler(_faecher(), regeln) == [
         # Jahrgang 11: für WN steht keine Regel, für Re schon.
-        "Werte und Normen ist in Jahrgang 11 Wahlpflicht, aber keine Wahlregel nennt es dort.",
-        "Wahlregel „Informatik 11“: Informatik ist in Jahrgang 11 nicht Wahlpflicht.",
+        (("fach", "Werte und Normen"),
+         "Werte und Normen ist in Jahrgang 11 Wahlpflicht, aber keine Wahlregel nennt es dort."),
+        (("fach", "Informatik"),
+         "Wahlregel „Informatik 11“: Informatik ist in Jahrgang 11 nicht Wahlpflicht."),
     ]
+    assert hinweise(_faecher(), regeln) == []
 
 
 def test_ein_fach_in_zwei_regeln_desselben_jahrgangs():
-    regeln = [Wahlregel("A", "5-6", "Re, WN", 1), Wahlregel("B", "6-7", "WN, Re", 1)]
+    regeln = [Wahlregel("A", "5-6", "Re, WN", 1), Wahlregel("B", "6-11", "WN, Re", 1)]
     texte = hinweise(_faecher(), regeln)
     assert "Re steht in Jahrgang 6 in mehreren Wahlregeln: „A“, „B“." in texte
     assert "WN steht in Jahrgang 6 in mehreren Wahlregeln: „A“, „B“." in texte
+    assert hinweise(_faecher(), regeln, fach="werte und normen") == [
+        "WN steht in Jahrgang 6 in mehreren Wahlregeln: „A“, „B“."]
+    assert [t for _, t in fehler(_faecher(), regeln)] == []
 
 
-def test_hinweise_eines_fachs():
-    regeln = [Wahlregel("A", "5-6", "Re, WN", 1), Wahlregel("B", "6-7", "WN, Re", 1)]
-    texte = hinweise(_faecher(), regeln, fach="werte und normen")
-    assert texte == [
-        "Werte und Normen ist in Jahrgang 8–11 Wahlpflicht, aber keine Wahlregel nennt es dort.",
-        "WN steht in Jahrgang 6 in mehreren Wahlregeln: „A“, „B“.",
-    ]
+# ── Wahl zwischen Büchern eines Fachs ───────────────────────────────────────
+
+_EN_A = "978-3-06-000001-0"
+_EN_B = "9783060000027"
+_BUECHER = {
+    "9783060000010": frozenset({("Englisch", 11)}),
+    "9783060000027": frozenset({("Englisch", 11), ("Englisch", 12)}),
+}
+
+
+def test_eine_regel_ueber_isbns_regelt_das_fach_ihrer_buecher():
+    angaben = [Fachangabe("Englisch", kuerzel="En", status=_status(j11=WAHLPFLICHT))]
+    regeln = [Wahlregel("Englisch 11", "11", f"{_EN_A}, {_EN_B}", 1, 1)]
+    assert fehler(angaben, regeln, _BUECHER) == []
+
+
+def test_eine_isbn_muss_in_den_jahrgaengen_der_regel_stehen():
+    angaben = [Fachangabe("Englisch", kuerzel="En", status=_status(j11=WAHLPFLICHT,
+                                                                   j12=WAHLPFLICHT))]
+    regeln = [Wahlregel("Englisch", "11-12", f"{_EN_A}, {_EN_B}, 9783060000034", 1, 1)]
+    texte = [t for _, t in fehler(angaben, regeln, _BUECHER)]
+    assert f"Wahlregel „Englisch“: Das Buch {_EN_A} steht in diesem Schuljahr nicht in " \
+           "Jahrgang 12." in texte
+    assert "Wahlregel „Englisch“: Die ISBN 9783060000034 ist kein Buch dieser Datei." in texte
+
+
+def test_ein_buch_eines_fachs_ohne_wahlpflicht_ist_ein_fehler():
+    angaben = [Fachangabe("Englisch", kuerzel="En", status=_status(j11=PFLICHT))]
+    regeln = [Wahlregel("Englisch 11", "11", f"{_EN_A}, {_EN_B}", 1, 1)]
+    assert fehler(angaben, regeln, _BUECHER) == [(
+        ("fach", "Englisch"),
+        "Wahlregel „Englisch 11“: Englisch ist in Jahrgang 11 nicht Wahlpflicht.")]
+    # Dieselbe ISBN, anders geschrieben, ist dieselbe Option.
+    doppelt = [Wahlregel("Englisch 11", "11", f"{_EN_B}, 978-3-06-000002-7", 1, 1)]
+    assert any("mehr als einmal" in t for _, t in fehler(angaben, doppelt, _BUECHER))
+
+
+def test_eine_korrigierte_isbn_aendert_sich_in_den_regeln_mit():
+    from buecherlisten.planung import ersetze_isbn
+    from buecherlisten.planung.faecher import benenne_isbn_um
+
+    assert benenne_isbn_um(f"{_EN_A} , La", "9783060000010", "9783060000041") == \
+        "9783060000041 , La"
+    stand = zusammenfuehren(None, Schnappschuss(
+        schuljahr="2026/2027", vorjahr="2025/2026", stand=date(2026, 9, 19),
+        buecher=(Buch(isbn=RELI, titel="Moment mal! 1", verlag="Klett",
+                      kombinationen=(("Religion", 5),), leihbar_paare=(("Religion", 5),)),),
+    ))
+    stand = Buchplanung(**{**stand.__dict__, "wahlregeln": (
+        Wahlregel("Reli", "5", f"{RELI}", 1),)})
+    neu = ersetze_isbn(stand, alt=RELI, neu="9783161484100")
+    assert neu.wahlregeln[0].optionen == "9783161484100"
 
 
 # ── Die Datei ───────────────────────────────────────────────────────────────
@@ -186,10 +239,9 @@ def test_beide_blaetter_kommen_zurueck_wie_eingetragen(tmp_path, stand):
     ]
     regeln = [Wahlregel("2. FS oder GE+DS", "6-10", "Fr, La, GE & DS", 1, None, "ab 6")]
     pfad = tmp_path / "planung.xlsx"
-    schreibe_datei(pfad, setze_faecher(stand, angaben=angaben, regeln=[]))
-    gelesen = lies_datei(pfad)
-    # Ungeprüft gespeichert (Excel), auch wenn Fr und La noch fehlen.
-    schreibe_datei(pfad, Buchplanung(**{**gelesen.__dict__, "wahlregeln": tuple(regeln)}))
+    # Ungeprüft gespeichert (wie aus Excel), auch wenn Fr und La noch fehlen.
+    schreibe_datei(pfad, Buchplanung(**{**stand.__dict__, "fachangaben": tuple(angaben),
+                                        "wahlregeln": tuple(regeln)}))
     gelesen = lies_datei(pfad)
     assert gelesen.fachangaben == tuple(angaben)
     assert gelesen.wahlregeln == tuple(regeln)
@@ -287,16 +339,25 @@ def test_kopie_ins_naechste_jahr_nimmt_faecher_und_regeln_mit(stand):
 
 # ── Fächer bearbeiten ───────────────────────────────────────────────────────
 
+_RELI_REGEL = Wahlregel("Religion/WuN", "5-11", "Re, WN", 1, 1)
+
+
+def _wie_aus_excel(stand: Buchplanung, angaben: list[Fachangabe],
+                   regeln: list[Wahlregel]) -> Buchplanung:
+    """Ungeprüft, wie es in Excel eingetragen sein kann."""
+    return Buchplanung(**{**stand.__dict__, "fachangaben": tuple(angaben),
+                          "wahlregeln": tuple(regeln)})
+
 
 def test_alle_faecher_neue_ohne_buch_bekommen_ihre_fachzeile(stand):
-    neu = setze_faecher(stand, angaben=_faecher(), regeln=[])
+    neu = setze_faecher(stand, angaben=_faecher(), regeln=[_RELI_REGEL])
     assert [a.fach for a in neu.fachangaben] == ["Religion", "Werte und Normen", "Informatik"]
     # Religion hat ein Buch, die beiden anderen nicht.
     assert [z.fach for z in neu.leere_faecher] == ["Werte und Normen", "Informatik"]
 
 
 def test_ohne_seine_zeile_ist_ein_leeres_fach_weg_eines_mit_buch_nicht(stand):
-    mit = setze_faecher(stand, angaben=_faecher(), regeln=[])
+    mit = setze_faecher(stand, angaben=_faecher(), regeln=[_RELI_REGEL])
     ohne = setze_faecher(mit, angaben=[], regeln=[])
     assert ohne.fachangaben == ()
     assert ohne.leere_faecher == ()
@@ -330,9 +391,11 @@ def test_ein_neues_kuerzel_aendert_sich_in_den_regeln_mit(stand):
 
 
 def test_leerzeichen_am_rand_fallen_weg(stand):
-    neu = setze_faecher(stand, angaben=[Fachangabe("  Darstellendes   Spiel ", kuerzel=" DS ")],
+    neu = setze_faecher(stand, angaben=[Fachangabe("  Darstellendes   Spiel ", kuerzel=" DS ",
+                                                   status=_status(j5=WAHLPFLICHT))],
                         regeln=[Wahlregel(" DS ", " 5 ", " DS ", 1)])
-    assert neu.fachangaben == (Fachangabe("Darstellendes Spiel", kuerzel="DS"),)
+    assert neu.fachangaben == (Fachangabe("Darstellendes Spiel", kuerzel="DS",
+                                          status=_status(j5=WAHLPFLICHT)),)
     assert neu.wahlregeln == (Wahlregel("DS", "5", "DS", 1),)
 
 
@@ -340,9 +403,11 @@ def test_leerzeichen_am_rand_fallen_weg(stand):
 
 
 def test_ein_fach_ersetzt_nur_die_regeln_die_es_nennen(stand):
-    mit = setze_faecher(stand, angaben=_faecher(), regeln=[
+    # Die beiden anderen Regeln passen nicht zu Informatik und WN - das hält
+    # Religion nicht auf.
+    mit = _wie_aus_excel(stand, _faecher(), [
         Wahlregel("Informatik", "11", "Inf", 1),
-        Wahlregel("Religion/WuN", "5-11", "Re, WN", 1, 1),
+        _RELI_REGEL,
         Wahlregel("Andere", "12", "WN", 1),
     ])
     angabe = Fachangabe("Religion", kuerzel="Re", aufgabenfeld="B",
@@ -364,21 +429,29 @@ def test_ein_fach_ohne_zeile_bekommt_eine(stand):
 
 
 def test_ein_fehler_einer_anderen_regel_haelt_das_fach_nicht_auf(stand):
-    kaputt = Buchplanung(**{**setze_faecher(stand, angaben=_faecher(), regeln=[]).__dict__,
-                            "wahlregeln": (Wahlregel("Kaputt", "5-15", "Inf", 1),)})
-    neu = setze_fachangabe(kaputt, fach="Religion", angabe=Fachangabe("Religion", kuerzel="Re"),
+    kaputt = _wie_aus_excel(stand, _faecher(), [Wahlregel("Kaputt", "5-15", "Inf", 1)])
+    religion = Fachangabe("Religion", kuerzel="Re", status=_status(j5=WAHLPFLICHT))
+    neu = setze_fachangabe(kaputt, fach="Religion", angabe=religion,
                            regeln=[Wahlregel("Religion/WuN", "5", "Re, WN", 1)])
     assert [r.name for r in neu.wahlregeln] == ["Kaputt", "Religion/WuN"]
     # Der Name einer anderen Regel ist aber vergeben.
     with pytest.raises(UngueltigeEingabe, match="„Kaputt“ steht zweimal da"):
-        setze_fachangabe(kaputt, fach="Religion", angabe=Fachangabe("Religion", kuerzel="Re"),
+        setze_fachangabe(kaputt, fach="Religion", angabe=religion,
                          regeln=[Wahlregel("Kaputt", "5", "Re", 1)])
+
+
+def test_ein_widerspruch_am_eigenen_fach_haelt_es_auf(stand):
+    with pytest.raises(UngueltigeEingabe, match="Religion ist in Jahrgang 6–11 Wahlpflicht"):
+        setze_fachangabe(stand, fach="Religion", angabe=_faecher()[0],
+                         regeln=[Wahlregel("Religion/WuN", "5", "Re, WN", 1)])
 
 
 def test_das_kuerzel_eines_fachs_aendert_sich_in_seinen_regeln_mit(stand):
     mit = setze_faecher(stand, angaben=_faecher(),
                         regeln=[Wahlregel("Religion/WuN", "5-11", "Re, WN", 1, 1)])
-    neu = setze_fachangabe(mit, fach="Religion", angabe=Fachangabe("Religion", kuerzel="Rel"),
+    neu = setze_fachangabe(mit, fach="Religion",
+                           angabe=Fachangabe("Religion", kuerzel="Rel",
+                                             status=mit.fachangaben[0].status),
                            regeln=mit.wahlregeln)
     assert neu.wahlregeln[0].optionen == "Rel, WN"
 

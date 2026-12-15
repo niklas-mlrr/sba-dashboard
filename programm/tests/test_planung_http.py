@@ -3277,7 +3277,7 @@ def test_faecher_bearbeiten_lehnt_einen_fehler_mit_einem_satz_ab(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
     antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
-        {"fach": "Religion", "kuerzel": "Re"},
+        {"fach": "Religion", "kuerzel": "Re", "status": ["Wahlpflicht"] * 6},
     ], [{**_RELI_REGEL, "optionen": "Re, WN"}])
     assert antwort.status_code == 400
     assert antwort.json()["fehler"] == ("Wahlregel „Religion/WuN“: Das Kürzel WN steht bei "
@@ -3298,7 +3298,7 @@ def test_fach_bearbeiten_aendert_ein_fach_und_seine_regeln(
     seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
     antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
-        {"fach": "Deutsch", "kuerzel": "De"},
+        {"fach": "Deutsch", "kuerzel": "De", "status": ["Wahlpflicht"] * 6},
         {"fach": "Religion", "kuerzel": "Re", "status": ["Wahlpflicht"] * 6},
         {"fach": "Werte und Normen", "kuerzel": "WN", "status": ["Wahlpflicht"] * 6},
     ], [_RELI_REGEL, {**_RELI_REGEL, "name": "Deutsch", "optionen": "De"}])
@@ -3336,3 +3336,24 @@ def test_der_vorschlag_kommt_aus_den_iserv_listen(seiten: TestClient, abgegliche
     vorschlag = json.loads(seite.split("data-vorschlag='")[1].split("'")[0])
     assert vorschlag["Latein"] == ["Freiwillig"] + [""] * 8
     assert vorschlag["Erdkunde"] == ["", "Freiwillig"] + [""] * 7
+
+
+def test_eine_regel_ueber_isbns_und_ihre_titel_im_menue(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    regel = {"name": "Deutsch 5", "jahrgaenge": "5", "optionen": "978-3-06-000000-5",
+             "mindestens": 1, "hoechstens": 1}
+    antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
+        {"fach": "Deutsch", "kuerzel": "De", "status": ["Wahlpflicht"]}], [regel])
+    assert antwort.status_code == 200, antwort.text
+    menue = seiten.get("/buecherliste/fach/Deutsch").text.split(
+        'id="fachangaben-menue"')[1].split("</dialog>")[0]
+    assert "978-3-06-000000-5: Deutschbuch 5" in menue
+
+    # Ein Buch, das in Jahrgang 6 nicht steht, hält das Speichern auf.
+    antwort = _faecher_speichern(seiten, antwort.json()["mtime"], [
+        {"fach": "Deutsch", "kuerzel": "De", "status": ["Wahlpflicht", "Wahlpflicht"]}],
+        [{**regel, "jahrgaenge": "5-6"}])
+    assert antwort.status_code == 400
+    assert "Das Buch 978-3-06-000000-5 steht in diesem Schuljahr nicht in Jahrgang 6." \
+        in antwort.json()["fehler"]

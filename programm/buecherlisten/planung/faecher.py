@@ -10,9 +10,13 @@ Weg, eine Datei anzulegen, füllt sie vor.
   :data:`FREIWILLIG` oder leer (in diesem Schuljahr nicht unterrichtet).
 * :class:`Wahlregel` - eine Auswahl über Optionen in einigen Jahrgängen, etwa
   „genau eins aus Re, WN“ oder „mindestens 3 aus Ch, Bi, Inf, Ph“. Eine
-  Option kann mehrere Fächer bündeln („GE + DS“ oder „GE & DS“).
+  Option kann mehrere Fächer bündeln („GE + DS“ oder „GE & DS“). Statt eines
+  Kürzels kann eine Option eine ISBN sein: dann wird zwischen Büchern eines
+  Fachs gewählt.
 
-Wahlpflicht verlangt eine Regel, Freiwillig nicht. Ein Jahrgang mit einem
+Wahlpflicht verlangt eine Regel, die das Fach im Jahrgang nennt - über sein
+Kürzel oder eines seiner Bücher -, und ein Fach, das eine Regel nennt, ist
+dort Wahlpflicht. Freiwillig braucht keine Regel. Ein Jahrgang mit einem
 freiwilligen Fach lässt sich nicht als Paket ausleihen: die Wahl ist dort zu
 frei, als dass Grundpaket und Wahlbereiche sie abbilden könnten.
 
@@ -27,7 +31,7 @@ in ``abgleich.py``, das Blatt in ``mappe.py``.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 JAHRGAENGE: tuple[int, ...] = tuple(range(5, 14))
@@ -121,10 +125,15 @@ class Wahlregel:
         """Kommt das Kürzel in einer Option vor? Ein unlesbarer Text nennt keines."""
         if not kuerzel:
             return False
-        return kuerzel.casefold() in {k.casefold() for k in _kuerzel_im_text(self.optionen)}
+        return kuerzel.casefold() in {k.casefold() for k in _teile_im_text(self.optionen)}
+
+    def nennt_isbn(self, isbn: str) -> bool:
+        gesucht = isbn_schluessel(isbn)
+        return bool(gesucht) and gesucht in {isbn_schluessel(t)
+                                             for t in _teile_im_text(self.optionen)}
 
 
-def _kuerzel_im_text(text: str) -> list[str]:
+def _teile_im_text(text: str) -> list[str]:
     return [teil for teil in (t.strip() for t in re.split(r"[,;+&]", text or "")) if teil]
 
 
@@ -198,25 +207,85 @@ def jahrgangsbereich(jahrgaenge: Iterable[int]) -> str:
     return ", ".join(stuecke)
 
 
+# ── ISBNs als Optionen ───────────────────────────────────────────────────────
+#
+# Hat ein Fach in einem Jahrgang mehrere Bücher, zwischen denen gewählt wird,
+# nennt die Regel die Bücher statt der Fächer: „978-3-12-…, 978-3-06-…“. Was ein
+# Buch ist, weiß dieses Modul nicht; der Aufrufer gibt je ISBN die (Fach,
+# Jahrgang)-Paare mit, in denen es dieses Schuljahr steht (:data:`Buecher`).
+
+# Normierte ISBN → die (Fach, Jahrgang)-Paare, in denen das Buch dieses
+# Schuljahr steht.
+Buecher = Mapping[str, frozenset[tuple[str, int]]]
+
+
+def isbn_schluessel(text: str) -> str:
+    """Eine ISBN ohne Bindestriche und Leerzeichen; für alles andere ``""``."""
+    roh = re.sub(r"[\s-]", "", text or "").upper()
+    return roh if re.fullmatch(r"\d{13}|\d{9}[\dX]", roh) else ""
+
+
+def benenne_isbn_um(text: str, alt: str, neu: str) -> str:
+    """Der Optionstext mit der neuen ISBN, wo die alte stand (eine korrigierte ISBN)."""
+    gesucht = isbn_schluessel(alt)
+    if not gesucht:
+        return text
+    teile = _TRENNZEICHEN.split(text or "")
+    return "".join(
+        teil if nummer % 2 or isbn_schluessel(teil) != gesucht
+        else teil.replace(teil.strip(), neu)
+        for nummer, teil in enumerate(teile))
+
+
 # ── Prüfen ───────────────────────────────────────────────────────────────────
 #
-# Zwei Stufen. Ein **Fehler** macht eine Angabe unbrauchbar: ein Kürzel, das es
-# zweimal gibt, eine Regel, die sich nicht lesen lässt. Das Menü speichert
-# dann nicht. Ein **Hinweis** sagt, was noch nicht zusammenpasst - etwa ein
-# Fach auf Wahlpflicht, für das noch keine Regel steht. Er hält nichts auf:
-# wer die Blätter nach und nach ausfüllt, ist zwischendurch nie stimmig.
+# Zwei Stufen. Ein **Fehler** macht eine Angabe unbrauchbar oder widersprüchlich:
+# ein Kürzel, das es zweimal gibt, eine Regel, die sich nicht lesen lässt, ein
+# Fach auf Wahlpflicht ohne Regel. Das Menü speichert dann nicht. Ein
+# **Hinweis** sagt, was auffällt, aber gewollt sein kann - ein Fach in zwei
+# Regeln desselben Jahrgangs. Er hält nichts auf.
 
 # Wem ein Fehler gehört: ("fach", Name) oder ("regel", Name). Das Menü eines
 # einzelnen Fachs speichert trotz Fehlern an Dingen, die es nicht zeigt.
 Bezug = tuple[str, str]
 
 
-def fehler(angaben: Sequence[Fachangabe],
-           regeln: Sequence[Wahlregel]) -> list[tuple[Bezug, str]]:
-    """Was die Angaben unbrauchbar macht, je mit dem, wozu es gehört."""
+@dataclass(frozen=True)
+class _Lesbar:
+    """Eine Regel, die sich lesen lässt: ihre Jahrgänge, Kürzel und ISBNs (normiert)."""
+
+    regel: Wahlregel
+    jahrgaenge: tuple[int, ...]
+    kuerzel: tuple[str, ...]
+    isbns: tuple[str, ...]
+
+
+def _lesbare(regeln: Sequence[Wahlregel]) -> list[_Lesbar]:
+    heraus: list[_Lesbar] = []
+    for regel in regeln:
+        try:
+            jahrgaenge = lies_jahrgaenge(regel.jahrgaenge)
+            optionen = lies_optionen(regel.optionen)
+        except FalscheAngabe:
+            continue
+        genannt = list(dict.fromkeys(k for option in optionen for k in option))
+        heraus.append(_Lesbar(
+            regel, jahrgaenge,
+            tuple(k for k in genannt if not isbn_schluessel(k)),
+            tuple(dict.fromkeys(isbn_schluessel(k) for k in genannt if isbn_schluessel(k)))))
+    return heraus
+
+
+def fehler(angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
+           buecher: Buecher | None = None) -> list[tuple[Bezug, str]]:
+    """Was die Angaben unbrauchbar oder widersprüchlich macht, je mit dem, wozu es gehört.
+
+    ``buecher`` braucht es für Regeln mit ISBNs; ohne gilt jede ISBN als unbekannt.
+    """
+    buecher = buecher or {}
     heraus = _fehler_der_faecher(angaben)
     kuerzel = {a.kuerzel.casefold() for a in angaben if a.kuerzel}
-    namen: dict[str, str] = {}
+    namen: set[str] = set()
     for regel in regeln:
         bezug = ("regel", regel.name)
         if not regel.name.strip():
@@ -225,9 +294,10 @@ def fehler(angaben: Sequence[Fachangabe],
         if regel.name.casefold() in namen:
             heraus.append((bezug, f"Die Wahlregel „{regel.name}“ steht zweimal da."))
             continue
-        namen[regel.name.casefold()] = regel.name
+        namen.add(regel.name.casefold())
         heraus.extend((bezug, f"Wahlregel „{regel.name}“: {text}")
-                      for text in _fehler_der_regel(regel, kuerzel))
+                      for text in _fehler_der_regel(regel, kuerzel, buecher))
+    heraus.extend(_widersprueche(angaben, _lesbare(regeln), buecher))
     return heraus
 
 
@@ -244,9 +314,9 @@ def _fehler_der_faecher(angaben: Sequence[Fachangabe]) -> list[tuple[Bezug, str]
             heraus.append((bezug, f"Das Fach {angabe.fach} steht zweimal da."))
         faecher.add(angabe.fach.casefold())
         if angabe.kuerzel:
-            if _TRENNZEICHEN.search(angabe.kuerzel):
+            if _TRENNZEICHEN.search(angabe.kuerzel) or isbn_schluessel(angabe.kuerzel):
                 heraus.append((bezug, f"{angabe.fach}: ein Kürzel enthält kein Komma, "
-                                      "Semikolon, + oder &."))
+                                      "Semikolon, + oder & und ist keine ISBN."))
             schon = kuerzel.get(angabe.kuerzel.casefold())
             if schon is not None:
                 heraus.append((bezug, f"Das Kürzel {angabe.kuerzel} haben {schon} und "
@@ -260,25 +330,29 @@ def _fehler_der_faecher(angaben: Sequence[Fachangabe]) -> list[tuple[Bezug, str]
     return heraus
 
 
-def _fehler_der_regel(regel: Wahlregel, kuerzel: set[str]) -> list[str]:
+def _fehler_der_regel(regel: Wahlregel, kuerzel: set[str], buecher: Buecher) -> list[str]:
     heraus: list[str] = []
     try:
-        lies_jahrgaenge(regel.jahrgaenge)
+        jahrgaenge: tuple[int, ...] = lies_jahrgaenge(regel.jahrgaenge)
     except FalscheAngabe as exc:
         heraus.append(str(exc))
+        jahrgaenge = ()
     try:
         optionen = lies_optionen(regel.optionen)
     except FalscheAngabe as exc:
         heraus.append(str(exc))
         optionen = ()
     genannt = [k for option in optionen for k in option]
-    unbekannt = [k for k in dict.fromkeys(genannt) if k.casefold() not in kuerzel]
+    unbekannt = [k for k in dict.fromkeys(genannt)
+                 if not isbn_schluessel(k) and k.casefold() not in kuerzel]
     if unbekannt:
         heraus.append(("Das Kürzel " if len(unbekannt) == 1 else "Die Kürzel ")
                       + ", ".join(unbekannt)
                       + (" steht" if len(unbekannt) == 1 else " stehen") + " bei keinem Fach.")
-    doppelt = [k for k in dict.fromkeys(genannt)
-               if sum(1 for g in genannt if g.casefold() == k.casefold()) > 1]
+    heraus.extend(_fehler_der_isbns(genannt, jahrgaenge, buecher))
+    schluessel = [isbn_schluessel(k) or k.casefold() for k in genannt]
+    doppelt = list(dict.fromkeys(k for k, s in zip(genannt, schluessel, strict=True)
+                                 if schluessel.count(s) > 1))
     if doppelt:
         heraus.append(", ".join(doppelt) + " steht mehr als einmal in den Optionen.")
     if regel.mindestens is None or regel.mindestens < 1:
@@ -292,69 +366,96 @@ def _fehler_der_regel(regel: Wahlregel, kuerzel: set[str]) -> list[str]:
     return heraus
 
 
-def hinweise(angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
-             fach: str | None = None) -> list[str]:
-    """Was noch nicht zusammenpasst - mit ``fach`` nur, was dieses Fach betrifft.
+def _fehler_der_isbns(genannt: list[str], jahrgaenge: tuple[int, ...],
+                      buecher: Buecher) -> list[str]:
+    """Eine ISBN muss ein Buch der Datei sein, das in jedem Jahrgang der Regel steht.
 
-    Regeln, die sich nicht lesen lassen, zählen nicht mit: was an ihnen nicht
-    stimmt, sagt :func:`fehler`.
+    So fällt eine neue Auflage auf: die alte ISBN steht dann nicht mehr da.
     """
-    gesucht = None if fach is None else fach.casefold()
-    return [text for betroffen, text in _hinweise(angaben, regeln)
-            if gesucht is None or gesucht in betroffen]
-
-
-def _hinweise(angaben: Sequence[Fachangabe],
-              regeln: Sequence[Wahlregel]) -> list[tuple[set[str], str]]:
-    """Jeder Hinweis mit den Fächern (klein geschrieben), die er betrifft."""
-    je_kuerzel = {a.kuerzel.casefold(): a for a in angaben if a.kuerzel}
-    lesbar: list[tuple[Wahlregel, tuple[int, ...], list[str]]] = []
-    for regel in regeln:
-        try:
-            jahrgaenge = lies_jahrgaenge(regel.jahrgaenge)
-            optionen = lies_optionen(regel.optionen)
-        except FalscheAngabe:
+    heraus: list[str] = []
+    for text in dict.fromkeys(k for k in genannt if isbn_schluessel(k)):
+        paare = buecher.get(isbn_schluessel(text))
+        if paare is None:
+            heraus.append(f"Die ISBN {text} ist kein Buch dieser Datei.")
             continue
-        lesbar.append((regel, jahrgaenge,
-                       list(dict.fromkeys(k for option in optionen for k in option))))
-
-    heraus: list[tuple[set[str], str]] = []
-    for angabe in angaben:
-        ohne = [j for j in JAHRGAENGE if angabe.status_in(j) == WAHLPFLICHT and not any(
-            j in jahrgaenge and angabe.kuerzel and angabe.kuerzel.casefold()
-            in {k.casefold() for k in genannt}
-            for _, jahrgaenge, genannt in lesbar)]
-        if ohne:
-            heraus.append(({angabe.fach.casefold()},
-                           f"{angabe.fach} ist in Jahrgang {jahrgangsbereich(ohne)} "
-                           "Wahlpflicht, aber keine Wahlregel nennt es dort."))
-    for regel, jahrgaenge, genannt in lesbar:
-        for kuerzel in genannt:
-            genanntes = je_kuerzel.get(kuerzel.casefold())
-            if genanntes is None:
-                continue
-            nicht = [j for j in jahrgaenge if genanntes.status_in(j) != WAHLPFLICHT]
-            if nicht:
-                heraus.append(({genanntes.fach.casefold()},
-                               f"Wahlregel „{regel.name}“: {genanntes.fach} ist in Jahrgang "
-                               f"{jahrgangsbereich(nicht)} nicht Wahlpflicht."))
-    heraus.extend(
-        ({je_kuerzel[k].fach.casefold()} if k in je_kuerzel else set(), text)
-        for k, text in _doppelt_geregelt(lesbar))
+        fehlen = [j for j in jahrgaenge if j not in {jahrgang for _, jahrgang in paare}]
+        if fehlen:
+            heraus.append(f"Das Buch {text} steht in diesem Schuljahr nicht in Jahrgang "
+                          f"{jahrgangsbereich(fehlen)}.")
     return heraus
 
 
-def _doppelt_geregelt(
-    lesbar: list[tuple[Wahlregel, tuple[int, ...], list[str]]],
-) -> list[tuple[str, str]]:
-    """Ein Fach, das im selben Jahrgang in zwei Regeln steht: (Kürzel klein, Text)."""
+def _faecher_der_regel(eintrag: _Lesbar, je_kuerzel: dict[str, Fachangabe],
+                       buecher: Buecher, jahrgang: int) -> set[str]:
+    """Die Fächer (klein), die eine Regel in einem Jahrgang nennt - über Kürzel oder Buch."""
+    faecher = {je_kuerzel[k.casefold()].fach.casefold() for k in eintrag.kuerzel
+               if k.casefold() in je_kuerzel}
+    faecher |= {fach.casefold() for isbn in eintrag.isbns
+                for fach, j in buecher.get(isbn, frozenset()) if j == jahrgang}
+    return faecher
+
+
+def _widersprueche(angaben: Sequence[Fachangabe], lesbar: list[_Lesbar],
+                   buecher: Buecher) -> list[tuple[Bezug, str]]:
+    """Status und Regeln widersprechen sich - der Fehler gehört dem Fach.
+
+    Wahlpflicht braucht eine Regel, die das Fach in diesem Jahrgang nennt, über
+    sein Kürzel oder eines seiner Bücher. Umgekehrt ist ein Fach, das eine
+    Regel nennt, dort Wahlpflicht. Ein Fach ohne Zeile auf ``Fächer`` (nur
+    über ein Buch genannt) zählt als nicht Wahlpflicht.
+    """
+    je_kuerzel = {a.kuerzel.casefold(): a for a in angaben if a.kuerzel}
+    je_fach = {a.fach.casefold(): a for a in angaben}
+    heraus: list[tuple[Bezug, str]] = []
+    for angabe in angaben:
+        ohne = [j for j in JAHRGAENGE if angabe.status_in(j) == WAHLPFLICHT and not any(
+            j in eintrag.jahrgaenge
+            and angabe.fach.casefold() in _faecher_der_regel(eintrag, je_kuerzel, buecher, j)
+            for eintrag in lesbar)]
+        if ohne:
+            heraus.append((("fach", angabe.fach),
+                           f"{angabe.fach} ist in Jahrgang {jahrgangsbereich(ohne)} "
+                           "Wahlpflicht, aber keine Wahlregel nennt es dort."))
+    namen = {fach.casefold(): fach for paare in buecher.values() for fach, _ in paare}
+    for eintrag in lesbar:
+        nicht: dict[str, list[int]] = {}
+        for jahrgang in eintrag.jahrgaenge:
+            for fach in sorted(_faecher_der_regel(eintrag, je_kuerzel, buecher, jahrgang)):
+                genannt = je_fach.get(fach)
+                if genannt is None or genannt.status_in(jahrgang) != WAHLPFLICHT:
+                    name = genannt.fach if genannt else namen.get(fach, fach)
+                    nicht.setdefault(name, []).append(jahrgang)
+        heraus.extend(
+            (("fach", fach), f"Wahlregel „{eintrag.regel.name}“: {fach} ist in Jahrgang "
+                             f"{jahrgangsbereich(jahrgaenge)} nicht Wahlpflicht.")
+            for fach, jahrgaenge in nicht.items())
+    return heraus
+
+
+def hinweise(angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
+             fach: str | None = None) -> list[str]:
+    """Was auffällt, aber gewollt sein kann - mit ``fach`` nur, was dieses Fach betrifft.
+
+    Das ist ein Fach, das im selben Jahrgang in zwei Regeln steht. Regeln, die
+    sich nicht lesen lassen, zählen nicht mit: was an ihnen nicht stimmt, sagt
+    :func:`fehler`.
+    """
+    je_kuerzel = {a.kuerzel.casefold(): a for a in angaben if a.kuerzel}
+    gesucht = None if fach is None else fach.casefold()
+    return [text for kuerzel, text in _doppelt_geregelt(_lesbare(regeln))
+            if gesucht is None
+            or (kuerzel in je_kuerzel and je_kuerzel[kuerzel].fach.casefold() == gesucht)]
+
+
+def _doppelt_geregelt(lesbar: list[_Lesbar]) -> list[tuple[str, str]]:
+    """Ein Kürzel, das im selben Jahrgang in zwei Regeln steht: (Kürzel klein, Text)."""
     je_paar: dict[tuple[str, int], list[str]] = {}
     schreibweise: dict[str, str] = {}
-    for regel, jahrgaenge, genannt in lesbar:
-        for kuerzel in genannt:
+    for eintrag in lesbar:
+        for kuerzel in eintrag.kuerzel:
             schreibweise.setdefault(kuerzel.casefold(), kuerzel)
-            for jahrgang in jahrgaenge:
-                je_paar.setdefault((kuerzel.casefold(), jahrgang), []).append(regel.name)
+            for jahrgang in eintrag.jahrgaenge:
+                je_paar.setdefault((kuerzel.casefold(), jahrgang), []).append(eintrag.regel.name)
     je_fall: dict[tuple[str, tuple[str, ...]], list[int]] = {}
     for (kuerzel, jahrgang), namen in je_paar.items():
         if len(namen) > 1:

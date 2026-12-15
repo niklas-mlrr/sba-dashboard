@@ -19,8 +19,12 @@ Jg. 11 mindestens 3 aus Ch, Bi, Inf, Ph“. Entschieden in drei Runden:
   zum Anlegen der Datei füllt sie vor; Fachnamen und Status lassen sich im
   Menü **aus IServ vorbelegen** (nur leere Felder, auch Fächer, die nur als
   Titel einer Option im Wahlbereich vorkommen).
-- Status je Jahrgang: Pflicht, Wahlpflicht (braucht eine Regel), Freiwillig
-  (ohne Regel; heißt individuelle Ausleihe - so ist heute die Oberstufe).
+- Status je Jahrgang: Pflicht, Wahlpflicht (braucht eine Regel; ohne eine
+  speichert das Menü nicht), Freiwillig (ohne Regel; heißt individuelle
+  Ausleihe - so ist heute die Oberstufe). Eine Auswahl Paket/Individuell je
+  Jahrgang wurde erwogen und verworfen.
+- Wahl zwischen Büchern eines Fachs: Optionen dürfen ISBNs sein.
+- Die Fachlistenbestätigung steht einmal je Fach auf `Fächer`.
 - Optionen einer Regel bündeln Fächer mit `+` oder `&` („2. FS oder GE und
   DS“ = „Fr, La, GE + DS“, genau eins).
 - Fachkonferenzleitung und Aufgabenfeld kommen nur noch aus der Datei; die

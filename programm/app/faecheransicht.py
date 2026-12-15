@@ -20,6 +20,7 @@ Freiwillig.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 from typing import Any
 
@@ -33,8 +34,11 @@ from buecherlisten.planung import (
     WAHLPFLICHT,
     Buchplanung,
     Fachangabe,
+    Wahlregel,
+    buecher_der_regeln,
+    regeln_des_fachs,
 )
-from buecherlisten.planung.faecher import fehler, hinweise
+from buecherlisten.planung.faecher import fehler, hinweise, isbn_schluessel
 
 from .buecherlisten import Liste
 
@@ -109,36 +113,59 @@ def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = ()) -> d
                if fach != OHNE_FACH and fach.casefold() not in eingetragen]
     kontext.update({
         "zeilen": zeilen,
-        "regeln": [{
-            "name": r.name, "jahrgaenge": r.jahrgaenge, "optionen": r.optionen,
-            "mindestens": r.mindestens, "hoechstens": r.hoechstens, "bemerkung": r.bemerkung,
-            # Für „Fach bearbeiten“: welche Kürzel die Regel nennt.
-            "nennt": [a.kuerzel for a in stand.fachangaben if r.nennt(a.kuerzel)],
-        } for r in stand.wahlregeln],
+        "regeln": [_regel(stand, r) for r in stand.wahlregeln],
         "hinweise": hinweise(stand.fachangaben, stand.wahlregeln),
-        "fehler": list(dict.fromkeys(
-            text for _, text in fehler(stand.fachangaben, stand.wahlregeln))),
+        "fehler": list(dict.fromkeys(text for _, text in fehler(
+            stand.fachangaben, stand.wahlregeln, buecher_der_regeln(stand)))),
     })
     return kontext
 
 
+def _regel(stand: Buchplanung, regel: Wahlregel) -> dict[str, Any]:
+    """Eine Regel fürs Menü; ``buecher`` nennt zu jeder ISBN darin den Titel."""
+    buecher = []
+    for teil in re.split(r"[,;+&]", regel.optionen):
+        isbn = isbn_schluessel(teil)
+        if isbn:
+            buch = next((b for b in stand.buecher if isbn_schluessel(b.isbn) == isbn), None)
+            buecher.append({"isbn": teil.strip(),
+                            "titel": buch.titel if buch else "kein Buch dieser Datei"})
+    return {
+        "name": regel.name, "jahrgaenge": regel.jahrgaenge, "optionen": regel.optionen,
+        "mindestens": regel.mindestens, "hoechstens": regel.hoechstens,
+        "bemerkung": regel.bemerkung, "buecher": buecher,
+    }
+
+
 def fachkontext(stand: Buchplanung | None, fach: str,
                 listen: Sequence[Liste] = ()) -> dict[str, Any]:
-    """Für „Fach bearbeiten“: die Zeile des Fachs, seine Regeln, seine Hinweise.
+    """Für „Fach bearbeiten“: die Zeile des Fachs, seine Regeln, seine Fehler und Hinweise.
 
-    ``vorschlag`` ist der Status je Jahrgang aus IServ (oder ``None``).
+    Seine Regeln sind die, die sein Kürzel oder eines seiner Bücher nennen
+    (``regeln_des_fachs``); Fehler zeigt das Menü nur an ihnen und am Fach -
+    nur die halten das Speichern auf. ``vorschlag`` ist der Status je Jahrgang
+    aus IServ (oder ``None``).
     """
     kontext = faecherkontext(stand, listen)
     zeile = next((z for z in kontext["zeilen"] if z["fach"].casefold() == fach.casefold()),
                  _zeile(Fachangabe(fach), True))
-    kuerzel = zeile["kuerzel"].casefold()
     kontext.update({
         "zeile": zeile,
-        "regeln": [r for r in kontext["regeln"]
-                   if kuerzel and kuerzel in {k.casefold() for k in r["nennt"]}],
-        "hinweise": hinweise(stand.fachangaben, stand.wahlregeln, fach) if stand else [],
         "vorschlag": next((s for name, s in kontext["vorschlag"].items()
                            if name.casefold() == fach.casefold()), None),
+    })
+    if stand is None:
+        return kontext
+    eigene = regeln_des_fachs(stand, fach)
+    namen = {r.name.casefold() for r in eigene}
+    kontext.update({
+        "regeln": [_regel(stand, r) for r in eigene],
+        "hinweise": hinweise(stand.fachangaben, stand.wahlregeln, fach),
+        "fehler": list(dict.fromkeys(
+            text for (art, name), text
+            in fehler(stand.fachangaben, stand.wahlregeln, buecher_der_regeln(stand))
+            if (name.casefold() == fach.casefold() if art == "fach"
+                else name.casefold() in namen))),
     })
     return kontext
 

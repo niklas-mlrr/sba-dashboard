@@ -1152,7 +1152,7 @@ eine Bemerkung.
 | Status | heißt |
 |--------|-------|
 | `Pflicht` | jeder belegt es |
-| `Wahlpflicht` | gewählt nach einer Wahlregel; ohne Regel ist es ein Hinweis |
+| `Wahlpflicht` | gewählt nach einer Wahlregel, die das Fach im Jahrgang nennt; ohne eine speichert das Menü nicht |
 | `Freiwillig` | gewählt ohne Regel; der Jahrgang wird dann **individuell** ausgeliehen, weil Grundpaket und Wahlbereiche die Wahl nicht abbilden |
 | leer | in diesem Schuljahr nicht unterrichtet |
 
@@ -1180,15 +1180,34 @@ stehen und ist ein Fehler.
 - Regeln, Jahrgänge und Optionen werden gespeichert, wie sie eingetragen
   sind. Ein Tippfehler geht so beim nächsten Speichern nicht verloren.
 
+**Wahl zwischen Büchern eines Fachs.** Statt eines Kürzels kann eine Option
+eine ISBN sein (mit oder ohne Bindestriche): „Englisch 11“, Jahrgang 11,
+Optionen „978-3-06-…, 978-3-12-…“, genau eins. Gezählt wird das Fach der
+Bücher; es ist in diesen Jahrgängen Wahlpflicht. Jedes Buch muss dieses
+Schuljahr in jedem Jahrgang der Regel stehen (`buecher_der_regeln`) - so
+fällt eine neue Auflage auf, deren ISBN die Regel noch nicht kennt. Wird eine
+ISBN korrigiert (`ersetze_isbn`), ändert sie sich in den Regeln mit. Die Menüs
+zeigen zu jeder ISBN den Titel. Zwei Bücher eines Fachs heißen nicht von
+selbst Wahl: Lehrbuch und Arbeitsheft gehören meist zusammen.
+
 **Geprüft** wird in zwei Stufen (`fehler`, `hinweise`). Ein **Fehler** macht
-eine Angabe unbrauchbar, und das Menü speichert nicht: ein Fach oder Kürzel
-zweimal, ein unbekannter Status, eine Regel ohne Namen oder zweimal, nicht
-lesbare Jahrgänge oder Optionen, ein Kürzel, das bei keinem Fach steht, eines
-zweimal in derselben Regel, `mindestens` fehlt, ist größer als die Zahl der
-Optionen oder als `höchstens`. Ein **Hinweis** hält nichts auf - wer die
-Blätter nach und nach ausfüllt, ist zwischendurch nie stimmig: ein Fach auf
-Wahlpflicht ohne Regel, ein Fach einer Regel, das dort nicht Wahlpflicht ist,
-ein Fach in zwei Regeln desselben Jahrgangs.
+eine Angabe unbrauchbar oder widersprüchlich, und das Menü speichert nicht:
+
+- ein Fach oder Kürzel zweimal, ein unbekannter Status;
+- eine Regel ohne Namen oder zweimal, nicht lesbare Jahrgänge oder Optionen,
+  ein Kürzel, das bei keinem Fach steht, eine ISBN, die kein Buch der Datei ist
+  oder in einem Jahrgang der Regel nicht steht, eine Option zweimal,
+  `mindestens` fehlt, ist größer als die Zahl der Optionen oder als
+  `höchstens`;
+- ein Fach auf Wahlpflicht, das keine Regel im Jahrgang nennt (über Kürzel
+  oder Buch), und ein Fach, das eine Regel nennt, dort aber nicht
+  Wahlpflicht ist. Dieser Fehler gehört dem **Fach**: „Fach bearbeiten“ hält
+  nur an, was das eigene Fach betrifft - sonst ließe sich Religion nicht auf
+  Wahlpflicht setzen, bevor Werte und Normen es auch ist. „Fächer
+  bearbeiten“ hält bei jedem an.
+
+Ein **Hinweis** hält nichts auf: ein Fach in zwei Regeln desselben Jahrgangs
+- das kann gewollt sein.
 
 **Fächer ohne Buch** stehen nur auf `Fächer`; dort steht auch die
 Fachlistenbestätigung jedes Fachs (siehe „Eine Fachliste ist ganz oder gar
@@ -1204,7 +1223,8 @@ eingetragen oder seine Liste bestätigt ist.
   bestehenden Fachs ist fest. Ein neues Fach darf keines aus Datei oder IServ
   anders geschrieben sein (`setze_faecher`).
 - **„Fach bearbeiten“** auf der Fach-Seite, vor „Liste bestätigen“: die
-  Angaben dieses Fachs und die Regeln, die sein Kürzel nennen. Andere Regeln
+  Angaben dieses Fachs und die Regeln, die sein Kürzel oder eines seiner
+  Bücher nennen (`regeln_des_fachs`). Andere Regeln
   bleiben, und ein Fehler an ihnen hält das Fach nicht auf
   (`setze_fachangabe`).
 - Ändert sich ein Kürzel, ändert es sich in den Regeln mit.

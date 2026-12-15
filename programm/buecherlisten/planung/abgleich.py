@@ -28,7 +28,15 @@ from typing import Any, TypeVar
 import isbnlib
 
 from ..core.daten import PLATZHALTER_ISBN, format_isbn, ist_platzhalter_isbn
-from .faecher import Fachangabe, Wahlregel, benenne_kuerzel_um, fehler
+from .faecher import (
+    Buecher,
+    Fachangabe,
+    Wahlregel,
+    benenne_isbn_um,
+    benenne_kuerzel_um,
+    fehler,
+    isbn_schluessel,
+)
 from .laden import Schnappschuss
 from .modelle import (
     ANTRAG_ERGEBNISSE,
@@ -61,6 +69,7 @@ from .modelle import (
     schuljahr_zahl,
     verfallsgruende,
     wartemarke,
+    wirkt_im_schuljahr,
     zeilen_des_fachs,
     zeitfolge,
 )
@@ -838,6 +847,9 @@ def ersetze_isbn(stand: Buchplanung, *, alt: str, neu: str) -> Buchplanung:
                           for b in stand.bemerkungen),
         verfuegbarkeiten=tuple(replace(v, isbn=isbn) if v.isbn == alt else v
                                for v in stand.verfuegbarkeiten),
+        # Eine Wahlregel, die das Buch nennt, nennt es danach unter der neuen.
+        wahlregeln=tuple(replace(r, optionen=benenne_isbn_um(r.optionen, alt, isbn))
+                         for r in stand.wahlregeln),
     )
 
 
@@ -967,10 +979,36 @@ def _umbenannte_kuerzel(alt: Iterable[Fachangabe], neu: Iterable[Fachangabe]) ->
     }
 
 
-def _pruefe_faecher(angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
+def buecher_der_regeln(stand: Buchplanung) -> Buecher:
+    """Je Buch (ISBN normiert) die (Fach, Jahrgang)-Paare, in denen es dieses
+    Schuljahr steht - so prüft ``faecher.py`` eine Regel über ISBNs."""
+    heraus: dict[str, set[tuple[str, int]]] = {}
+    for zeile in stand.planung:
+        if wirkt_im_schuljahr(zeile, stand.schuljahr):
+            heraus.setdefault(isbn_schluessel(zeile.isbn) or zeile.isbn, set()).add(
+                (zeile.fach, zeile.jahrgang))
+    for buch in stand.buecher:
+        heraus.setdefault(isbn_schluessel(buch.isbn) or buch.isbn, set())
+    return {isbn: frozenset(paare) for isbn, paare in heraus.items()}
+
+
+def regeln_des_fachs(stand: Buchplanung, fach: str,
+                     regeln: Sequence[Wahlregel] | None = None) -> list[Wahlregel]:
+    """Die Regeln, die das Fach nennen: über sein Kürzel oder eines seiner Bücher."""
+    angabe = stand.fachangabe(fach)
+    kuerzel = angabe.kuerzel if angabe else ""
+    isbns = [b.isbn for b in stand.buecher_je_fach(fach)]
+    return [r for r in (stand.wahlregeln if regeln is None else regeln)
+            if r.nennt(kuerzel) or any(r.nennt_isbn(isbn) for isbn in isbns)]
+
+
+def _pruefe_faecher(stand: Buchplanung, angaben: Sequence[Fachangabe],
+                    regeln: Sequence[Wahlregel],
                     zeigt: Callable[[tuple[str, str]], bool] = lambda _: True) -> None:
     """Wirft :class:`UngueltigeEingabe` mit allen Fehlern an dem, was ``zeigt``."""
-    texte = list(dict.fromkeys(text for bezug, text in fehler(angaben, regeln) if zeigt(bezug)))
+    texte = list(dict.fromkeys(text for bezug, text
+                               in fehler(angaben, regeln, buecher_der_regeln(stand))
+                               if zeigt(bezug)))
     if texte:
         raise UngueltigeEingabe(" ".join(texte))
 
@@ -999,7 +1037,7 @@ def setze_faecher(
     umbenannt = _umbenannte_kuerzel(stand.fachangaben, angaben)
     regeln = [replace(r, optionen=benenne_kuerzel_um(r.optionen, umbenannt))
               for r in map(_saubere_regel, regeln)]
-    _pruefe_faecher(angaben, regeln)
+    _pruefe_faecher(stand, angaben, regeln)
     mit_buch = {f.casefold() for f in stand.faecher} - {
         z.fach.casefold() for z in stand.leere_faecher}
     bleiben = {a.fach.casefold() for a in angaben}
@@ -1026,7 +1064,7 @@ def setze_fachangabe(
     alt = stand.fachangabe(fach)
     neu = _saubere_angabe(angabe, fach=fach)
     umbenannt = _umbenannte_kuerzel(stand.fachangaben, [neu])
-    betroffen = [r for r in stand.wahlregeln if alt is not None and r.nennt(alt.kuerzel)]
+    betroffen = regeln_des_fachs(stand, fach)
     eigene = [replace(r, optionen=benenne_kuerzel_um(r.optionen, umbenannt))
               for r in map(_saubere_regel, regeln)]
     stelle = stand.wahlregeln.index(betroffen[0]) if betroffen else len(stand.wahlregeln)
@@ -1037,8 +1075,9 @@ def setze_fachangabe(
     if alt is None:
         angaben.append(neu)
     namen = {r.name.casefold() for r in eigene}
-    _pruefe_faecher(angaben, alle_regeln, lambda bezug: (
-        bezug == ("fach", fach) or (bezug[0] == "regel" and bezug[1].casefold() in namen)))
+    _pruefe_faecher(stand, angaben, alle_regeln, lambda bezug: (
+        bezug[1].casefold() == fach.casefold() if bezug[0] == "fach"
+        else bezug[1].casefold() in namen))
     leer_mit_buch = neu.leer and stand.leeres_fach(fach) is None
     return _ersetzt(
         stand,

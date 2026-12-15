@@ -55,7 +55,10 @@
   <td><input type="text" class="form-control" data-feld="jahrgaenge" value="{{ regel.jahrgaenge }}"
     maxlength="40" autocomplete="off" placeholder="5-10" aria-label="Jahrgänge"></td>
   <td><input type="text" class="form-control" data-feld="optionen" value="{{ regel.optionen }}"
-    autocomplete="off" placeholder="Fr, La, GE + DS" aria-label="Optionen"></td>
+    autocomplete="off" placeholder="Fr, La, GE + DS" aria-label="Optionen">
+    {%- if regel.buecher %}
+    <ul class="faecher-buecher">{% for buch in regel.buecher %}<li>{{ buch.isbn }}: {{ buch.titel }}</li>{% endfor %}</ul>
+    {%- endif %}</td>
   <td><input type="number" class="form-control" data-feld="mindestens" min="1" step="1"
     value="{{ regel.mindestens if regel.mindestens is not none else '' }}" aria-label="mindestens"></td>
   <td><input type="number" class="form-control" data-feld="hoechstens" min="1" step="1"
@@ -81,9 +84,11 @@
   data-planung="zeile-neu" data-vorlage="{{ vorlage }}" data-ziel="[data-regeln]">Regel hinzufügen</button></p>
 <p class="small help-block">Optionen durch Komma trennen, die Fächer einer Option mit + oder &amp;
   verbinden, je über ihr Kürzel. „mind.“ und „höchst.“ zählen Optionen; „höchst.“ leer heißt:
-  ohne Obergrenze. Beispiel: „Fr, La, GE + DS“, mind. 1, höchst. 1.</p>
+  ohne Obergrenze. Beispiel: „Fr, La, GE + DS“, mind. 1, höchst. 1. Wird zwischen Büchern
+  eines Fachs gewählt, stehen statt der Kürzel die ISBNs der Bücher; jedes muss in den
+  Jahrgängen der Regel stehen, und das Fach ist dort Wahlpflicht.</p>
 <template id="{{ vorlage }}">{{ regelzeile({"name": "", "jahrgaenge": "", "optionen": "",
-  "mindestens": none, "hoechstens": none, "bemerkung": ""}) }}</template>
+  "mindestens": none, "hoechstens": none, "bemerkung": "", "buecher": []}) }}</template>
 {% endmacro %}
 
 {% macro meldungen(kontext) %}
@@ -190,7 +195,7 @@
           value="{{ zeile.bemerkung }}" autocomplete="off">
       </div>
     </div>
-    <h4>Wahlregeln mit {{ fach }}</h4>
+    <h4>Wahlregeln mit {{ fach }} (über sein Kürzel oder eines seiner Bücher)</h4>
     {{ regeltabelle(kontext.regeln, "fachangaben-neue-regel") }}
   </div>
   <div class="modal-footer">
