@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_buchplanung.html" as bp with context %}
+{% import "_faechermenue.html" as fm %}
 {% block titel %}Bücherliste nach {{ ansicht_name }} — SBA-Dashboard{% endblock %}
 {% block seitenklasse %}seite-voll{% endblock %}
 {# Kopf wie bei IServ (app.css, .listenkopf): Knöpfe oben bündig rechts, Strich darunter. #}
@@ -8,9 +9,12 @@
 {#
   „Fach hinzufügen“ (Vorgabe vom 2026-12-05) grün wie „Liste hinzufügen“ bei
   IServ, links neben dem Drucker. Ohne Planungsdatei gesperrt: das neue Fach
-  steht nur dort (``bp.fachmenue``).
+  steht nur dort (``bp.fachmenue``). Davor „Fächer bearbeiten“ (Vorgabe vom
+  2026-12-15): alle Fächer und Wahlregeln (``_faechermenue.html``).
 #}
 {% block kopfaktionen %}{{ bp.kopfknoepfe(planung, ansicht, none) }}{% if ansicht == "fach" %}
+<button type="button" class="btn btn-default" data-planung="menue-oeffnen" data-menue="faecher-menue"
+  {%- if planung.mtime is none %} disabled title="Fächer bearbeiten braucht die Planungsdatei dieses Schuljahrs"{% endif %}>Fächer bearbeiten</button>
 <button type="button" class="btn btn-success" data-planung="menue-oeffnen" data-menue="fach-neu-menue"
   {%- if planung.mtime is none %} disabled title="Ein Fach hinzufügen braucht die Planungsdatei dieses Schuljahrs"{% endif %}>Fach hinzufügen</button>
 {% endif %}{% if druckbar %}
@@ -91,6 +95,8 @@
   {% endif %}
 </table>
 </div>
+{#- Am Ende der Seite: das Menü hat eigene Tabellen, und die Übersicht ist die erste. #}
+{% if ansicht == "fach" and planung.mtime is not none %}{{ fm.faechermenue(faecher, iserv_faecher) }}{% endif %}
 {% if druckbar %}
 {% with druck_ansicht = ansicht, druck_gruppe = none %}{% include "_druckmenue.html" %}{% endwith %}
 {% endif %}

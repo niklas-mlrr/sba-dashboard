@@ -47,8 +47,9 @@
 {%- endmacro %}
 
 {#
-  Rechts im Kopf einer Fachliste: „Liste bestätigen“ oder „Bestätigung
-  zurückziehen“, je nach Stand. Beide öffnen ein Menü (``bestaetigungsmenues``).
+  Rechts im Kopf einer Fachliste: „Fach bearbeiten“ (Kürzel, Status je
+  Jahrgang, Wahlregeln; ``_faechermenue.html``), dann „Liste bestätigen“ oder
+  „Bestätigung zurückziehen“, je nach Stand. Jeder öffnet ein Menü (``bestaetigungsmenues``).
   Solange ein Antrag aussteht, lässt sich nicht bestätigen - der Knopf ist
   grau und sagt beim Überfahren, warum.
 #}
@@ -57,6 +58,8 @@
 <button type="button" class="btn btn-default" data-planung="menue-oeffnen"
   data-menue="anlegen-menue">Planungsdatei anlegen</button>
 {% elif gruppe and ansicht == "fach" %}
+<button type="button" class="btn btn-default" data-planung="menue-oeffnen"
+  data-menue="fachangaben-menue">Fach bearbeiten</button>
   {% set stand = planung.fach_je_name.get(gruppe) %}
   {% if stand and stand.status == "bestätigt" %}
 <button type="button" class="btn btn-default" data-planung="menue-oeffnen"

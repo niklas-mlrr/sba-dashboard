@@ -27,8 +27,10 @@ from buecherlisten.planung import (
     WEG_KOPIE,
     Buchplanung,
     Buchreiheneingabe,
+    Fachangabe,
     Jahrgangseingabe,
     Ruecklageneingabe,
+    Wahlregel,
     fach_bestaetigung,
     fach_status,
     planungs_status,
@@ -41,12 +43,16 @@ from ..modelle import (
     AntragAnfrage,
     BuchHinzufuegenAnfrage,
     BuchplanungsAnfrage,
+    FachangabeAnfrage,
+    FachangabeEingabe,
     FachbestaetigungAnfrage,
     FachHinzufuegenAnfrage,
+    FaecherAnfrage,
     JahrgangEingabe,
     PlanungsAnfrage,
     RuecklageAnfrage,
     VerlagsmenueAnfrage,
+    WahlregelEingabe,
 )
 from ..settings import EinstellungsFehler
 from ..zustand import zustand
@@ -394,6 +400,42 @@ def api_fach_neu(request: Request, anfrage: FachHinzufuegenAnfrage) -> JSONRespo
         vorhandene=anfrage.vorhandene,
     )
     return _antwort(stand, fach=" ".join(anfrage.fach.split()))
+
+
+def _fachangabe(eingabe: FachangabeEingabe) -> Fachangabe:
+    return Fachangabe(
+        fach=eingabe.fach, kuerzel=eingabe.kuerzel, aufgabenfeld=eingabe.aufgabenfeld,
+        fkl_name=eingabe.fkl_name, fkl_kuerzel=eingabe.fkl_kuerzel,
+        status=tuple(eingabe.status), bemerkung=eingabe.bemerkung,
+    )
+
+
+def _wahlregeln(eingaben: list[WahlregelEingabe]) -> list[Wahlregel]:
+    return [Wahlregel(name=r.name, jahrgaenge=r.jahrgaenge, optionen=r.optionen,
+                      mindestens=r.mindestens, hoechstens=r.hoechstens, bemerkung=r.bemerkung)
+            for r in eingaben]
+
+
+@router.post("/api/buchplanung/faecher")
+def api_faecher(request: Request, anfrage: FaecherAnfrage) -> JSONResponse:
+    """„Fächer bearbeiten“ in der Fach-Übersicht: die Blätter ``Fächer`` und ``Wahlregeln``."""
+    stand = domaene.schreibe_faecher(
+        aktuelle_einstellungen(request), schuljahr=anfrage.schuljahr,
+        angaben=[_fachangabe(f) for f in anfrage.faecher], regeln=_wahlregeln(anfrage.regeln),
+        vorhandene=anfrage.vorhandene, mtime=anfrage.mtime,
+    )
+    return _antwort(stand)
+
+
+@router.post("/api/buchplanung/fach/angaben")
+def api_fachangabe(request: Request, anfrage: FachangabeAnfrage) -> JSONResponse:
+    """„Fach bearbeiten“ auf der Fach-Seite: ein Fach und die Regeln, die es nennen."""
+    stand = domaene.schreibe_fachangabe(
+        aktuelle_einstellungen(request), schuljahr=anfrage.schuljahr, fach=anfrage.fach,
+        angabe=_fachangabe(anfrage.angabe), regeln=_wahlregeln(anfrage.regeln),
+        mtime=anfrage.mtime,
+    )
+    return _antwort(stand)
 
 
 @router.post("/api/buchplanung/planung")

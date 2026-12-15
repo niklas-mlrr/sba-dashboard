@@ -8,6 +8,37 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## Fächer und Wahlregeln (2026-12-15) — gespeichert und bearbeitbar, Wahlbereiche offen
+
+Vorgabe Niklas: ein Fachblatt in der Planungsdatei mit allen Fächern, auch
+ohne Buch, ihren Kürzeln, der Fachkonferenzleitung und je Jahrgang, wie das
+Fach belegt wird, dazu Regeln wie „Religion oder Werte und Normen“ oder „in
+Jg. 11 mindestens 3 aus Ch, Bi, Inf, Ph“. Entschieden in drei Runden:
+
+- Zwei Blätter `Fächer` und `Wahlregeln`, von Hand auszufüllen. Kein Weg
+  zum Anlegen der Datei füllt sie vor; Fachnamen und Status lassen sich im
+  Menü **aus IServ vorbelegen** (nur leere Felder, auch Fächer, die nur als
+  Titel einer Option im Wahlbereich vorkommen).
+- Status je Jahrgang: Pflicht, Wahlpflicht (braucht eine Regel), Freiwillig
+  (ohne Regel; heißt individuelle Ausleihe - so ist heute die Oberstufe).
+- Optionen einer Regel bündeln Fächer mit `+` oder `&` („2. FS oder GE und
+  DS“ = „Fr, La, GE + DS“, genau eins).
+- Fachkonferenzleitung und Aufgabenfeld gelten künftig aus der Datei; die
+  Website füllt im Druck nur noch Lücken.
+- Fächer ohne Buch stehen auf `Fächer`; die Zeile auf `Fächer & Jahrgang`
+  bleibt für die Bestätigung der leeren Liste.
+- Bearbeitet wird in „Fächer bearbeiten“ (Fach-Übersicht, alles) und „Fach
+  bearbeiten“ (Fach-Seite, ein Fach und seine Regeln).
+
+Regeln: `buecherlisten/planung/README.md`, „Fächer und Wahlregeln“.
+
+**Offen (zweiter Schritt):** je Jahrgang aus den Regeln Grundpaket und
+Wahlbereiche vorschlagen (IServ kennt je Wahlbereich nur „genau eine Option“;
+„k aus n“ wird in Kombinationen aufgelöst, gezählt nur Fächer mit Buch im
+Jahrgang) und die Jahrgangsliste in IServ damit vergleichen: Paket oder
+individuell, Pflichtbuch im Wahlbereich, Wahlbuch im Grundpaket, fehlende
+Option. Eingetragen wird in IServ weiter von Hand.
+
 ## Jahrgangslisten: Hinterlegung nach der Liste (2026-12-15) — gebaut, ein Punkt offen
 
 Die Bücherliste eines Jahrgangs hinterlegt seit 2026-12-15, was an ihr in IServ

@@ -278,7 +278,7 @@ def test_die_alten_blaetter_verschwinden(tmp_path, stand):
 
     from openpyxl import load_workbook
     assert load_workbook(str(pfad)).sheetnames == [
-        "Buchreihen", "Fächer & Jahrgang", "Rücklage", "Info",
+        "Buchreihen", "Fächer & Jahrgang", "Rücklage", "Fächer", "Wahlregeln", "Info",
     ]
 
 

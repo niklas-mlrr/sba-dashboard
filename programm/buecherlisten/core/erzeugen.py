@@ -59,11 +59,25 @@ _ARTEN: dict[str, tuple[Listenart, str]] = {
 
 @dataclass
 class Zuordnungen:
-    """Vorgegebene Website-Zuordnungen; ``None`` heißt: bei Bedarf live laden."""
+    """Vorgegebene Website-Zuordnungen; ``None`` heißt: bei Bedarf live laden.
+
+    ``datei_*`` kommen aus der Planungsdatei (Blatt „Fächer“) und gelten vor
+    der Website. Die Website wird nur noch gefragt, wenn ein gedrucktes Fach
+    dort fehlt - so geht nichts verloren, solange das Blatt nicht ganz
+    ausgefüllt ist.
+    """
 
     fkl: dict[str, str] | None = None
     kollegium: dict[str, str] | None = None
     aufgabenfeld: dict[str, str] | None = None
+    datei_fkl: dict[str, str] = field(default_factory=dict)
+    datei_kollegium: dict[str, str] = field(default_factory=dict)
+    datei_aufgabenfeld: dict[str, str] = field(default_factory=dict)
+
+
+def _fehlt_eines(zuordnung: dict[str, str], faecher: list[str]) -> bool:
+    bekannt = {schluessel.casefold() for schluessel in zuordnung}
+    return any(fach.casefold() not in bekannt for fach in faecher)
 
 
 @dataclass
@@ -113,9 +127,19 @@ def aufgabenfeld_zuordnung(
 
 
 def _bestaetigungs_zuordnungen(
-    vorgabe: Zuordnungen, warnungen: list[str],
+    vorgabe: Zuordnungen, warnungen: list[str], faecher: list[str],
 ) -> tuple[dict[str, str], dict[str, str]]:
+    """Fach → Name der Fachkonferenzleitung, Name → Kürzel; die Datei vor der Website."""
+    aus_datei = not _fehlt_eines(vorgabe.datei_fkl, faecher)
     fkl = vorgabe.fkl
+    if fkl is None and aus_datei:
+        fkl = {}
+    # Nach einem Kürzel wird nur gesucht, wo die Datei einen Namen ohne Kürzel nennt.
+    kollegium = vorgabe.kollegium
+    if kollegium is None and aus_datei and all(
+            leitung in vorgabe.datei_kollegium
+            for fach, leitung in vorgabe.datei_fkl.items() if fach in faecher):
+        kollegium = {}
     if fkl is None:
         try:
             fkl = fetch_fkl_mapping()
@@ -125,7 +149,6 @@ def _bestaetigungs_zuordnungen(
                 f"Warnung: Fachkonferenzleitungen konnten nicht von {FKL_URL} geladen werden ({exc}) "
                 "— Kopfzeile/Unterschriftszeile bleiben ohne Namen/Kürzel."
             )
-    kollegium = vorgabe.kollegium
     if kollegium is None:
         try:
             kollegium = fetch_kollegium_kuerzel_mapping()
@@ -136,7 +159,7 @@ def _bestaetigungs_zuordnungen(
                 "— Kopfzeile/Unterschriftszeile zeigen ersatzweise den vollen Namen bzw. bleiben "
                 "ohne Kürzel."
             )
-    return fkl, kollegium
+    return {**fkl, **vorgabe.datei_fkl}, {**kollegium, **vorgabe.datei_kollegium}
 
 
 def _pruefe_kombination(ansicht: Ansicht, *, modus: Modus, bestaetigung: bool,
@@ -238,13 +261,17 @@ def erzeuge_buecherlisten_pdfs(
     rueckgabe_an = rueckgabe_an or None
 
     if modus == "aufgabenfeld":
-        aufgabenfeld_map = aufgabenfeld_zuordnung(vorgabe.aufgabenfeld, warnungen)
+        aus_web = vorgabe.aufgabenfeld
+        if aus_web is None and not _fehlt_eines(vorgabe.datei_aufgabenfeld, subjects):
+            aus_web = {}
+        aufgabenfeld_map = {**aufgabenfeld_zuordnung(aus_web, warnungen),
+                            **vorgabe.datei_aufgabenfeld}
         subjects = sorted(subjects, key=lambda s: subject_sort_key(s, aufgabenfeld_map))
 
     fkl_map: dict[str, str] = {}
     kollegium_map: dict[str, str] = {}
     if bestaetigung:
-        fkl_map, kollegium_map = _bestaetigungs_zuordnungen(vorgabe, warnungen)
+        fkl_map, kollegium_map = _bestaetigungs_zuordnungen(vorgabe, warnungen, subjects)
 
     # Seitenzahlen je Fach werden für zwei Dinge gebraucht: --duplex-if-needed
     # (Leerseiten nur einfügen, wenn mind. ein Fach mehr als 1 Seite braucht)

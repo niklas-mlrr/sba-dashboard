@@ -136,6 +136,9 @@ def kopiere_vorjahr(vorjahr: Buchplanung, *, schuljahr: str, abgelehnte_mitnehme
         leere_faecher=tuple(replace(f, kuerzel="", datum=None) for f in vorjahr.leere_faecher),
         # Was der Verlag über Erscheinen und Auslaufen sagt, gilt weiter.
         verfuegbarkeiten=tuple(v for v in vorjahr.verfuegbarkeiten if v.isbn in bleiben),
+        # Fächer und Wahlregeln gelten weiter, bis jemand sie ändert.
+        fachangaben=vorjahr.fachangaben,
+        wahlregeln=vorjahr.wahlregeln,
     )
 
 

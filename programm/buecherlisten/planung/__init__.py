@@ -40,6 +40,8 @@ from .abgleich import (
     sende_faecher,
     setze_buchplanung,
     setze_buchreihe,
+    setze_fachangabe,
+    setze_faecher,
     setze_planung,
     setze_ruecklage,
     verbinde_fortlaufende,
@@ -78,6 +80,15 @@ from .anlegen import (
     lade_verlauf,
     plane_aus_iserv,
     pruefe_auswahl,
+)
+from .faecher import (
+    FREIWILLIG,
+    JAHRGAENGE,
+    PFLICHT,
+    STATUSWERTE,
+    WAHLPFLICHT,
+    Fachangabe,
+    Wahlregel,
 )
 from .laden import AusleiheClient, Schnappschuss, lade_schnappschuss
 from .mappe import (
@@ -165,6 +176,13 @@ from .vergleich import (
 )
 
 __all__ = [
+    "FREIWILLIG",
+    "JAHRGAENGE",
+    "PFLICHT",
+    "STATUSWERTE",
+    "WAHLPFLICHT",
+    "Fachangabe",
+    "Wahlregel",
     "WEG_ISERV",
     "WEG_ISERV_VORJAHR",
     "WEG_KOPIE",
@@ -268,6 +286,8 @@ __all__ = [
     "wartemarke",
     "fuege_buch_hinzu",
     "fuege_fach_hinzu",
+    "setze_fachangabe",
+    "setze_faecher",
     "halte_bestaetigung",
     "sende_faecher",
     "lade_schnappschuss",

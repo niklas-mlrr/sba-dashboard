@@ -1973,3 +1973,57 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 .popover.fade.in { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .popover.fade { transition: none; } }
 @media print { .popover { display: none !important; } }
+
+/* ── Fächer bearbeiten, Fach bearbeiten ───────────────────────
+   Die Blätter „Fächer“ und „Wahlregeln“ als Tabellen (templates/
+   _faechermenue.html). Breiter als die übrigen Menüs: eine Fachzeile hat
+   neun Jahrgänge. Wie beim Planungsmenü bleiben Kopf und Fuß stehen, und nur
+   die Mitte rollt. */
+.faecher-modal { width: 1280px; }
+.faecher-modal-fach { width: 900px; }
+.faecher-modal[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 60px);
+  overflow: hidden;
+}
+.faecher-modal .modal-header, .faecher-modal .modal-footer { flex: none; }
+.faecher-modal .modal-body { min-height: 0; overflow-y: auto; }
+.faecher-modal .modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .8rem;
+}
+.faecher-modal .modal-footer .btn + .btn { margin-left: 0; }
+.faecher-modal .planung-menue-meldung, .faecher-info { flex: 0 0 100%; margin: 0; text-align: left; }
+.faecher-modal h4 { margin: 4px 0 8px; font-size: 16px; font-weight: 600; }
+.faecher-modal h4 ~ h4 { margin-top: 18px; }
+.faecher-rahmen { overflow-x: auto; }
+.faecher-tabelle { width: 100%; border-collapse: collapse; font-size: 13px; }
+.faecher-tabelle th {
+  padding: 2px 3px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid #ddd;
+}
+.faecher-tabelle th.faecher-jahrgang { text-align: center; }
+.faecher-tabelle td { padding: 2px 3px; vertical-align: middle; }
+.faecher-tabelle .form-control { height: 28px; padding: 3px 5px; font-size: 13px; }
+.faecher-tabelle input[readonly] { background: #f5f5f5; }
+.faecher-tabelle .faecher-status { min-width: 92px; padding: 3px 2px; }
+.faecher-regeln input[type="number"] { width: 64px; }
+.faecher-knoepfe { margin: 6px 0; display: flex; gap: 6px; }
+.faecher-meldungen {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  border: 1px solid #faebcc;
+  border-radius: 4px;
+  background: #fcf8e3;
+}
+.faecher-meldungen.fehlerhaft { border-color: #ebccd1; background: #f2dede; color: #a94442; }
+.faecher-meldungen p { margin: 0 0 4px; }
+.faecher-meldungen ul { margin: 0; padding-left: 18px; }

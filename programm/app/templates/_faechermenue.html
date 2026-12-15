@@ -1,0 +1,203 @@
+{#
+  „Fächer bearbeiten“ (Fach-Übersicht) und „Fach bearbeiten“ (Fach-Seite),
+  Vorgabe vom 2026-12-15. Beide schreiben die Blätter ``Fächer`` und
+  ``Wahlregeln`` der Planungsdatei; die Regeln stehen in
+  buecherlisten/planung/faecher.py, den Kontext baut app/faecheransicht.py.
+
+  Gesammelt und gespeichert wird in static/buchplanung.js: jede Fachzeile
+  trägt ``data-faecher-zeile``, jede Regel ``data-regel-zeile``, jedes Feld
+  ``data-feld``. Neue Zeilen kommen aus den ``<template>`` darunter.
+  „Aus IServ vorbelegen“ füllt nur leere Felder (``data-vorschlag``).
+#}
+
+{% macro statusauswahl(kontext, wert, jahrgang) -%}
+<select class="form-control faecher-status" data-feld="status" data-jahrgang="{{ jahrgang }}"
+  aria-label="Jahrgang {{ jahrgang }}">
+  <option value=""{% if not wert %} selected{% endif %}></option>
+  {%- for status in kontext.statuswerte %}
+  <option value="{{ status }}"{% if wert == status %} selected{% endif %}>{{ status }}</option>
+  {%- endfor %}
+  {#- Ein Tippfehler aus Excel bleibt sichtbar, bis jemand ihn ändert. #}
+  {%- if wert and wert not in kontext.statuswerte %}
+  <option value="{{ wert }}" selected>{{ wert }} (?)</option>
+  {%- endif %}
+</select>
+{%- endmacro %}
+
+{% macro fachzeile(kontext, zeile) %}
+<tr data-faecher-zeile>
+  <td><input type="text" class="form-control" data-feld="kuerzel" value="{{ zeile.kuerzel }}"
+    maxlength="10" autocomplete="off" aria-label="Kürzel"></td>
+  <td>{% if zeile.fach %}<input type="text" class="form-control" data-feld="fach" value="{{ zeile.fach }}"
+    readonly title="Der Name kommt aus den Bücherlisten" aria-label="Fach">
+    {%- else %}<input type="text" class="form-control" data-feld="fach" value="" maxlength="100"
+    autocomplete="off" aria-label="Fach">{% endif %}</td>
+  <td><input type="text" class="form-control" data-feld="aufgabenfeld" value="{{ zeile.aufgabenfeld }}"
+    maxlength="20" autocomplete="off" aria-label="Aufgabenfeld"></td>
+  <td><input type="text" class="form-control" data-feld="fkl_name" value="{{ zeile.fkl_name }}"
+    maxlength="100" autocomplete="off" aria-label="Fachkonferenzleitung"></td>
+  <td><input type="text" class="form-control" data-feld="fkl_kuerzel" value="{{ zeile.fkl_kuerzel }}"
+    maxlength="10" autocomplete="off" aria-label="Kürzel der Fachkonferenzleitung"></td>
+  {%- for jahrgang in kontext.jahrgaenge %}
+  <td>{{ statusauswahl(kontext, zeile.status[loop.index0] if zeile.status else "", jahrgang) }}</td>
+  {%- endfor %}
+  <td><input type="text" class="form-control" data-feld="bemerkung" value="{{ zeile.bemerkung }}"
+    autocomplete="off" aria-label="Bemerkung"></td>
+  <td>{% if not zeile.mit_buch %}<button type="button" class="btn btn-default btn-xs"
+    data-planung="zeile-entfernen" title="Fach entfernen" aria-label="Fach entfernen">&times;</button>{% endif %}</td>
+</tr>
+{% endmacro %}
+
+{% macro regelzeile(regel) %}
+<tr data-regel-zeile>
+  <td><input type="text" class="form-control" data-feld="name" value="{{ regel.name }}"
+    maxlength="100" autocomplete="off" aria-label="Regel"></td>
+  <td><input type="text" class="form-control" data-feld="jahrgaenge" value="{{ regel.jahrgaenge }}"
+    maxlength="40" autocomplete="off" placeholder="5-10" aria-label="Jahrgänge"></td>
+  <td><input type="text" class="form-control" data-feld="optionen" value="{{ regel.optionen }}"
+    autocomplete="off" placeholder="Fr, La, GE + DS" aria-label="Optionen"></td>
+  <td><input type="number" class="form-control" data-feld="mindestens" min="1" step="1"
+    value="{{ regel.mindestens if regel.mindestens is not none else '' }}" aria-label="mindestens"></td>
+  <td><input type="number" class="form-control" data-feld="hoechstens" min="1" step="1"
+    value="{{ regel.hoechstens if regel.hoechstens is not none else '' }}" aria-label="höchstens"></td>
+  <td><input type="text" class="form-control" data-feld="bemerkung" value="{{ regel.bemerkung }}"
+    autocomplete="off" aria-label="Bemerkung"></td>
+  <td><button type="button" class="btn btn-default btn-xs" data-planung="zeile-entfernen"
+    title="Regel entfernen" aria-label="Regel entfernen">&times;</button></td>
+</tr>
+{% endmacro %}
+
+{% macro regeltabelle(regeln, vorlage) %}
+<table class="faecher-tabelle faecher-regeln">
+  <thead>
+    <tr><th>Regel</th><th>Jahrgänge</th><th>Optionen</th><th>mind.</th><th>höchst.</th>
+      <th>Bemerkung</th><th></th></tr>
+  </thead>
+  <tbody data-regeln>
+    {%- for regel in regeln %}{{ regelzeile(regel) }}{% endfor %}
+  </tbody>
+</table>
+<p class="faecher-knoepfe"><button type="button" class="btn btn-default btn-sm"
+  data-planung="zeile-neu" data-vorlage="{{ vorlage }}" data-ziel="[data-regeln]">Regel hinzufügen</button></p>
+<p class="small help-block">Optionen durch Komma trennen, die Fächer einer Option mit + oder &amp;
+  verbinden, je über ihr Kürzel. „mind.“ und „höchst.“ zählen Optionen; „höchst.“ leer heißt:
+  ohne Obergrenze. Beispiel: „Fr, La, GE + DS“, mind. 1, höchst. 1.</p>
+<template id="{{ vorlage }}">{{ regelzeile({"name": "", "jahrgaenge": "", "optionen": "",
+  "mindestens": none, "hoechstens": none, "bemerkung": ""}) }}</template>
+{% endmacro %}
+
+{% macro meldungen(kontext) %}
+{% if kontext.fehler %}
+<div class="faecher-meldungen fehlerhaft">
+  <p><strong>In der Datei stimmt etwas nicht</strong> - so lässt sich nicht speichern:</p>
+  <ul>{% for text in kontext.fehler %}<li>{{ text }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if kontext.hinweise %}
+<div class="faecher-meldungen">
+  <p><strong>Noch nicht stimmig</strong> (gespeichert wird trotzdem):</p>
+  <ul>{% for text in kontext.hinweise %}<li>{{ text }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% endmacro %}
+
+{#- ``vorhandene``: die Fächer aus IServ - ein neues darf keines davon anders geschrieben sein. -#}
+{% macro faechermenue(kontext, vorhandene) %}
+<dialog id="faecher-menue" class="iserv-modal faecher-modal" aria-labelledby="faecher-titel"
+  data-vorhandene='{{ vorhandene | list | tojson }}' data-vorschlag='{{ kontext.vorschlag | tojson }}'>
+  <div class="modal-header">
+    <h3 class="modal-title" id="faecher-titel">Fächer bearbeiten</h3>
+  </div>
+  <div class="modal-body">
+    {{ meldungen(kontext) }}
+    <h4>Fächer</h4>
+    <div class="faecher-rahmen">
+    <table class="faecher-tabelle">
+      <thead>
+        <tr><th>Kürzel</th><th>Fach</th><th>Aufg.-feld</th><th>Fachkonferenzleitung</th>
+          <th>FKL-Kürzel</th>
+          {%- for jahrgang in kontext.jahrgaenge %}<th class="faecher-jahrgang">{{ jahrgang }}</th>{% endfor %}
+          <th>Bemerkung</th><th></th></tr>
+      </thead>
+      <tbody data-faecher>
+        {%- for zeile in kontext.zeilen %}{{ fachzeile(kontext, zeile) }}{% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="faecher-knoepfe">
+      <button type="button" class="btn btn-default btn-sm" data-planung="zeile-neu"
+        data-vorlage="faecher-neue-zeile" data-ziel="[data-faecher]">Fach hinzufügen</button>
+      {% if kontext.vorschlag %}<button type="button" class="btn btn-default btn-sm"
+        data-planung="aus-iserv">Aus IServ vorbelegen</button>{% endif %}
+    </p>
+    <p class="small help-block">Je Jahrgang: Pflicht, Wahlpflicht (braucht eine Wahlregel) oder
+      Freiwillig (ohne Regel; der Jahrgang wird dann individuell ausgeliehen). Leer heißt: in
+      diesem Schuljahr nicht unterrichtet. „Aus IServ vorbelegen“ füllt nur leere Felder, aus
+      Grundpaket (Pflicht), Wahlbereichen (Wahlpflicht) und individuellen Listen (Freiwillig).</p>
+    <template id="faecher-neue-zeile">{{ fachzeile(kontext, {"fach": "", "kuerzel": "",
+      "aufgabenfeld": "", "fkl_name": "", "fkl_kuerzel": "", "status": [], "bemerkung": "",
+      "mit_buch": false}) }}</template>
+    <h4>Wahlregeln</h4>
+    {{ regeltabelle(kontext.regeln, "faecher-neue-regel") }}
+  </div>
+  <div class="modal-footer">
+    <p class="hinweis faecher-info" data-faecher-info hidden></p>
+    <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>
+    <button type="button" class="btn btn-default" data-planung="abbrechen">Abbrechen</button>
+    <button type="button" class="btn btn-primary" data-planung="faecher-speichern">Speichern</button>
+  </div>
+</dialog>
+{% endmacro %}
+
+{% macro fachangabenmenue(kontext, fach) %}
+{% set zeile = kontext.zeile %}
+<dialog id="fachangaben-menue" class="iserv-modal faecher-modal faecher-modal-fach"
+  aria-labelledby="fachangaben-titel" data-fach="{{ fach }}"
+  data-vorschlag='{{ kontext.vorschlag | tojson }}'>
+  <div class="modal-header">
+    <h3 class="modal-title" id="fachangaben-titel">Fach {{ fach }} bearbeiten</h3>
+  </div>
+  <div class="modal-body" data-faecher-zeile>
+    {{ meldungen(kontext) }}
+    <input type="hidden" data-feld="fach" value="{{ fach }}">
+    {% for feld, beschriftung, laenge in (("kuerzel", "Kürzel", 10), ("aufgabenfeld", "Aufgabenfeld", 20),
+        ("fkl_name", "Fachkonferenzleitung", 100), ("fkl_kuerzel", "Kürzel der FKL", 10)) %}
+    <div class="form-group">
+      <label class="control-label spalte-beschriftung" for="fachangaben-{{ feld }}">{{ beschriftung }}:</label>
+      <div class="spalte-inhalt">
+        <input type="text" class="form-control" id="fachangaben-{{ feld }}" data-feld="{{ feld }}"
+          value="{{ zeile[feld] }}" maxlength="{{ laenge }}" autocomplete="off">
+      </div>
+    </div>
+    {% endfor %}
+    <div class="form-group">
+      <span class="control-label spalte-beschriftung">Jahrgänge:</span>
+      <div class="spalte-inhalt">
+        <table class="faecher-tabelle">
+          <thead><tr>{% for jahrgang in kontext.jahrgaenge %}<th class="faecher-jahrgang">{{ jahrgang }}</th>{% endfor %}</tr></thead>
+          <tbody><tr>{% for jahrgang in kontext.jahrgaenge %}<td>{{ statusauswahl(kontext, zeile.status[loop.index0], jahrgang) }}</td>{% endfor %}</tr></tbody>
+        </table>
+        <p class="small help-block">Pflicht, Wahlpflicht (braucht eine Wahlregel) oder Freiwillig
+          (ohne Regel); leer heißt: in diesem Schuljahr nicht unterrichtet.
+          {%- if kontext.vorschlag %} <button type="button" class="btn btn-default btn-xs"
+          data-planung="aus-iserv">Aus IServ vorbelegen</button>{% endif %}</p>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="control-label spalte-beschriftung" for="fachangaben-bemerkung">Bemerkung:</label>
+      <div class="spalte-inhalt">
+        <input type="text" class="form-control" id="fachangaben-bemerkung" data-feld="bemerkung"
+          value="{{ zeile.bemerkung }}" autocomplete="off">
+      </div>
+    </div>
+    <h4>Wahlregeln mit {{ fach }}</h4>
+    {{ regeltabelle(kontext.regeln, "fachangaben-neue-regel") }}
+  </div>
+  <div class="modal-footer">
+    <p class="hinweis faecher-info" data-faecher-info hidden></p>
+    <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>
+    <button type="button" class="btn btn-default" data-planung="abbrechen">Abbrechen</button>
+    <button type="button" class="btn btn-primary" data-planung="fachangaben-speichern">Speichern</button>
+  </div>
+</dialog>
+{% endmacro %}

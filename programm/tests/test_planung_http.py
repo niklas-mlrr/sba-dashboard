@@ -3234,3 +3234,107 @@ def test_ohne_datei_hat_die_uebersicht_keinen_filter(seiten: TestClient) -> None
     text = seiten.get("/buecherliste/uebersicht?filter=fach").text
     assert 'id="uebersichtsfilter"' not in text and "data-filter" not in text
     assert "uebersichtsfilter.js" not in text
+
+
+# ── Fächer bearbeiten, Fach bearbeiten (Vorgabe vom 2026-12-15) ──────────────
+
+
+_RELI_REGEL = {"name": "Religion/WuN", "jahrgaenge": "5-10", "optionen": "Re, WN",
+               "mindestens": 1, "hoechstens": 1, "bemerkung": ""}
+
+
+def _faecher_speichern(seiten: TestClient, mtime: float, faecher: list[dict],
+                       regeln: list[dict]) -> object:
+    return seiten.post("/api/buchplanung/faecher", json={
+        "schuljahr": "2026/2027", "mtime": mtime, "faecher": faecher, "regeln": regeln,
+        "vorhandene": ["Deutsch", "Erdkunde", "Latein", "Politik"],
+    })
+
+
+def test_faecher_bearbeiten_schreibt_beide_blaetter(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
+        {"fach": "Deutsch", "kuerzel": "De", "aufgabenfeld": "A", "fkl_name": "Anna Beispiel",
+         "fkl_kuerzel": "Bsp", "status": ["Pflicht"] * 9},
+        {"fach": "Religion", "kuerzel": "Re", "status": ["Wahlpflicht"] * 6},
+        {"fach": "Werte und Normen", "kuerzel": "WN", "status": ["Wahlpflicht"] * 6},
+    ], [_RELI_REGEL])
+    assert antwort.status_code == 200, antwort.text
+    stand = lies_datei(_datei(einstellungen))
+    assert [a.fach for a in stand.fachangaben] == ["Deutsch", "Religion", "Werte und Normen"]
+    assert stand.fachangabe("Deutsch").fkl_kuerzel == "Bsp"
+    assert [r.name for r in stand.wahlregeln] == ["Religion/WuN"]
+    # Religion und WuN haben kein Buch: sie sind Fächer ohne Buchreihe.
+    assert [z.fach for z in stand.leere_faecher] == ["Religion", "Werte und Normen"]
+
+    seite = seiten.get("/buecherliste/fach").text
+    assert 'data-menue="faecher-menue"' in seite
+    assert 'id="faecher-menue"' in seite
+    assert 'value="Anna Beispiel"' in seite
+    assert 'value="Re, WN"' in seite
+
+
+def test_faecher_bearbeiten_lehnt_einen_fehler_mit_einem_satz_ab(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
+        {"fach": "Religion", "kuerzel": "Re"},
+    ], [{**_RELI_REGEL, "optionen": "Re, WN"}])
+    assert antwort.status_code == 400
+    assert antwort.json()["fehler"] == ("Wahlregel „Religion/WuN“: Das Kürzel WN steht bei "
+                                        "keinem Fach.")
+    # Anders geschrieben als ein Fach aus IServ.
+    antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [{"fach": "LATEIN"}], [])
+    assert antwort.status_code == 400
+    assert "Das Fach Latein gibt es schon" in antwort.json()["fehler"]
+
+
+def test_faecher_bearbeiten_mit_alter_mtime_ist_409(seiten: TestClient,
+                                                   abgeglichen: dict) -> None:
+    assert _faecher_speichern(seiten, abgeglichen["mtime"], [], []).status_code == 200
+    assert _faecher_speichern(seiten, abgeglichen["mtime"] - 100, [], []).status_code == 409
+
+
+def test_fach_bearbeiten_aendert_ein_fach_und_seine_regeln(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
+        {"fach": "Deutsch", "kuerzel": "De"},
+        {"fach": "Religion", "kuerzel": "Re", "status": ["Wahlpflicht"] * 6},
+        {"fach": "Werte und Normen", "kuerzel": "WN", "status": ["Wahlpflicht"] * 6},
+    ], [_RELI_REGEL, {**_RELI_REGEL, "name": "Deutsch", "optionen": "De"}])
+    assert antwort.status_code == 200, antwort.text
+
+    seite = seiten.get("/buecherliste/fach/Religion").text
+    assert 'data-menue="fachangaben-menue"' in seite
+    menue = seite.split('id="fachangaben-menue"')[1].split("</dialog>")[0]
+    # Nur die Regeln, die Religion nennen.
+    assert 'value="Religion/WuN"' in menue and 'value="Deutsch"' not in menue
+
+    antwort = seiten.post("/api/buchplanung/fach/angaben", json={
+        "schuljahr": "2026/2027", "mtime": antwort.json()["mtime"], "fach": "Religion",
+        "angabe": {"kuerzel": "Rel", "aufgabenfeld": "B", "status": ["Wahlpflicht"] * 7},
+        "regeln": [{**_RELI_REGEL, "jahrgaenge": "5-11"}],
+    })
+    assert antwort.status_code == 200, antwort.text
+    stand = lies_datei(_datei(einstellungen))
+    assert stand.fachangabe("Religion").kuerzel == "Rel"
+    assert [(r.name, r.jahrgaenge, r.optionen) for r in stand.wahlregeln] == [
+        ("Religion/WuN", "5-11", "Rel, WN"), ("Deutsch", "5-10", "De")]
+
+
+def test_ohne_planungsdatei_ist_faecher_bearbeiten_gesperrt(seiten: TestClient) -> None:
+    _anmelden(seiten)
+    seite = seiten.get("/buecherliste/fach").text
+    knopf = seite.split('data-menue="faecher-menue"')[1].split(">")[0]
+    assert "disabled" in knopf
+    assert 'id="faecher-menue"' not in seite
+
+
+def test_der_vorschlag_kommt_aus_den_iserv_listen(seiten: TestClient, abgeglichen: dict) -> None:
+    """Die Listen des Fakes sind individuell: jedes Fach ist dort Freiwillig."""
+    seite = seiten.get("/buecherliste/fach").text
+    vorschlag = json.loads(seite.split("data-vorschlag='")[1].split("'")[0])
+    assert vorschlag["Latein"] == ["Freiwillig"] + [""] * 8
+    assert vorschlag["Erdkunde"] == ["", "Freiwillig"] + [""] * 7

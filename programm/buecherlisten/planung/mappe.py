@@ -2,7 +2,7 @@
 
 Die Datei ist der **Rückfall**: fällt das Dashboard aus - etwa nach einem
 IServ-Update -, liegt der Stand weiter auf dem Gruppenlaufwerk und ist ohne
-dieses Programm lesbar. Sie hat vier Blätter, und jedes trägt genau einen
+dieses Programm lesbar. Sie hat sechs Blätter, und jedes trägt genau einen
 Schlüssel:
 
 ======================  ==========================  =========================
@@ -20,8 +20,20 @@ Blatt                   Schlüssel                   eintragbar
 ``Rücklage``            (ISBN, Fach)                Anzahl, Kürzel, Datum,
                                                     Status, Signatur,
                                                     Bemerkung
+``Fächer``              Fach                        alles: Kürzel,
+                                                    Aufgabenfeld,
+                                                    Fachkonferenzleitung,
+                                                    je Jahrgang der Status,
+                                                    Bemerkung
+``Wahlregeln``          Regel                       alles: Jahrgänge,
+                                                    Optionen, mindestens,
+                                                    höchstens, Bemerkung
 ``Info``                -                           nichts
 ======================  ==========================  =========================
+
+``Fächer`` und ``Wahlregeln`` (seit 2026-12-15, ``faecher.py``) werden von
+Hand ausgefüllt und fehlen in älteren Dateien; dann sind sie leer und kommen
+beim nächsten Speichern dazu.
 
 Bis 2026-09-20 standen die Bücher dreimal in der Mappe, einmal je Achse
 (Verlag, Fach, Jahrgang), dazu ein eigenes Blatt für die Fachbestätigung. Die
@@ -70,10 +82,12 @@ from pathlib import Path
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.worksheet import Worksheet
 
 from bestand.core import atomic_save_workbook
 
+from .faecher import JAHRGAENGE, STATUSWERTE
 from .modelle import (
     LEGENDE,
     OHNE_FACH,
@@ -82,19 +96,28 @@ from .modelle import (
     Buch,
     Buchbemerkung,
     Buchplanung,
+    Fachangabe,
     Fachzeile,
     Planungszeile,
     Ruecklage,
     Verfuegbarkeit,
+    Wahlregel,
     zeitfolge,
 )
 
 BLATT_BUECHER = "Buchreihen"
 BLATT_FACH_JAHRGANG = "Fächer & Jahrgang"
 BLATT_RUECKLAGE = "Rücklage"
+BLATT_FAECHER = "Fächer"
+BLATT_WAHLREGELN = "Wahlregeln"
 BLATT_INFO = "Info"
 
 BLAETTER: tuple[str, ...] = (
+    BLATT_BUECHER, BLATT_FACH_JAHRGANG, BLATT_RUECKLAGE, BLATT_FAECHER, BLATT_WAHLREGELN,
+    BLATT_INFO,
+)
+# Ohne diese ist die Datei keine Buchplanung; die übrigen sind jünger.
+_PFLICHTBLAETTER: tuple[str, ...] = (
     BLATT_BUECHER, BLATT_FACH_JAHRGANG, BLATT_RUECKLAGE, BLATT_INFO,
 )
 
@@ -139,6 +162,14 @@ SIGNATUR = "Signatur"
 # Was in „Liste bestätigen“ eingegeben wird (bis 2026-11-04 „Kürzel“/„Datum“).
 SPALTE_BESTAETIGUNG_KUERZEL = "Fachlistenbestätigung Kürzel"
 SPALTE_BESTAETIGUNG_DATUM = "Fachlistenbestätigung Datum"
+SPALTE_FKL = "Fachkonferenzleitung"
+SPALTE_FKL_KUERZEL = "Fachkonferenzleitung Kürzel"
+SPALTE_MINDESTENS = "mindestens"
+SPALTE_HOECHSTENS = "höchstens"
+
+
+def jahrgangsspalte(jahrgang: int) -> str:
+    return f"Jg. {jahrgang}"
 
 _SPALTEN: dict[str, tuple[tuple[str, float, bool], ...]] = {
     BLATT_BUECHER: (
@@ -194,7 +225,29 @@ _SPALTEN: dict[str, tuple[tuple[str, float, bool], ...]] = {
         (SIGNATUR, 12, True),
         ("Bemerkung", 30, True),
     ),
+    # Von Hand ausgefüllt: jede Spalte ist eintragbar.
+    BLATT_FAECHER: (
+        ("Kürzel", 9, True),
+        ("Fach", 24, True),
+        ("Aufgabenfeld", 13, True),
+        (SPALTE_FKL, 24, True),
+        (SPALTE_FKL_KUERZEL, 12, True),
+        *((jahrgangsspalte(j), 12, True) for j in JAHRGAENGE),
+        ("Bemerkung", 30, True),
+    ),
+    BLATT_WAHLREGELN: (
+        ("Regel", 28, True),
+        ("Jahrgänge", 11, True),
+        ("Optionen", 36, True),
+        (SPALTE_MINDESTENS, 11, True),
+        (SPALTE_HOECHSTENS, 11, True),
+        ("Bemerkung", 30, True),
+    ),
 }
+
+# So viele Zeilen unter den Fächern bekommen die Auswahl des Status mit, damit
+# sie auch beim Weiterschreiben in Excel aufklappt.
+_STATUS_VORRAT = 200
 
 # Die Überschriften bis 2026-11-04 - eine ältere Datei wird mit ihnen gelesen
 # und bekommt beim nächsten Speichern die neuen.
@@ -341,7 +394,7 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
     Zeilen in Excel löscht, will es los sein. Beim nächsten Speichern fällt es
     auch aus der Datei.
     """
-    fehlend = [name for name in BLAETTER if name not in wb.sheetnames]
+    fehlend = [name for name in _PFLICHTBLAETTER if name not in wb.sheetnames]
     if fehlend:
         raise MappeUnlesbar(
             "Der Datei fehlen die Blätter: " + ", ".join(fehlend) + "."
@@ -450,7 +503,56 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
         schuljahr=schuljahr, vorjahr=vorjahr, stand=stand, buecher=buecher,
         bemerkungen=bemerkungen, planung=tuple(planung), ruecklagen=ruecklagen,
         leere_faecher=tuple(leere_faecher), verfuegbarkeiten=verfuegbarkeiten,
+        fachangaben=_lies_fachangaben(wb), wahlregeln=_lies_wahlregeln(wb),
     )
+
+
+def _lies_fachangaben(wb: Workbook) -> tuple[Fachangabe, ...]:
+    """Das Blatt ``Fächer``; eine Zeile ohne Fach zählt nicht."""
+    if BLATT_FAECHER not in wb.sheetnames:
+        return ()
+    return tuple(
+        Fachangabe(
+            fach=" ".join(_text(zeile.get("Fach")).split()),
+            kuerzel=_text(zeile.get("Kürzel")),
+            aufgabenfeld=_text(zeile.get("Aufgabenfeld")),
+            fkl_name=_text(zeile.get(SPALTE_FKL)),
+            fkl_kuerzel=_text(zeile.get(SPALTE_FKL_KUERZEL)),
+            status=tuple(_text(zeile.get(jahrgangsspalte(j))) for j in JAHRGAENGE),
+            bemerkung=_text(zeile.get("Bemerkung")),
+        )
+        for zeile in _zeilen(wb[BLATT_FAECHER]) if _text(zeile.get("Fach"))
+    )
+
+
+def _lies_wahlregeln(wb: Workbook) -> tuple[Wahlregel, ...]:
+    if BLATT_WAHLREGELN not in wb.sheetnames:
+        return ()
+    return tuple(
+        Wahlregel(
+            name=_text(zeile.get("Regel")),
+            jahrgaenge=_jahrgangstext(zeile.get("Jahrgänge")),
+            optionen=_text(zeile.get("Optionen")),
+            mindestens=_ganzzahl(zeile.get(SPALTE_MINDESTENS)),
+            hoechstens=_ganzzahl(zeile.get(SPALTE_HOECHSTENS)),
+            bemerkung=_text(zeile.get("Bemerkung")),
+        )
+        for zeile in _zeilen(wb[BLATT_WAHLREGELN])
+    )
+
+
+def _jahrgangstext(roh: object) -> str:
+    """Die Jahrgänge einer Regel als Text.
+
+    Excel macht aus „5-10“ beim Tippen den 5. Oktober und aus „11“ eine Zahl.
+    Das Datum wird zurück zu Tag-Monat: ein Bereich von Jahrgängen ist nie
+    ein Tag im Jahr.
+    """
+    if isinstance(roh, (datetime, date)):
+        return f"{roh.day}-{roh.month}"
+    if isinstance(roh, float) and roh.is_integer():
+        return str(int(roh))
+    return _text(roh)
 
 
 def _lies_verfuegbarkeit(zeile: dict[str, object]) -> Verfuegbarkeit:
@@ -541,6 +643,7 @@ def _leeren(ws: Worksheet) -> None:
     ws.row_dimensions.clear()
     ws.auto_filter.ref = None
     ws.freeze_panes = None
+    ws.data_validations.dataValidation.clear()
 
 
 def _schreibe_kopf(ws: Worksheet, blatt: str) -> None:
@@ -676,6 +779,63 @@ def _ruecklagenzeilen(stand: Buchplanung) -> list[dict[str, object]]:
     return zeilen
 
 
+def _fachzeilen(stand: Buchplanung) -> list[dict[str, object]]:
+    """Die Fächer in der Reihenfolge, in der sie eingetragen sind."""
+    return [
+        {
+            "Kürzel": angabe.kuerzel,
+            "Fach": angabe.fach,
+            "Aufgabenfeld": angabe.aufgabenfeld,
+            SPALTE_FKL: angabe.fkl_name,
+            SPALTE_FKL_KUERZEL: angabe.fkl_kuerzel,
+            **{jahrgangsspalte(j): s for j, s in zip(JAHRGAENGE, angabe.status, strict=True)},
+            "Bemerkung": angabe.bemerkung,
+        }
+        for angabe in stand.fachangaben
+    ]
+
+
+def _regelzeilen(stand: Buchplanung) -> list[dict[str, object]]:
+    return [
+        {
+            "Regel": regel.name,
+            "Jahrgänge": regel.jahrgaenge,
+            "Optionen": regel.optionen,
+            SPALTE_MINDESTENS: regel.mindestens,
+            SPALTE_HOECHSTENS: regel.hoechstens,
+            "Bemerkung": regel.bemerkung,
+        }
+        for regel in stand.wahlregeln
+    ]
+
+
+def _schreibe_faecher(ws: Worksheet, stand: Buchplanung) -> None:
+    """``Fächer`` mit einer Auswahl des Status in jeder Jahrgangsspalte.
+
+    Die Auswahl warnt bei einem anderen Text, statt ihn abzuweisen: „P“ oder
+    „WP“ zu tippen geht schneller, und beim Lesen wird daraus der Status.
+    """
+    zeilen = _fachzeilen(stand)
+    _schreibe_blatt(ws, BLATT_FAECHER, zeilen)
+    namen = [name for name, _, _ in _SPALTEN[BLATT_FAECHER]]
+    erste = get_column_letter(namen.index(jahrgangsspalte(JAHRGAENGE[0])) + 1)
+    letzte = get_column_letter(namen.index(jahrgangsspalte(JAHRGAENGE[-1])) + 1)
+    auswahl = DataValidation(
+        type="list", formula1='"' + ",".join(STATUSWERTE) + '"', allow_blank=True,
+        showErrorMessage=True, errorStyle="warning", errorTitle="Status",
+        error="Möglich sind Pflicht, Wahlpflicht, Freiwillig oder leer.",
+    )
+    auswahl.add(f"{erste}2:{letzte}{len(zeilen) + 1 + _STATUS_VORRAT}")
+    ws.add_data_validation(auswahl)
+
+
+def _schreibe_regeln(ws: Worksheet, stand: Buchplanung) -> None:
+    """``Wahlregeln``; die Jahrgänge bleiben Text, sonst wird „5-10“ ein Datum."""
+    _schreibe_blatt(ws, BLATT_WAHLREGELN, _regelzeilen(stand))
+    for zeile in range(2, len(stand.wahlregeln) + 2):
+        ws.cell(zeile, 2).number_format = "@"
+
+
 def _schreibe_info(ws: Worksheet, stand: Buchplanung) -> None:
     _leeren(ws)
     ws.column_dimensions["A"].width = 24
@@ -718,16 +878,25 @@ def _schreibe_info(ws: Worksheet, stand: Buchplanung) -> None:
                         "sagen, ab wann und bis wann es die Buchreihe beim Verlag gibt. "
                         "Eine Einführung davor oder danach wird abgelehnt, jede spätere "
                         "Zeile nach diesem Schuljahr ausgemustert und genehmigt.")
-    zeile(12, "Legende", "", fett=True)
+    zeile(12, "Fächer", "Von Hand auszufüllen: je Fach Kürzel, Aufgabenfeld, "
+                        "Fachkonferenzleitung und je Jahrgang Pflicht, Wahlpflicht oder "
+                        "Freiwillig; leer heißt: in diesem Schuljahr nicht unterrichtet. "
+                        "Wahlpflicht braucht eine Wahlregel, Freiwillig nicht - ein Jahrgang "
+                        "mit einem freiwilligen Fach wird individuell ausgeliehen.")
+    zeile(13, "Wahlregeln", "Optionen durch Komma getrennt, die Fächer einer Option mit + "
+                            "oder & verbunden, je über ihr Kürzel (etwa „Fr, La, GE + DS“). "
+                            "„mindestens“ und „höchstens“ zählen Optionen; „höchstens“ leer "
+                            "heißt ohne Obergrenze. Jahrgänge wie „5-10“ oder „11“.")
+    zeile(14, "Legende", "", fett=True)
     for versatz, (marke, text) in enumerate(LEGENDE):
-        zeile(13 + versatz, marke, text)
-    naechste = 13 + len(LEGENDE) + 1
+        zeile(15 + versatz, marke, text)
+    naechste = 15 + len(LEGENDE) + 1
     for versatz, warnung in enumerate(stand.warnungen):
         zeile(naechste + versatz, "Hinweis" if versatz == 0 else "", warnung)
 
 
 def schreibe_mappe(wb: Workbook, stand: Buchplanung) -> None:
-    """Schreibt alle vier Blätter neu - Werte und Gestaltung.
+    """Schreibt alle Blätter neu - Werte und Gestaltung.
 
     Bewusst vollständig und nicht zellweise: die Bücher wechseln, Spalten
     können hinzukommen, und ein halb aktualisiertes Blatt wäre die Fassung,
@@ -739,6 +908,8 @@ def schreibe_mappe(wb: Workbook, stand: Buchplanung) -> None:
     _schreibe_blatt(wb[BLATT_BUECHER], BLATT_BUECHER, _buchzeilen(stand))
     _schreibe_blatt(wb[BLATT_FACH_JAHRGANG], BLATT_FACH_JAHRGANG, _planungszeilen(stand))
     _schreibe_blatt(wb[BLATT_RUECKLAGE], BLATT_RUECKLAGE, _ruecklagenzeilen(stand))
+    _schreibe_faecher(wb[BLATT_FAECHER], stand)
+    _schreibe_regeln(wb[BLATT_WAHLREGELN], stand)
     _schreibe_info(wb[BLATT_INFO], stand)
     for name in _ALTE_BLAETTER:
         if name in wb.sheetnames:
@@ -748,7 +919,7 @@ def schreibe_mappe(wb: Workbook, stand: Buchplanung) -> None:
 
 
 def neue_mappe() -> Workbook:
-    """Eine leere Mappe mit den vier Blättern in ihrer Reihenfolge."""
+    """Eine leere Mappe mit allen Blättern in ihrer Reihenfolge."""
     wb = Workbook()
     wb.worksheets[0].title = BLAETTER[0]
     for name in BLAETTER[1:]:

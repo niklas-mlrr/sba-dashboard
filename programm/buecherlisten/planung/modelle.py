@@ -36,6 +36,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from .faecher import Fachangabe, Wahlregel
+
 # ── Status eines Fachs ───────────────────────────────────────────────────────
 #
 # Eine Fachliste ist ganz oder gar nicht bestätigt (Entscheidung 2026-10-30).
@@ -589,6 +591,9 @@ class Buchplanung:
     leere_faecher: tuple[Fachzeile, ...] = ()
     # Erscheinen und Auslaufen beim Verlag, je Buchreihe (:class:`Verfuegbarkeit`).
     verfuegbarkeiten: tuple[Verfuegbarkeit, ...] = ()
+    # Die Blätter ``Fächer`` und ``Wahlregeln`` (``faecher.py``), von Hand ausgefüllt.
+    fachangaben: tuple[Fachangabe, ...] = ()
+    wahlregeln: tuple[Wahlregel, ...] = ()
 
     def __post_init__(self) -> None:
         """Jedes eingeführte Paar eines Buchs hat eine Planungszeile.
@@ -600,19 +605,13 @@ class Buchplanung:
         Ein Fach ohne Buchreihe (``leere_faecher``) bleibt nur, solange das
         Fach sonst nirgends vorkommt: mit der ersten Buchreihe steht es über
         deren Zeilen in der Datei. Ein Fach, das zweimal dasteht, steht einmal da.
+
+        Jedes Fach auf ``Fächer`` ohne Buchreihe hat eine solche Zeile - an ihr
+        hängt die Bestätigung seiner leeren Liste -, und jedes Fach mit einer
+        solchen Zeile steht auf ``Fächer`` (:meth:`_ordne_faecher`).
         """
-        if self.leere_faecher:
-            mit_buch = {fach.casefold() for fach in self._faecher_mit_buch()}
-            gesehen: set[str] = set()
-            leer: list[Fachzeile] = []
-            for zeile in self.leere_faecher:
-                schluessel = zeile.fach.casefold()
-                if schluessel in mit_buch or schluessel in gesehen:
-                    continue
-                gesehen.add(schluessel)
-                leer.append(zeile)
-            if len(leer) != len(self.leere_faecher):
-                object.__setattr__(self, "leere_faecher", tuple(leer))
+        if self.leere_faecher or self.fachangaben:
+            self._ordne_faecher()
         vorhanden = {(z.isbn, z.fach, z.jahrgang) for z in self.planung if not z.eingefuehrt_ab}
         fehlend = tuple(
             Planungszeile(isbn=buch.isbn, fach=fach, jahrgang=jahrgang)
@@ -622,7 +621,39 @@ class Buchplanung:
         if fehlend:
             object.__setattr__(self, "planung", self.planung + fehlend)
 
+    def _ordne_faecher(self) -> None:
+        mit_buch = {fach.casefold() for fach in self._faecher_mit_buch()}
+        gesehen: set[str] = set()
+        leer: list[Fachzeile] = []
+        for zeile in self.leere_faecher:
+            schluessel = zeile.fach.casefold()
+            if schluessel in mit_buch or schluessel in gesehen:
+                continue
+            gesehen.add(schluessel)
+            leer.append(zeile)
+        angaben: list[Fachangabe] = []
+        genannt: set[str] = set()
+        for angabe in self.fachangaben:
+            if angabe.fach.casefold() in genannt:
+                continue
+            genannt.add(angabe.fach.casefold())
+            angaben.append(angabe)
+        # Ein Fach ohne Buchreihe steht auf beiden Blättern: hier sein Name,
+        # dort seine Bestätigung.
+        angaben.extend(Fachangabe(fach=z.fach) for z in leer if z.fach.casefold() not in genannt)
+        leer.extend(Fachzeile(fach=a.fach) for a in angaben
+                    if a.fach.strip() and a.fach.casefold() not in mit_buch
+                    and a.fach.casefold() not in gesehen)
+        if tuple(leer) != self.leere_faecher:
+            object.__setattr__(self, "leere_faecher", tuple(leer))
+        if tuple(angaben) != self.fachangaben:
+            object.__setattr__(self, "fachangaben", tuple(angaben))
+
     # ── Nachschlagen ────────────────────────────────────────────────────────
+
+    def fachangabe(self, fach: str) -> Fachangabe | None:
+        """Die Zeile des Fachs auf ``Fächer`` - Groß- und Kleinschreibung zählt nicht."""
+        return next((a for a in self.fachangaben if a.fach.casefold() == fach.casefold()), None)
 
     def buch(self, isbn: str) -> Buch | None:
         return next((b for b in self.buecher if b.isbn == isbn), None)

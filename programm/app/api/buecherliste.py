@@ -34,6 +34,7 @@ from buecherlisten.core.daten import (
 from buecherlisten.core.erzeugen import (
     ErzeugtesPdf,
     Modus,
+    Zuordnungen,
     erzeuge_buecherlisten_pdfs,
     erzeuge_schuelerlisten_pdfs,
 )
@@ -84,6 +85,7 @@ from ..buecherlisten import (
     vergleiche_mit_iserv,
 )
 from ..druckauftrag import AUSWAHLFELD, Druckauftrag, Hinweis, waehle_druckgruppen
+from ..faecheransicht import fachkontext, faecherkontext, zuordnungen_aus
 from ..planungsansicht import leerer_kontext, planungskontext
 from ..planungsdruck import fach_tabellen, verlag_tabellen
 from ..schuljahr import Auswahl, Schuljahr, kurzname
@@ -187,6 +189,11 @@ def _vergleich(request: Request, daten: Buecherlisten, stand: Buchplanung | None
     return vergleiche_mit_iserv(
         daten, stand, _buchreihen(request) if farbig else None,
         abgelehnte_gelten_nicht=farbig)
+
+
+def _iserv_listen(daten: Buecherlisten) -> tuple:
+    """Die Jahrgangslisten aus IServ, für den Vorschlag der Fächer - ohne IServ keine."""
+    return daten.listen if daten.in_iserv else ()
 
 
 def _listen(daten: Buecherlisten, stand: Buchplanung | None) -> tuple:
@@ -620,9 +627,13 @@ async def _pdf(request: Request, ansicht: Ansicht,
     if isinstance(gewaehlt, Hinweis):
         return _hinweis_aus(request, gewaehlt)
     gruppen, modus = gewaehlt
+    # Fachkonferenzleitung und Aufgabenfeld aus dem Blatt „Fächer“, die
+    # Website nur noch für die Lücken (``zuordnungen_aus``).
+    datei = _planung_zum_druck(request, str(daten.schuljahr_id)) if ansicht == "fach" else None
+    zuordnungen = zuordnungen_aus(datei if isinstance(datei, Buchplanung) else None)
     try:
         pdf = await run_in_threadpool(
-            lambda: _erzeuge_pdf(client, daten, auftrag, gruppen, modus))
+            lambda: _erzeuge_pdf(client, daten, auftrag, gruppen, modus, zuordnungen))
     except Exception as exc:  # noqa: BLE001
         return _hinweis(request, "PDF nicht erzeugt",
                         f"Beim Erzeugen des PDFs ist ein Fehler aufgetreten: {exc}", 500)
@@ -711,7 +722,8 @@ async def _druckdaten(request: Request, client: Any,
 
 
 def _erzeuge_pdf(client: Any, daten: Buecherdaten, auftrag: Druckauftrag,
-                 gruppen: list[str], modus: Modus) -> ErzeugtesPdf:
+                 gruppen: list[str], modus: Modus,
+                 zuordnungen: Zuordnungen | None = None) -> ErzeugtesPdf:
     """Das PDF selbst; ``schuelerliste`` (nur Jahrgang) holt statt der eigenen
     Liste die Druckversion aus IServ - dieselbe PDF, die dort an den
     Bücherlisten hängt."""
@@ -736,6 +748,7 @@ def _erzeuge_pdf(client: Any, daten: Buecherdaten, auftrag: Druckauftrag,
         rueckgabe_bis=auftrag.rueckgabe_bis or None,
         rueckgabe_an=auftrag.rueckgabe_an or None,
         doppelseitig=auftrag.doppelseitig,
+        zuordnungen=zuordnungen,
     )
     return pdf
 
@@ -803,6 +816,8 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         "druck_stand_offen": druck_stand_offen,
         # Für „Fach hinzufügen“: die Fächer aus IServ gibt es schon.
         "iserv_faecher": [g.name for g in iserv_gruppen] if ansicht == "fach" else [],
+        # „Fächer bearbeiten“, mit dem Vorschlag aus den IServ-Listen.
+        "faecher": faecherkontext(stand, _iserv_listen(daten)) if ansicht == "fach" else None,
     })
 
 
@@ -864,5 +879,6 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
         werte["vorschlaege"] = [buch for buch in planung["buecher"]
                                 if buch["isbn"] not in vorhanden and name not in buch["faecher"]]
         werte["druck_offen"] = _offene_antraege(stand, (gefunden.name,))
+        werte["fachangaben"] = fachkontext(stand, gefunden.name, _iserv_listen(daten))
     return _seite(request, "buecherliste_gruppe.html",
                   {**werte, "titel": gefunden.name, "gruppe": gefunden})

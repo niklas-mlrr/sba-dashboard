@@ -30,6 +30,8 @@ alles andere darunter.
 | `Buchreihen` | ISBN | Bemerkung; Titel, Verlag, Neupreis, Leihpreis (das Soll, ohne Kommentar) |
 | `Fächer & Jahrgang` | (ISBN, Fach, Jahrgang, Einführung); ein Fach ohne Buchreihe: nur Fach (siehe „Ein Fach hinzufügen“) | leihbar, Einführung, Einführung Bemerkung, Ausmusterung nach Schuljahr, Ausmusterung Bemerkung, je Antrag Entscheidung/Signatur/Datum, Begründung, Fachlistenbestätigung Kürzel/Datum |
 | `Rücklage` | (ISBN, Fach) | Anzahl, Kürzel, Datum, Status, Signatur, Bemerkung |
+| `Fächer` | Fach | alles: Kürzel, Fach, Aufgabenfeld, Fachkonferenzleitung (Name, Kürzel), `Jg. 5` bis `Jg. 13`, Bemerkung (siehe „Fächer und Wahlregeln“) |
+| `Wahlregeln` | Regel | alles: Regel, Jahrgänge, Optionen, mindestens, höchstens, Bemerkung |
 | `Info` | — | (nichts; Schuljahr, Stand und Legende) |
 
 Jeder Titel steht **einmal**, auf `Buchreihen`, mit Fach und Jahrgang als
@@ -1100,7 +1102,8 @@ hinzufügen“ die Bücher dazu. Ohne Planungsdatei ist der Knopf gesperrt.
 
 Ein Fach gibt es sonst nur über seine Bücher. Das neue steht deshalb als
 eigene Zeile auf `Fächer & Jahrgang`: Fach ausgefüllt, **ISBN und Jahrgang
-leer** (`Fachzeile`, `Buchplanung.leere_faecher`). Eine Zeile ohne ISBN, aber
+leer** (`Fachzeile`, `Buchplanung.leere_faecher`), und seit 2026-12-15 auch auf
+`Fächer` (siehe „Fächer und Wahlregeln“). Eine Zeile ohne ISBN, aber
 mit Jahrgang ist kein Fach und wird wie bisher übergangen. Die Zeile trägt
 Kürzel und Datum der Fachlistenbestätigung wie jede Zeile des Fachs; so lässt
 sich auch eine leere Liste bestätigen, zurückziehen und auf Rückmeldung setzen
@@ -1129,6 +1132,102 @@ nach dem Mindestabstand bleibt, zu 1/6, 1/3 und 1/2. Unter dem Kopf steht die
 schwarze Linie wie sonst; unter dem Satz steht keine graue Trennlinie, die
 gehört nur unter Buchreihen.
 
+## Fächer und Wahlregeln
+
+Vorgabe vom 2026-12-15. Ein Fach gibt es sonst nur über seine Bücher. Die
+Blätter `Fächer` und `Wahlregeln` führen **jedes** Fach, auch eines ohne Buch,
+und sagen, wie es je Jahrgang belegt wird - als Grundlage, um später die
+Wahlbereiche der Jahrgangslisten zu prüfen und anzulegen. Beide werden von
+Hand ausgefüllt; kein Weg, eine Datei anzulegen, füllt sie vor
+(`faecher.py`).
+
+**`Fächer`**, eine Zeile je Fach: Kürzel, Fach (der Name wie in IServ und auf
+`Fächer & Jahrgang` - darüber hängen die Bücher am Fach), Aufgabenfeld,
+Fachkonferenzleitung mit Name und Kürzel, je Jahrgang 5 bis 13 ein Status und
+eine Bemerkung.
+
+| Status | heißt |
+|--------|-------|
+| `Pflicht` | jeder belegt es |
+| `Wahlpflicht` | gewählt nach einer Wahlregel; ohne Regel ist es ein Hinweis |
+| `Freiwillig` | gewählt ohne Regel; der Jahrgang wird dann **individuell** ausgeliehen, weil Grundpaket und Wahlbereiche die Wahl nicht abbilden |
+| leer | in diesem Schuljahr nicht unterrichtet |
+
+Excel bietet die drei Werte als Auswahl an und warnt bei anderen. „P“, „WP“,
+„F“ und „frei“ werden beim Lesen ausgeschrieben, ein anderer Text bleibt
+stehen und ist ein Fehler.
+
+**`Wahlregeln`**, eine Zeile je Regel:
+
+| Regel | Jahrgänge | Optionen | mindestens | höchstens |
+|-------|-----------|----------|------------|-----------|
+| Religion/WuN | 5-13 | Re, WN | 1 | 1 |
+| 2. FS oder GE+DS | 6-10 | Fr, La, GE + DS | 1 | 1 |
+| Naturwiss. 11 | 11 | Ch, Bi, Inf, Ph | 3 | |
+
+- **Optionen** sind durch Komma (oder Semikolon) getrennt; die Fächer einer
+  Option sind mit `+` oder `&` verbunden („GE + DS“, „GE & DS“) und stehen
+  über ihr **Kürzel**. „Eine 2. Fremdsprache oder GE und DS“ braucht keine
+  eigene Regel für die Fremdsprachen: es ist „genau eins aus Fr, La, GE + DS“.
+- **mindestens** und **höchstens** zählen Optionen, nicht Fächer;
+  `höchstens` leer heißt: ohne Obergrenze.
+- **Jahrgänge** wie „5-10“, „5 bis 10“, „11“ oder „5, 7“. Die Zelle ist als
+  Text formatiert; hat Excel aus „5-10“ trotzdem den 5. Oktober gemacht, wird
+  daraus beim Lesen wieder „5-10“.
+- Regeln, Jahrgänge und Optionen werden gespeichert, wie sie eingetragen
+  sind. Ein Tippfehler geht so beim nächsten Speichern nicht verloren.
+
+**Geprüft** wird in zwei Stufen (`fehler`, `hinweise`). Ein **Fehler** macht
+eine Angabe unbrauchbar, und das Menü speichert nicht: ein Fach oder Kürzel
+zweimal, ein unbekannter Status, eine Regel ohne Namen oder zweimal, nicht
+lesbare Jahrgänge oder Optionen, ein Kürzel, das bei keinem Fach steht, eines
+zweimal in derselben Regel, `mindestens` fehlt, ist größer als die Zahl der
+Optionen oder als `höchstens`. Ein **Hinweis** hält nichts auf - wer die
+Blätter nach und nach ausfüllt, ist zwischendurch nie stimmig: ein Fach auf
+Wahlpflicht ohne Regel, ein Fach einer Regel, das dort nicht Wahlpflicht ist,
+ein Fach in zwei Regeln desselben Jahrgangs.
+
+**Fächer ohne Buch.** Seit diesen Blättern steht ein Fach ohne Buchreihe auf
+`Fächer`; seine Zeile auf `Fächer & Jahrgang` (siehe „Ein Fach hinzufügen“)
+bleibt, weil an ihr die Bestätigung der leeren Liste hängt. Beides hält
+`Buchplanung` zusammen: wer ein Fach nur auf `Fächer` einträgt, bekommt die
+Zeile dazu, und eine ältere Datei mit nur der Zeile bekommt das Fach auf
+`Fächer`. Ein Fach mit Buchreihe steht dort erst, wenn etwas zu ihm
+eingetragen ist.
+
+**Bearbeiten** im Dashboard:
+
+- **„Fächer bearbeiten“** in der Fach-Übersicht, links neben „Fach
+  hinzufügen“: alle Fächer (die der Datei, auch ohne Zeile auf `Fächer`) und
+  alle Regeln in zwei Tabellen. Neue Fächer und Regeln kommen dazu, ein Fach
+  ohne Buchreihe und jede Regel lassen sich entfernen. Der Name eines
+  bestehenden Fachs ist fest. Ein neues Fach darf keines aus Datei oder IServ
+  anders geschrieben sein (`setze_faecher`).
+- **„Fach bearbeiten“** auf der Fach-Seite, vor „Liste bestätigen“: die
+  Angaben dieses Fachs und die Regeln, die sein Kürzel nennen. Andere Regeln
+  bleiben, und ein Fehler an ihnen hält das Fach nicht auf
+  (`setze_fachangabe`).
+- Ändert sich ein Kürzel, ändert es sich in den Regeln mit.
+- Beide prüfen die `mtime` der ganzen Datei; Fehler und Hinweise des
+  gespeicherten Stands stehen oben im Menü.
+
+**Aus IServ vorbelegen** (Vorgabe vom 2026-12-15, `app/faecheransicht.py`):
+ein Knopf in beiden Menüs füllt **nur leere** Status und legt fehlende Fächer
+als neue Zeilen an; gespeichert wird erst mit „Speichern“. Je Jahrgangsliste:
+in einer individuellen Liste ist jedes Fach `Freiwillig`; in einer Paketliste
+ist ein Fach mit Buch im Grundpaket `Pflicht`, eines mit Buch in einem
+Wahlbereich `Wahlpflicht`. Trägt kein Buch einer Option ein Fach, ist der
+Titel der Option das Fach - so kommen auch Fächer vor, die IServ nur als
+Überschrift kennt. Pflicht geht vor Wahlpflicht vor Freiwillig.
+
+**Im Druck** nehmen die Fach-PDFs Fachkonferenzleitung (Name und Kürzel) und
+Aufgabenfeld aus `Fächer`; die Website wird nur noch für ein gedrucktes Fach
+gefragt, das dort fehlt (`Zuordnungen.datei_*` in `../core/erzeugen.py`). Ein
+Aufgabenfeld „A“ heißt dabei „Aufgabenfeld A“, wie auf der Website.
+
+Noch nicht gebaut: Grundpaket und Wahlbereiche je Jahrgang aus den Regeln
+vorschlagen und mit IServ vergleichen (`docs/roadmap.md`).
+
 ## Aufbau des Pakets
 
 | Modul | Inhalt |
@@ -1142,6 +1241,7 @@ gehört nur unter Buchreihen.
 | `vergleich.py` | die Datei mit IServ vergleichen, je Buch |
 | `verfuegbarkeit.py` | Erscheinen und Auslaufen beim Verlag und was daraus folgt |
 | `zusatz.py`, `farben.py` | Zusatz hinter dem Jahrgang und die Farben der Fach-Ansicht |
+| `faecher.py` | Fächer und Wahlregeln: die Begriffe, das Lesen der Texte, die Prüfung |
 
 Kein HTTP, keine Einstellungen, keine Sperren — das steht im Dashboard
 (`app/buchplanung.py`, `app/api/buchplanung.py`). Eingetragen wird in den

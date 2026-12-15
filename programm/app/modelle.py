@@ -339,6 +339,49 @@ class FachHinzufuegenAnfrage(_BuchplanungAnfrage):
     vorhandene: list[str] = []
 
 
+class FachangabeEingabe(BaseModel):
+    """Eine Zeile auf ``Fächer``: ``status`` je Jahrgang 5 bis 13, leer für nicht unterrichtet."""
+
+    fach: str = ""
+    kuerzel: str = ""
+    aufgabenfeld: str = ""
+    fkl_name: str = ""
+    fkl_kuerzel: str = ""
+    status: list[str] = []
+    bemerkung: str = ""
+
+
+class WahlregelEingabe(BaseModel):
+    """Eine Zeile auf ``Wahlregeln``; Jahrgänge und Optionen als Text, wie eingetragen."""
+
+    name: str = ""
+    jahrgaenge: str = ""
+    optionen: str = ""
+    mindestens: int | None = None
+    hoechstens: int | None = None
+    bemerkung: str = ""
+
+
+class FaecherAnfrage(_BuchplanungAnfrage):
+    """``POST /api/buchplanung/faecher`` - „Fächer bearbeiten“: alle Fächer und Regeln.
+
+    ``vorhandene`` sind die Fächer aus IServ, die die Übersicht zeigt: ein
+    neues Fach darf keines davon anders geschrieben sein.
+    """
+
+    faecher: list[FachangabeEingabe] = []
+    regeln: list[WahlregelEingabe] = []
+    vorhandene: list[str] = []
+
+
+class FachangabeAnfrage(_BuchplanungAnfrage):
+    """``POST /api/buchplanung/fach/angaben`` - „Fach bearbeiten“: ein Fach und seine Regeln."""
+
+    fach: NichtLeer
+    angabe: FachangabeEingabe
+    regeln: list[WahlregelEingabe] = []
+
+
 class RuecklageAnfrage(_BuchplanungAnfrage):
     """``POST /api/buchplanung/ruecklage`` - der Wunsch einer Fachschaft."""
 

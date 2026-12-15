@@ -37,6 +37,7 @@ from buecherlisten.planung import (
     WEG_ISERV,
     Buchplanung,
     Buchreiheneingabe,
+    Fachangabe,
     Jahresstand,
     Jahrgangseingabe,
     Kandidat,
@@ -45,6 +46,7 @@ from buecherlisten.planung import (
     UnbekanntesBuch,
     UngueltigeAuswahl,
     UngueltigeEingabe,
+    Wahlregel,
     aendert_verfuegbarkeit,
     bestaetige_fach,
     entscheide_antrag,
@@ -66,6 +68,8 @@ from buecherlisten.planung import (
     sende_faecher,
     setze_buchplanung,
     setze_buchreihe,
+    setze_fachangabe,
+    setze_faecher,
     setze_planung,
     setze_ruecklage,
     setze_verfuegbarkeit,
@@ -558,6 +562,29 @@ def schreibe_neues_fach(
     return _aendere(einstellungen, schuljahr, None, lambda stand: fuege_fach_hinzu(
         stand, fach=fach, vorhandene=vorhandene,
     ), eintrag=Eintrag(vorher=None, stand_von=lambda stand: None))
+
+
+def schreibe_faecher(
+    einstellungen: Einstellungen, *, schuljahr: str, angaben: Sequence[Fachangabe],
+    regeln: Sequence[Wahlregel], vorhandene: Sequence[str] = (), mtime: float | None,
+) -> Stand:
+    """„Fächer bearbeiten“ in der Fach-Übersicht: beide Blätter als Ganzes.
+
+    Geprüft wird die ganze Datei (``mtime``): das Menü zeigt jedes Fach und
+    jede Regel, und was inzwischen jemand anderes eingetragen hat, wäre sonst
+    überschrieben.
+    """
+    return _aendere(einstellungen, schuljahr, mtime, lambda stand: setze_faecher(
+        stand, angaben=angaben, regeln=regeln, vorhandene=vorhandene))
+
+
+def schreibe_fachangabe(
+    einstellungen: Einstellungen, *, schuljahr: str, fach: str, angabe: Fachangabe,
+    regeln: Sequence[Wahlregel], mtime: float | None,
+) -> Stand:
+    """„Fach bearbeiten“ auf der Fach-Seite: die Zeile des Fachs und seine Regeln."""
+    return _aendere(einstellungen, schuljahr, mtime, lambda stand: setze_fachangabe(
+        stand, fach=fach, angabe=angabe, regeln=regeln))
 
 
 def schreibe_antrag(

@@ -1910,6 +1910,11 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     }
     if (art === "unterschiede-speichern") { speichereUnterschiede(); return; }
     if (art === "fach-anlegen") { legeFachAn(knopf.closest("dialog")); return; }
+    if (art === "zeile-neu") { neueZeile(knopf); return; }
+    if (art === "zeile-entfernen") { knopf.closest("tr").remove(); return; }
+    if (art === "aus-iserv") { belegeAusIservVor(knopf.closest("dialog")); return; }
+    if (art === "faecher-speichern") { speichereFaecher(knopf.closest("dialog")); return; }
+    if (art === "fachangaben-speichern") { speichereFachangaben(knopf.closest("dialog")); return; }
 
     if (art === "antrag") {
       const zeile = knopf.closest("[data-antrag]");
@@ -1928,6 +1933,140 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       }, knopf.closest("dialog"));
     }
   });
+
+  // ── Fächer bearbeiten, Fach bearbeiten ────────────────────────────────────
+  //
+  // Die Menüs stehen in templates/_faechermenue.html. Eine Fachzeile trägt
+  // ``data-faecher-zeile``, eine Regel ``data-regel-zeile``, jedes Feld
+  // ``data-feld``; die Status je Jahrgang sind Auswahllisten. Was gilt, prüft
+  // der Server; hier wird nur eingesammelt.
+
+  // Beim Öffnen merken, wie das Menü aussah: Abbrechen stellt es wieder her,
+  // damit ein halb ausgefülltes Menü beim nächsten Öffnen nicht so dasteht.
+  for (const id of ["faecher-menue", "fachangaben-menue"]) {
+    const dialog = document.getElementById(id);
+    if (!dialog) continue;
+    const koerper = dialog.querySelector(".modal-body");
+    let ursprung = koerper.cloneNode(true);
+    dialog.addEventListener("close", () => {
+      const neu = ursprung.cloneNode(true);
+      koerper.replaceWith(neu);
+      ursprung = neu.cloneNode(true);
+      const info = dialog.querySelector("[data-faecher-info]");
+      if (info) info.hidden = true;
+    });
+  }
+
+  function neueZeile(knopf) {
+    const dialog = knopf.closest("dialog");
+    const vorlage = dialog.querySelector("#" + CSS.escape(knopf.dataset.vorlage));
+    const ziel = dialog.querySelector(knopf.dataset.ziel);
+    if (!vorlage || !ziel) return null;
+    ziel.appendChild(vorlage.content.cloneNode(true));
+    const zeile = ziel.lastElementChild;
+    const erstes = zeile.querySelector('input:not([readonly])');
+    if (erstes) erstes.focus();
+    return zeile;
+  }
+
+  // Die Felder einer Fachzeile - ohne die der Regeln darin (``Fach
+  // bearbeiten`` hat Fach und Regeln in einem Körper).
+  function fachangabe(zeile) {
+    const werte = {};
+    for (const feld of zeile.querySelectorAll("[data-feld]")) {
+      if (feld.closest("[data-regel-zeile]") || feld.dataset.feld === "status") continue;
+      werte[feld.dataset.feld] = feld.value.trim();
+    }
+    werte.status = Array.from(zeile.querySelectorAll('[data-feld="status"]'), (f) => f.value);
+    return werte;
+  }
+
+  const zahl = (text) => (text === "" ? null : Number(text));
+
+  function wahlregeln(dialog) {
+    const regeln = [];
+    for (const zeile of dialog.querySelectorAll("[data-regel-zeile]")) {
+      const werte = {};
+      for (const feld of zeile.querySelectorAll("[data-feld]")) {
+        werte[feld.dataset.feld] = feld.value.trim();
+      }
+      // Eine Zeile, in die nichts eingetragen ist, zählt nicht.
+      if (!Object.values(werte).some(Boolean)) continue;
+      regeln.push(Object.assign(werte, {
+        mindestens: zahl(werte.mindestens), hoechstens: zahl(werte.hoechstens),
+      }));
+    }
+    return regeln;
+  }
+
+  function speichereFaecher(dialog) {
+    const faecher = [];
+    for (const zeile of dialog.querySelectorAll("[data-faecher-zeile]")) {
+      const angabe = fachangabe(zeile);
+      const leer = !Object.entries(angabe).some(([, wert]) =>
+        Array.isArray(wert) ? wert.some(Boolean) : Boolean(wert));
+      if (leer) continue;
+      faecher.push(angabe);
+    }
+    sende("/api/buchplanung/faecher", {
+      faecher: faecher, regeln: wahlregeln(dialog),
+      vorhandene: JSON.parse(dialog.dataset.vorhandene || "[]"),
+    }, dialog);
+  }
+
+  function speichereFachangaben(dialog) {
+    sende("/api/buchplanung/fach/angaben", {
+      fach: dialog.dataset.fach,
+      angabe: fachangabe(dialog.querySelector("[data-faecher-zeile]")),
+      regeln: wahlregeln(dialog),
+    }, dialog);
+  }
+
+  // „Aus IServ vorbelegen“: nur leere Auswahllisten, und ein Fach, das das
+  // Menü noch nicht hat, kommt als neue Zeile dazu. Gespeichert ist damit
+  // noch nichts.
+  function belegeAusIservVor(dialog) {
+    const vorschlag = JSON.parse(dialog.dataset.vorschlag || "null");
+    if (!vorschlag) return;
+    let felderGesetzt = 0;
+    let neu = 0;
+    const fuelle = (zeile, status) => {
+      zeile.querySelectorAll('[data-feld="status"]').forEach((auswahl, nummer) => {
+        if (!auswahl.value && status[nummer]) {
+          auswahl.value = status[nummer];
+          felderGesetzt += 1;
+        }
+      });
+    };
+    if (Array.isArray(vorschlag)) {
+      fuelle(dialog.querySelector("[data-faecher-zeile]"), vorschlag);
+    } else {
+      const zeilen = new Map();
+      for (const zeile of dialog.querySelectorAll("[data-faecher-zeile]")) {
+        const name = zeile.querySelector('[data-feld="fach"]').value.trim();
+        if (name) zeilen.set(name.toLocaleLowerCase("de"), zeile);
+      }
+      const knopf = dialog.querySelector('[data-vorlage="faecher-neue-zeile"]');
+      for (const [fach, status] of Object.entries(vorschlag)) {
+        let zeile = zeilen.get(fach.toLocaleLowerCase("de"));
+        if (!zeile) {
+          zeile = neueZeile(knopf);
+          zeile.querySelector('[data-feld="fach"]').value = fach;
+          neu += 1;
+        }
+        fuelle(zeile, status);
+      }
+    }
+    const info = dialog.querySelector("[data-faecher-info]");
+    if (info) {
+      info.textContent = (felderGesetzt || neu)
+        ? "Aus IServ vorbelegt: " + felderGesetzt + (felderGesetzt === 1 ? " Feld" : " Felder") +
+          (neu ? ", " + neu + (neu === 1 ? " neues Fach" : " neue Fächer") : "") +
+          ". Bitte prüfen und speichern."
+        : "Aus IServ gibt es nichts vorzubelegen: die Felder sind schon ausgefüllt.";
+      info.hidden = false;
+    }
+  }
 
   // „Fach hinzufügen“: ob der Name taugt, sagt der Server; leer schickt das
   // Menü gar nicht erst. Danach geht es zur Seite des neuen Fachs.

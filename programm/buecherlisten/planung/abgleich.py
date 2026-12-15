@@ -28,6 +28,7 @@ from typing import Any, TypeVar
 import isbnlib
 
 from ..core.daten import PLATZHALTER_ISBN, format_isbn, ist_platzhalter_isbn
+from .faecher import Fachangabe, Wahlregel, benenne_kuerzel_um, fehler
 from .laden import Schnappschuss
 from .modelle import (
     ANTRAG_ERGEBNISSE,
@@ -139,6 +140,8 @@ def zusammenfuehren(vorher: Buchplanung | None, schnappschuss: Schnappschuss) ->
         warnungen=tuple(schnappschuss.warnungen),
         leere_faecher=alt.leere_faecher,
         verfuegbarkeiten=alt.verfuegbarkeiten,
+        fachangaben=alt.fachangaben,
+        wahlregeln=alt.wahlregeln,
     )
 
 
@@ -929,6 +932,119 @@ def fuege_fach_hinzu(
     if gleich is not None:
         raise UngueltigeEingabe(f"Das Fach {gleich} gibt es schon.")
     return _ersetzt(stand, leere_faecher=stand.leere_faecher + (Fachzeile(fach=name),))
+
+
+def _saubere_angabe(angabe: Fachangabe, fach: str | None = None) -> Fachangabe:
+    """Ohne Leerzeichen am Rand; der Name mit einfachen Abständen."""
+    return Fachangabe(
+        fach=" ".join((fach if fach is not None else angabe.fach).split()),
+        kuerzel=angabe.kuerzel.strip(), aufgabenfeld=angabe.aufgabenfeld.strip(),
+        fkl_name=" ".join(angabe.fkl_name.split()), fkl_kuerzel=angabe.fkl_kuerzel.strip(),
+        status=angabe.status, bemerkung=angabe.bemerkung.strip(),
+    )
+
+
+def _saubere_regel(regel: Wahlregel) -> Wahlregel:
+    return replace(regel, name=" ".join(regel.name.split()), jahrgaenge=regel.jahrgaenge.strip(),
+                   optionen=regel.optionen.strip(), bemerkung=regel.bemerkung.strip())
+
+
+def _umbenannte_kuerzel(alt: Iterable[Fachangabe], neu: Iterable[Fachangabe]) -> dict[str, str]:
+    """Altes Kürzel (klein) → neues, je Fach, dessen Kürzel sich geändert hat.
+
+    Ein altes Kürzel, das ein anderes Fach jetzt trägt, wird nicht umbenannt:
+    dann sind zwei Kürzel getauscht, und welche Regel welches meint, wüsste
+    niemand.
+    """
+    vorher = {a.fach.casefold(): a.kuerzel for a in alt if a.kuerzel}
+    jetzt = {a.kuerzel.casefold() for a in neu if a.kuerzel}
+    return {
+        vorher[a.fach.casefold()].casefold(): a.kuerzel
+        for a in neu
+        if a.kuerzel and a.fach.casefold() in vorher
+        and vorher[a.fach.casefold()].casefold() != a.kuerzel.casefold()
+        and vorher[a.fach.casefold()].casefold() not in jetzt
+    }
+
+
+def _pruefe_faecher(angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
+                    zeigt: Callable[[tuple[str, str]], bool] = lambda _: True) -> None:
+    """Wirft :class:`UngueltigeEingabe` mit allen Fehlern an dem, was ``zeigt``."""
+    texte = list(dict.fromkeys(text for bezug, text in fehler(angaben, regeln) if zeigt(bezug)))
+    if texte:
+        raise UngueltigeEingabe(" ".join(texte))
+
+
+def setze_faecher(
+    stand: Buchplanung, *, angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
+    vorhandene: Iterable[str] = (),
+) -> Buchplanung:
+    """„Fächer bearbeiten“: die Blätter ``Fächer`` und ``Wahlregeln`` als Ganzes.
+
+    Ein Fach mit Buchreihe bleibt ein Fach, auch wenn seine Zeile fehlt oder
+    leer ist; dann steht es nur nicht auf ``Fächer``. Ein Fach ohne Buchreihe
+    gibt es nur über seine Zeile: fehlt sie, ist es weg, samt der Bestätigung
+    seiner leeren Liste. Ein neues Fach wird abgelehnt, wenn es ein anderes
+    nur anders geschrieben ist - in der Datei oder unter ``vorhandene`` (die
+    Fächer aus IServ). Ändert sich ein Kürzel, ändert es sich in den Regeln mit.
+    """
+    angaben = [_saubere_angabe(a) for a in angaben]
+    bekannt = {f.casefold(): f for f in (*stand.faecher, *vorhandene)}
+    for angabe in angaben:
+        gleich = bekannt.get(angabe.fach.casefold())
+        if gleich is not None and gleich != angabe.fach:
+            raise UngueltigeEingabe(f"Das Fach {gleich} gibt es schon - bitte so schreiben.")
+        if angabe.fach.casefold() == OHNE_FACH.casefold():
+            raise UngueltigeEingabe(f"„{OHNE_FACH}“ ist kein Name für ein Fach.")
+    umbenannt = _umbenannte_kuerzel(stand.fachangaben, angaben)
+    regeln = [replace(r, optionen=benenne_kuerzel_um(r.optionen, umbenannt))
+              for r in map(_saubere_regel, regeln)]
+    _pruefe_faecher(angaben, regeln)
+    mit_buch = {f.casefold() for f in stand.faecher} - {
+        z.fach.casefold() for z in stand.leere_faecher}
+    bleiben = {a.fach.casefold() for a in angaben}
+    return _ersetzt(
+        stand,
+        # Eine leere Zeile eines Fachs mit Buchreihe sagt nichts.
+        fachangaben=tuple(a for a in angaben if not (a.leer and a.fach.casefold() in mit_buch)),
+        wahlregeln=tuple(regeln),
+        leere_faecher=tuple(z for z in stand.leere_faecher if z.fach.casefold() in bleiben),
+    )
+
+
+def setze_fachangabe(
+    stand: Buchplanung, *, fach: str, angabe: Fachangabe, regeln: Sequence[Wahlregel],
+) -> Buchplanung:
+    """„Fach bearbeiten“: die Zeile eines Fachs und die Regeln, die es nennen.
+
+    ``regeln`` treten an die Stelle der Regeln, die das bisherige Kürzel des
+    Fachs nennen; die übrigen bleiben. Geprüft wird nur, was das Menü zeigt:
+    ein Fehler an einer anderen Regel hält dieses Fach nicht auf.
+    """
+    if fach not in stand.faecher:
+        raise UngueltigeEingabe(f"„{fach}“ kommt in dieser Datei als Fach nicht vor.")
+    alt = stand.fachangabe(fach)
+    neu = _saubere_angabe(angabe, fach=fach)
+    umbenannt = _umbenannte_kuerzel(stand.fachangaben, [neu])
+    betroffen = [r for r in stand.wahlregeln if alt is not None and r.nennt(alt.kuerzel)]
+    eigene = [replace(r, optionen=benenne_kuerzel_um(r.optionen, umbenannt))
+              for r in map(_saubere_regel, regeln)]
+    stelle = stand.wahlregeln.index(betroffen[0]) if betroffen else len(stand.wahlregeln)
+    uebrige = [r for r in stand.wahlregeln if r not in betroffen]
+    stelle -= sum(1 for r in stand.wahlregeln[:stelle] if r in betroffen)
+    alle_regeln = uebrige[:stelle] + eigene + uebrige[stelle:]
+    angaben = [neu if a.fach.casefold() == fach.casefold() else a for a in stand.fachangaben]
+    if alt is None:
+        angaben.append(neu)
+    namen = {r.name.casefold() for r in eigene}
+    _pruefe_faecher(angaben, alle_regeln, lambda bezug: (
+        bezug == ("fach", fach) or (bezug[0] == "regel" and bezug[1].casefold() in namen)))
+    leer_mit_buch = neu.leer and stand.leeres_fach(fach) is None
+    return _ersetzt(
+        stand,
+        fachangaben=tuple(a for a in angaben if not (leer_mit_buch and a is neu)),
+        wahlregeln=tuple(alle_regeln),
+    )
 
 
 def bestaetige_fach(

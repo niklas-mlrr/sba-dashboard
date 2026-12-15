@@ -24,6 +24,7 @@ from app.buecherlisten import (
     lade_buecherlisten,
 )
 from app.main import create_app
+from buecherlisten.core.erzeugen import Zuordnungen
 from conftest import TEST_BASIS_URL, OhneVerwalterrechte, nicht_gefunden
 
 
@@ -528,6 +529,8 @@ def test_individuell_mit_allen_optionen(seiten: TestClient, erzeuger: _Erzeuger)
         "rueckgabe_bis": "08.10.2026", "rueckgabe_an": "Ml",
         "doppelseitig": True, "iserv_stand": False,
         "antraege": True, "antrag_angaben": (),
+        # Das Blatt „Fächer“ ist leer: alles kommt weiter von der Website.
+        "zuordnungen": Zuordnungen(),
     }
 
 
