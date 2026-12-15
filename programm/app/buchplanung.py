@@ -566,7 +566,8 @@ def schreibe_neues_fach(
 
 def schreibe_faecher(
     einstellungen: Einstellungen, *, schuljahr: str, angaben: Sequence[Fachangabe],
-    regeln: Sequence[Wahlregel], vorhandene: Sequence[str] = (), mtime: float | None,
+    regeln: Sequence[Wahlregel], vorhandene: Sequence[str] = (),
+    jahrgaenge: Sequence[int] | None = None, mtime: float | None,
 ) -> Stand:
     """„Fächer bearbeiten“ in der Fach-Übersicht: beide Blätter als Ganzes.
 
@@ -575,7 +576,7 @@ def schreibe_faecher(
     überschrieben.
     """
     return _aendere(einstellungen, schuljahr, mtime, lambda stand: setze_faecher(
-        stand, angaben=angaben, regeln=regeln, vorhandene=vorhandene))
+        stand, angaben=angaben, regeln=regeln, vorhandene=vorhandene, jahrgaenge=jahrgaenge))
 
 
 def schreibe_fachangabe(

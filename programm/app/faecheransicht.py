@@ -27,9 +27,9 @@ from typing import Any
 from buecherlisten.core.erzeugen import Zuordnungen
 from buecherlisten.planung import (
     FREIWILLIG,
-    JAHRGAENGE,
     OHNE_FACH,
     PFLICHT,
+    STANDARD_JAHRGAENGE,
     STATUSWERTE,
     WAHLPFLICHT,
     Buchplanung,
@@ -47,8 +47,12 @@ _RANG = {PFLICHT: 3, WAHLPFLICHT: 2, FREIWILLIG: 1}
 _OHNE_TITEL = {"", "default"}
 
 
-def vorschlag_aus_iserv(listen: Iterable[Liste]) -> dict[str, list[str]]:
-    """Fach → Status je Jahrgang aus :data:`JAHRGAENGE`, aus den Jahrgangslisten."""
+def vorschlag_aus_iserv(listen: Iterable[Liste]) -> dict[str, dict[int, str]]:
+    """Fach → {Jahrgang: Status}, aus den Jahrgangslisten.
+
+    Jeder Jahrgang, den IServ führt; das Menü belegt davon die Spalten vor,
+    die es hat.
+    """
     je_fach: dict[str, dict[int, str]] = {}
 
     def setze(fach: str, jahrgang: int, status: str) -> None:
@@ -61,7 +65,7 @@ def vorschlag_aus_iserv(listen: Iterable[Liste]) -> dict[str, list[str]]:
 
     for liste in listen:
         jahrgang = liste.jahrgang
-        if jahrgang not in JAHRGAENGE:
+        if jahrgang is None:
             continue
         if not liste.paket:
             for buch in liste.alle_buecher:
@@ -78,7 +82,7 @@ def vorschlag_aus_iserv(listen: Iterable[Liste]) -> dict[str, list[str]]:
                 for fach in faecher:
                     setze(fach, jahrgang, status)
     return {
-        fach: [je_jahrgang.get(j, "") for j in JAHRGAENGE]
+        fach: dict(sorted(je_jahrgang.items()))
         for fach, je_jahrgang in sorted(je_fach.items(), key=lambda paar: paar[0].casefold())
     }
 
@@ -87,7 +91,7 @@ def _zeile(angabe: Fachangabe, mit_buch: bool) -> dict[str, Any]:
     return {
         "fach": angabe.fach, "kuerzel": angabe.kuerzel, "aufgabenfeld": angabe.aufgabenfeld,
         "fkl_name": angabe.fkl_name, "fkl_kuerzel": angabe.fkl_kuerzel,
-        "status": list(angabe.status), "bemerkung": angabe.bemerkung,
+        "status": dict(angabe.status), "bemerkung": angabe.bemerkung,
         # Ein Fach mit Buchreihe lässt sich nicht entfernen, nur leeren.
         "mit_buch": mit_buch,
     }
@@ -97,17 +101,21 @@ def statusauswahl() -> list[dict[str, str]]:
     """Die Einträge der Auswahl je Jahrgang: Wert und Text („WP – Wahlpflicht“).
 
     Die Abkürzung steht vorn, auf zwei Zeichen aufgefüllt (geschützte
-    Leerzeichen, die ein ``<option>`` nicht zusammenzieht): in der Schrift
-    gleicher Zeichenbreite des Menüs beginnen so Abkürzungen und Striche
-    bündig, und das schmale Feld zeigt geschlossen nur die Abkürzung.
+    Leerzeichen, die ein ``<option>`` nicht zusammenzieht). Das Skript
+    (``richteStatusEin``) füllt sie in der Schrift des Menüs genau auf die
+    Breite der längsten auf - dann beginnen Abkürzungen und Striche bündig,
+    und das Feld, so breit wie die längste Abkürzung, zeigt geschlossen nur
+    sie. ``kurz`` und ``lang`` braucht es dafür.
     """
     breite = max(len(kurz) for kurz in STATUS_KURZ.values())
 
     def text(kurz: str, lang: str) -> str:
         return kurz + "\u00a0" * (breite - len(kurz)) + "\u00a0– " + lang
 
-    return [{"wert": "", "text": text("", "nicht unterrichtet")}] + [
-        {"wert": status, "text": text(STATUS_KURZ[status], status)} for status in STATUSWERTE]
+    return [{"wert": "", "kurz": "", "lang": "nicht unterrichtet",
+             "text": text("", "nicht unterrichtet")}] + [
+        {"wert": status, "kurz": STATUS_KURZ[status], "lang": status,
+         "text": text(STATUS_KURZ[status], status)} for status in STATUSWERTE]
 
 
 def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = ()) -> dict[str, Any]:
@@ -117,7 +125,8 @@ def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = ()) -> d
     jedes Fach der Datei, das dort noch fehlt - leer, zum Ausfüllen.
     """
     kontext: dict[str, Any] = {
-        "jahrgaenge": list(JAHRGAENGE), "statuswerte": list(STATUSWERTE),
+        "jahrgaenge": list(stand.jahrgangsspalten if stand else STANDARD_JAHRGAENGE),
+        "statuswerte": list(STATUSWERTE),
         "statusauswahl": statusauswahl(),
         "zeilen": [], "regeln": [], "hinweise": [], "fehler": [],
         "vorschlag": vorschlag_aus_iserv(listen),
@@ -132,9 +141,11 @@ def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = ()) -> d
     kontext.update({
         "zeilen": zeilen,
         "regeln": [_regel(stand, r) for r in stand.wahlregeln],
-        "hinweise": hinweise(stand.fachangaben, stand.wahlregeln),
+        "hinweise": hinweise(stand.fachangaben, stand.wahlregeln,
+                             jahrgaenge=stand.jahrgangsspalten),
         "fehler": list(dict.fromkeys(text for _, text in fehler(
-            stand.fachangaben, stand.wahlregeln, buecher_der_regeln(stand)))),
+            stand.fachangaben, stand.wahlregeln, buecher_der_regeln(stand),
+            stand.jahrgangsspalten))),
     })
     return kontext
 
@@ -178,10 +189,12 @@ def fachkontext(stand: Buchplanung | None, fach: str,
     namen = {r.name.casefold() for r in eigene}
     kontext.update({
         "regeln": [_regel(stand, r) for r in eigene],
-        "hinweise": hinweise(stand.fachangaben, stand.wahlregeln, fach),
+        "hinweise": hinweise(stand.fachangaben, stand.wahlregeln, fach,
+                             stand.jahrgangsspalten),
         "fehler": list(dict.fromkeys(
             text for (art, name), text
-            in fehler(stand.fachangaben, stand.wahlregeln, buecher_der_regeln(stand))
+            in fehler(stand.fachangaben, stand.wahlregeln, buecher_der_regeln(stand),
+                      stand.jahrgangsspalten)
             if (name.casefold() == fach.casefold() if art == "fach"
                 else name.casefold() in namen))),
     })

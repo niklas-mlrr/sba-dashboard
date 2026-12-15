@@ -340,14 +340,14 @@ class FachHinzufuegenAnfrage(_BuchplanungAnfrage):
 
 
 class FachangabeEingabe(BaseModel):
-    """Eine Zeile auf ``Fächer``: ``status`` je Jahrgang 5 bis 13, leer für nicht unterrichtet."""
+    """Eine Zeile auf ``Fächer``: ``status`` Jahrgang → Status, leer für nicht unterrichtet."""
 
     fach: str = ""
     kuerzel: str = ""
     aufgabenfeld: str = ""
     fkl_name: str = ""
     fkl_kuerzel: str = ""
-    status: list[str] = []
+    status: dict[int, str] = {}
     bemerkung: str = ""
 
 
@@ -366,12 +366,15 @@ class FaecherAnfrage(_BuchplanungAnfrage):
     """``POST /api/buchplanung/faecher`` - „Fächer bearbeiten“: alle Fächer und Regeln.
 
     ``vorhandene`` sind die Fächer aus IServ, die die Übersicht zeigt: ein
-    neues Fach darf keines davon anders geschrieben sein.
+    neues Fach darf keines davon anders geschrieben sein. ``jahrgaenge`` sind
+    die Spalten, wie das Menü sie zeigt - bearbeitet, gelöscht, hinzugefügt;
+    ohne bleiben sie, wie sie sind.
     """
 
     faecher: list[FachangabeEingabe] = []
     regeln: list[WahlregelEingabe] = []
     vorhandene: list[str] = []
+    jahrgaenge: list[int] | None = None
 
 
 class FachangabeAnfrage(_BuchplanungAnfrage):

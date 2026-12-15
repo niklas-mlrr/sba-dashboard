@@ -1146,8 +1146,11 @@ Hand ausgefüllt; kein Weg, eine Datei anzulegen, füllt sie vor
 
 **`Fächer`**, eine Zeile je Fach: Kürzel, Fach (der Name wie in IServ und auf
 `Fächer & Jahrgang` - darüber hängen die Bücher am Fach), Aufgabenfeld,
-Fachkonferenzleitung mit Name und Kürzel, je Jahrgang 5 bis 13 ein Status und
-eine Bemerkung.
+Fachkonferenzleitung mit Name und Kürzel, je Jahrgang ein Status und eine
+Bemerkung. **Welche Jahrgänge es gibt, sagen die Spalten** `Jg. N` des Blatts
+(`Buchplanung.jahrgangsspalten`); ohne das Blatt sind es 5 bis 13. Möglich
+sind 1 bis 13, jeder einmal. Eine Wahlregel nennt nur Jahrgänge, die es gibt;
+ein Bereich wie „5-10“ meint die darin, die es gibt.
 
 | Status | heißt |
 |--------|-------|
@@ -1224,7 +1227,11 @@ eingetragen oder seine Liste bestätigt ist.
   oder F, aufgeklappt „P – Pflicht“ usw.; jede Spalte ist so breit wie ihr
   längster Eintrag oder ihre Überschrift, die Bemerkung nimmt den Rest und
   klappt wie im Buchmenü beim Anklicken auf, und die Überschriften bleiben
-  beim Rollen stehen (Vorgabe vom 2026-12-15). Neue Fächer und Regeln kommen
+  beim Rollen stehen (Vorgabe vom 2026-12-15). Über den Jahrgängen stehen
+  „Bearbeiten“ und „Hinzufügen“: Bearbeiten macht jede Zahl zu einem Feld mit
+  „ד davor (löschen); Hinzufügen hängt eine Spalte an, in deren Kopf eine
+  Zahl muss. Eine umbenannte Spalte nimmt ihre Einträge mit, eine gelöschte
+  ihre Einträge weg - erst mit „Speichern“. Neue Fächer und Regeln kommen
   dazu, ein Fach ohne Buchreihe und jede Regel lassen sich entfernen. Der Name eines
   bestehenden Fachs ist fest. Ein neues Fach darf keines aus Datei oder IServ
   anders geschrieben sein (`setze_faecher`).

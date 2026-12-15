@@ -139,6 +139,7 @@ def kopiere_vorjahr(vorjahr: Buchplanung, *, schuljahr: str, abgelehnte_mitnehme
         # Fächer und Wahlregeln gelten weiter, bis jemand sie ändert.
         fachangaben=vorjahr.fachangaben,
         wahlregeln=vorjahr.wahlregeln,
+        jahrgangsspalten=vorjahr.jahrgangsspalten,
     )
 
 

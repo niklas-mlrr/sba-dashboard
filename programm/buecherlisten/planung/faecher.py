@@ -6,8 +6,10 @@ sagen, wie es je Jahrgang belegt wird. Beide werden von Hand ausgefüllt; kein
 Weg, eine Datei anzulegen, füllt sie vor.
 
 * :class:`Fachangabe` - Kürzel, Aufgabenfeld, Fachkonferenzleitung und je
-  Jahrgang 5 bis 13 ein Status: :data:`PFLICHT`, :data:`WAHLPFLICHT`,
+  Jahrgang ein Status: :data:`PFLICHT`, :data:`WAHLPFLICHT`,
   :data:`FREIWILLIG` oder leer (in diesem Schuljahr nicht unterrichtet).
+  Welche Jahrgänge es gibt, sagen die Spalten des Blatts; ohne eigene sind es
+  :data:`STANDARD_JAHRGAENGE`.
 * :class:`Wahlregel` - eine Auswahl über Optionen in einigen Jahrgängen, etwa
   „genau eins aus Re, WN“ oder „mindestens 3 aus Ch, Bi, Inf, Ph“. Eine
   Option kann mehrere Fächer bündeln („GE + DS“ oder „GE & DS“). Statt eines
@@ -32,9 +34,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-JAHRGAENGE: tuple[int, ...] = tuple(range(5, 14))
+# Die Jahrgänge eines neuen Blatts; die Spalten lassen sich im Menü ändern,
+# innerhalb von :data:`MOEGLICHE_JAHRGAENGE`.
+STANDARD_JAHRGAENGE: tuple[int, ...] = tuple(range(5, 14))
+MOEGLICHE_JAHRGAENGE: tuple[int, ...] = tuple(range(1, 14))
 
 PFLICHT = "Pflicht"
 WAHLPFLICHT = "Wahlpflicht"
@@ -75,8 +80,9 @@ def status_aus_text(text: object) -> str:
 class Fachangabe:
     """Eine Zeile auf ``Fächer``: ein Fach mit seinen Angaben.
 
-    ``status`` hat einen Eintrag je Jahrgang aus :data:`JAHRGAENGE`, in deren
-    Reihenfolge; leer heißt: in diesem Schuljahr nicht unterrichtet.
+    ``status`` sind die Paare (Jahrgang, Status), aufsteigend und nur die mit
+    einem Status; ein Jahrgang ohne heißt: in diesem Schuljahr nicht
+    unterrichtet.
     """
 
     fach: str
@@ -84,25 +90,29 @@ class Fachangabe:
     aufgabenfeld: str = ""
     fkl_name: str = ""
     fkl_kuerzel: str = ""
-    status: tuple[str, ...] = field(default=())
+    status: tuple[tuple[int, str], ...] = field(default=())
     bemerkung: str = ""
 
     def __post_init__(self) -> None:
-        werte = tuple(status_aus_text(s) for s in self.status[:len(JAHRGAENGE)])
-        werte += ("",) * (len(JAHRGAENGE) - len(werte))
+        werte = tuple(sorted(
+            (jahrgang, status_aus_text(text)) for jahrgang, text in dict(self.status).items()
+            if status_aus_text(text)))
         if werte != self.status:
             object.__setattr__(self, "status", werte)
 
     def status_in(self, jahrgang: int) -> str:
-        if jahrgang not in JAHRGAENGE:
-            return ""
-        return self.status[JAHRGAENGE.index(jahrgang)]
+        return dict(self.status).get(jahrgang, "")
+
+    def nur_in(self, jahrgaenge: Iterable[int]) -> Fachangabe:
+        """Dieselbe Angabe ohne die Status anderer Jahrgänge (eine gelöschte Spalte)."""
+        erlaubt = set(jahrgaenge)
+        return replace(self, status=tuple((j, s) for j, s in self.status if j in erlaubt))
 
     @property
     def leer(self) -> bool:
         """Nichts eingetragen außer dem Namen."""
         return not any((self.kuerzel, self.aufgabenfeld, self.fkl_name, self.fkl_kuerzel,
-                        self.bemerkung, *self.status))
+                        self.bemerkung, self.status))
 
 
 @dataclass(frozen=True)
@@ -139,11 +149,12 @@ def _teile_im_text(text: str) -> list[str]:
     return [teil for teil in (t.strip() for t in re.split(r"[,;+&]", text or "")) if teil]
 
 
-def lies_jahrgaenge(text: str) -> tuple[int, ...]:
+def lies_jahrgaenge(text: str,
+                    erlaubt: Sequence[int] = STANDARD_JAHRGAENGE) -> tuple[int, ...]:
     """„5-10“, „5 bis 10“, „5, 7“, „11“ - aufsteigend, ohne doppelte.
 
-    Wirft :class:`FalscheAngabe`, wenn ein Teil keine Zahl oder kein Bereich
-    aus :data:`JAHRGAENGE` ist.
+    Wirft :class:`FalscheAngabe`, wenn ein Teil keine Zahl ist oder ein
+    Jahrgang nennt, den es nicht gibt (``erlaubt``: die Spalten des Blatts).
     """
     sauber = re.sub(r"(?i)jahrg(ä|ae)nge?|jg\.?", " ", text or "")
     sauber = re.sub(r"\s*(–|—|\bbis\b)\s*", "-", sauber)
@@ -159,10 +170,12 @@ def lies_jahrgaenge(text: str) -> tuple[int, ...]:
         bis = int(treffer.group(2) or von)
         if von > bis:
             raise FalscheAngabe(f"„{teil}“: der Bereich läuft rückwärts.")
-        if von not in JAHRGAENGE or bis not in JAHRGAENGE:
+        # Ein Bereich meint die Jahrgänge darin, die es gibt; seine Grenzen
+        # müssen welche sein.
+        if von not in erlaubt or bis not in erlaubt:
             raise FalscheAngabe(
-                f"„{teil}“: es gibt nur die Jahrgänge {JAHRGAENGE[0]} bis {JAHRGAENGE[-1]}.")
-        jahrgaenge.update(range(von, bis + 1))
+                f"„{teil}“: es gibt nur die Jahrgänge {jahrgangsbereich(erlaubt)}.")
+        jahrgaenge.update(j for j in range(von, bis + 1) if j in erlaubt)
     return tuple(sorted(jahrgaenge))
 
 
@@ -262,11 +275,11 @@ class _Lesbar:
     isbns: tuple[str, ...]
 
 
-def _lesbare(regeln: Sequence[Wahlregel]) -> list[_Lesbar]:
+def _lesbare(regeln: Sequence[Wahlregel], erlaubt: Sequence[int]) -> list[_Lesbar]:
     heraus: list[_Lesbar] = []
     for regel in regeln:
         try:
-            jahrgaenge = lies_jahrgaenge(regel.jahrgaenge)
+            jahrgaenge = lies_jahrgaenge(regel.jahrgaenge, erlaubt)
             optionen = lies_optionen(regel.optionen)
         except FalscheAngabe:
             continue
@@ -278,14 +291,31 @@ def _lesbare(regeln: Sequence[Wahlregel]) -> list[_Lesbar]:
     return heraus
 
 
+def fehler_der_jahrgaenge(jahrgaenge: Sequence[int]) -> list[str]:
+    """Was an den Jahrgängen (den Spalten des Blatts) nicht geht."""
+    heraus: list[str] = []
+    falsch = [j for j in jahrgaenge if j not in MOEGLICHE_JAHRGAENGE]
+    if falsch:
+        heraus.append("Jahrgang " + ", ".join(map(str, falsch)) + " gibt es nicht; möglich "
+                      f"sind {jahrgangsbereich(MOEGLICHE_JAHRGAENGE)}.")
+    doppelt = sorted({j for j in jahrgaenge if list(jahrgaenge).count(j) > 1})
+    if doppelt:
+        heraus.append("Jahrgang " + ", ".join(map(str, doppelt)) + " steht zweimal da.")
+    return heraus
+
+
 def fehler(angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
-           buecher: Buecher | None = None) -> list[tuple[Bezug, str]]:
+           buecher: Buecher | None = None,
+           jahrgaenge: Sequence[int] = STANDARD_JAHRGAENGE) -> list[tuple[Bezug, str]]:
     """Was die Angaben unbrauchbar oder widersprüchlich macht, je mit dem, wozu es gehört.
 
-    ``buecher`` braucht es für Regeln mit ISBNs; ohne gilt jede ISBN als unbekannt.
+    ``buecher`` braucht es für Regeln mit ISBNs; ohne gilt jede ISBN als
+    unbekannt. ``jahrgaenge`` sind die Spalten des Blatts.
     """
     buecher = buecher or {}
-    heraus = _fehler_der_faecher(angaben)
+    heraus: list[tuple[Bezug, str]] = [
+        (("jahrgaenge", ""), text) for text in fehler_der_jahrgaenge(jahrgaenge)]
+    heraus += _fehler_der_faecher(angaben)
     kuerzel = {a.kuerzel.casefold() for a in angaben if a.kuerzel}
     namen: set[str] = set()
     for regel in regeln:
@@ -298,8 +328,8 @@ def fehler(angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
             continue
         namen.add(regel.name.casefold())
         heraus.extend((bezug, f"Wahlregel „{regel.name}“: {text}")
-                      for text in _fehler_der_regel(regel, kuerzel, buecher))
-    heraus.extend(_widersprueche(angaben, _lesbare(regeln), buecher))
+                      for text in _fehler_der_regel(regel, kuerzel, buecher, jahrgaenge))
+    heraus.extend(_widersprueche(angaben, _lesbare(regeln, jahrgaenge), buecher, jahrgaenge))
     return heraus
 
 
@@ -324,18 +354,19 @@ def _fehler_der_faecher(angaben: Sequence[Fachangabe]) -> list[tuple[Bezug, str]
                 heraus.append((bezug, f"Das Kürzel {angabe.kuerzel} haben {schon} und "
                                       f"{angabe.fach}."))
             kuerzel.setdefault(angabe.kuerzel.casefold(), angabe.fach)
-        for jahrgang, status in zip(JAHRGAENGE, angabe.status, strict=True):
-            if status and status not in STATUSWERTE:
+        for jahrgang, status in angabe.status:
+            if status not in STATUSWERTE:
                 heraus.append((bezug, f"{angabe.fach}, Jahrgang {jahrgang}: „{status}“ ist "
                                       "kein Status. Möglich sind Pflicht, Wahlpflicht, "
                                       "Freiwillig oder leer."))
     return heraus
 
 
-def _fehler_der_regel(regel: Wahlregel, kuerzel: set[str], buecher: Buecher) -> list[str]:
+def _fehler_der_regel(regel: Wahlregel, kuerzel: set[str], buecher: Buecher,
+                      erlaubt: Sequence[int]) -> list[str]:
     heraus: list[str] = []
     try:
-        jahrgaenge: tuple[int, ...] = lies_jahrgaenge(regel.jahrgaenge)
+        jahrgaenge: tuple[int, ...] = lies_jahrgaenge(regel.jahrgaenge, erlaubt)
     except FalscheAngabe as exc:
         heraus.append(str(exc))
         jahrgaenge = ()
@@ -398,7 +429,7 @@ def _faecher_der_regel(eintrag: _Lesbar, je_kuerzel: dict[str, Fachangabe],
 
 
 def _widersprueche(angaben: Sequence[Fachangabe], lesbar: list[_Lesbar],
-                   buecher: Buecher) -> list[tuple[Bezug, str]]:
+                   buecher: Buecher, erlaubt: Sequence[int]) -> list[tuple[Bezug, str]]:
     """Status und Regeln widersprechen sich - der Fehler gehört dem Fach.
 
     Wahlpflicht braucht eine Regel, die das Fach in diesem Jahrgang nennt, über
@@ -410,7 +441,7 @@ def _widersprueche(angaben: Sequence[Fachangabe], lesbar: list[_Lesbar],
     je_fach = {a.fach.casefold(): a for a in angaben}
     heraus: list[tuple[Bezug, str]] = []
     for angabe in angaben:
-        ohne = [j for j in JAHRGAENGE if angabe.status_in(j) == WAHLPFLICHT and not any(
+        ohne = [j for j in erlaubt if angabe.status_in(j) == WAHLPFLICHT and not any(
             j in eintrag.jahrgaenge
             and angabe.fach.casefold() in _faecher_der_regel(eintrag, je_kuerzel, buecher, j)
             for eintrag in lesbar)]
@@ -435,7 +466,8 @@ def _widersprueche(angaben: Sequence[Fachangabe], lesbar: list[_Lesbar],
 
 
 def hinweise(angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
-             fach: str | None = None) -> list[str]:
+             fach: str | None = None,
+             jahrgaenge: Sequence[int] = STANDARD_JAHRGAENGE) -> list[str]:
     """Was auffällt, aber gewollt sein kann - mit ``fach`` nur, was dieses Fach betrifft.
 
     Das ist ein Fach, das im selben Jahrgang in zwei Regeln steht. Regeln, die
@@ -444,7 +476,7 @@ def hinweise(angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
     """
     je_kuerzel = {a.kuerzel.casefold(): a for a in angaben if a.kuerzel}
     gesucht = None if fach is None else fach.casefold()
-    return [text for kuerzel, text in _doppelt_geregelt(_lesbare(regeln))
+    return [text for kuerzel, text in _doppelt_geregelt(_lesbare(regeln, jahrgaenge))
             if gesucht is None
             or (kuerzel in je_kuerzel and je_kuerzel[kuerzel].fach.casefold() == gesucht)]
 

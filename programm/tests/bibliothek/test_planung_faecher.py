@@ -41,13 +41,13 @@ from buecherlisten.planung.modelle import Buch
 RELI = "9783120066088"
 
 
-def _status(**je_jahrgang: str) -> tuple[str, ...]:
-    """j5="Pflicht", j11="Wahlpflicht" … → das Tupel für Jahrgang 5 bis 13."""
-    return tuple(je_jahrgang.get(f"j{j}", "") for j in range(5, 14))
+def _status(**je_jahrgang: str) -> tuple[tuple[int, str], ...]:
+    """j5="Pflicht", j11="Wahlpflicht" … → die Paare (Jahrgang, Status)."""
+    return tuple((int(name[1:]), wert) for name, wert in je_jahrgang.items())
 
 
-def _alle(status: str, *jahrgaenge: int) -> tuple[str, ...]:
-    return tuple(status if j in jahrgaenge else "" for j in range(5, 14))
+def _alle(status: str, *jahrgaenge: int) -> tuple[tuple[int, str], ...]:
+    return tuple((j, status) for j in jahrgaenge)
 
 
 @pytest.fixture()
@@ -95,7 +95,8 @@ def test_status_in_kurzform_wird_ausgeschrieben_ein_tippfehler_bleibt():
     assert [status_aus_text(t) for t in ("p", " WP ", "frei", "F", "Pflicht")] == [
         PFLICHT, WAHLPFLICHT, FREIWILLIG, FREIWILLIG, PFLICHT]
     assert status_aus_text("Wahl") == "Wahl"
-    assert Fachangabe("Deutsch", status=("p",)).status == (PFLICHT,) + ("",) * 8
+    assert Fachangabe("Deutsch", status=((7, "wp"), (5, "p"), (6, ""))).status == (
+        (5, PFLICHT), (7, WAHLPFLICHT))
 
 
 def test_ein_neues_kuerzel_ersetzt_das_alte_und_laesst_die_zeichen_stehen():
@@ -484,3 +485,68 @@ def test_die_bestaetigung_steht_einmal_je_fach_auf_faecher(tmp_path, stand):
     offen = Buchplanung(**{**bestaetigt.__dict__, "planung": bestaetigt.planung + (
         replace(zweite, kuerzel="", datum=None),)})
     assert bestaetigung_der_liste(offen, "Religion") == ("", None)
+
+
+# ── Die Jahrgangsspalten ────────────────────────────────────────────────────
+
+
+def test_ein_bereich_meint_nur_die_jahrgaenge_die_es_gibt():
+    assert lies_jahrgaenge("5-9", (5, 7, 9, 11)) == (5, 7, 9)
+    with pytest.raises(FalscheAngabe, match="es gibt nur die Jahrgänge 5, 7, 9, 11"):
+        lies_jahrgaenge("6", (5, 7, 9, 11))
+
+
+def test_jahrgaenge_muessen_moeglich_und_einzeln_sein():
+    from buecherlisten.planung.faecher import fehler_der_jahrgaenge
+
+    assert fehler_der_jahrgaenge((5, 6, 7)) == []
+    assert fehler_der_jahrgaenge((0, 5, 5, 14)) == [
+        "Jahrgang 0, 14 gibt es nicht; möglich sind 1–13.",
+        "Jahrgang 5 steht zweimal da."]
+
+
+def test_die_spalten_des_blatts_sind_die_jahrgaenge(tmp_path, stand):
+    pfad = tmp_path / "planung.xlsx"
+    mit = setze_faecher(stand, angaben=[Fachangabe("Religion", kuerzel="Re",
+                                                   status=_status(j4=PFLICHT, j6=PFLICHT))],
+                        regeln=[], jahrgaenge=[6, 4])
+    assert mit.jahrgangsspalten == (4, 6)
+    schreibe_datei(pfad, mit)
+    kopf = [z.value for z in load_workbook(pfad)["Fächer"][1]]
+    assert [k for k in kopf if k and k.startswith("Jg.")] == ["Jg. 4", "Jg. 6"]
+    gelesen = lies_datei(pfad)
+    assert gelesen.jahrgangsspalten == (4, 6)
+    assert gelesen.fachangabe("Religion").status == ((4, PFLICHT), (6, PFLICHT))
+
+    # In Excel eine Spalte dazu: sie ist ein Jahrgang.
+    wb = load_workbook(pfad)
+    ws = wb["Fächer"]
+    ws.cell(1, ws.max_column + 1, "Jg. 12")
+    wb.save(pfad)
+    assert lies_datei(pfad).jahrgangsspalten == (4, 6, 12)
+
+
+def test_ohne_blatt_gelten_die_jahrgaenge_5_bis_13(tmp_path, stand):
+    pfad = tmp_path / "planung.xlsx"
+    schreibe_datei(pfad, stand)
+    wb = load_workbook(pfad)
+    del wb["Fächer"]
+    wb.save(pfad)
+    assert lies_datei(pfad).jahrgangsspalten == tuple(range(5, 14))
+
+
+def test_eine_geloeschte_spalte_nimmt_ihre_status_mit(stand):
+    mit = setze_faecher(stand, angaben=[Fachangabe("Religion", kuerzel="Re",
+                                                   status=_status(j5=PFLICHT, j13=PFLICHT))],
+                        regeln=[])
+    ohne = setze_faecher(mit, angaben=mit.fachangaben, regeln=[], jahrgaenge=range(5, 13))
+    assert ohne.fachangabe("Religion").status == ((5, PFLICHT),)
+    assert ohne.jahrgangsspalten == tuple(range(5, 13))
+
+
+def test_eine_regel_mit_geloeschtem_jahrgang_haelt_auf(stand):
+    with pytest.raises(UngueltigeEingabe, match="es gibt nur die Jahrgänge 5–12"):
+        setze_faecher(stand, angaben=_faecher(), regeln=[_RELI_REGEL, Wahlregel(
+            "Oberstufe", "13", "Re", 1)], jahrgaenge=range(5, 13))
+    with pytest.raises(UngueltigeEingabe, match="Jahrgang 14 gibt es nicht"):
+        setze_faecher(stand, angaben=[], regeln=[], jahrgaenge=[5, 14])

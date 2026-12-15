@@ -85,8 +85,9 @@ from .anlegen import (
 )
 from .faecher import (
     FREIWILLIG,
-    JAHRGAENGE,
+    MOEGLICHE_JAHRGAENGE,
     PFLICHT,
+    STANDARD_JAHRGAENGE,
     STATUSWERTE,
     WAHLPFLICHT,
     Fachangabe,
@@ -180,7 +181,8 @@ from .vergleich import (
 
 __all__ = [
     "FREIWILLIG",
-    "JAHRGAENGE",
+    "MOEGLICHE_JAHRGAENGE",
+    "STANDARD_JAHRGAENGE",
     "PFLICHT",
     "STATUSWERTE",
     "WAHLPFLICHT",

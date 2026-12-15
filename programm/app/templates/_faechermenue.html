@@ -14,15 +14,17 @@
   (``passeSpaltenAn`` in buchplanung.js); die Bemerkung nimmt den Rest und
   klappt wie im Buchmenü beim Anklicken auf. Der
   Status je Jahrgang zeigt geschlossen nur die Abkürzung (P, WP, F): das Feld
-  ist zwei Zeichen breit, die Einträge („WP – Wahlpflicht“) stehen in einer
-  Schrift gleicher Zeichenbreite, und aufgeklappt ist alles zu lesen.
+  ist so breit wie die längste Abkürzung, die Einträge („WP – Wahlpflicht“)
+  sind dahinter so aufgefüllt, dass die Striche bündig beginnen
+  (``richteStatusEin``), und aufgeklappt ist alles zu lesen.
 #}
 
 {% macro statusauswahl(kontext, wert, jahrgang) -%}
 <select class="form-control faecher-status" data-feld="status" data-jahrgang="{{ jahrgang }}"
   aria-label="Jahrgang {{ jahrgang }}">
   {%- for eintrag in kontext.statusauswahl %}
-  <option value="{{ eintrag.wert }}"{% if (wert or "") == eintrag.wert %} selected{% endif %}>{{ eintrag.text }}</option>
+  <option value="{{ eintrag.wert }}" data-kurz="{{ eintrag.kurz }}" data-lang="{{ eintrag.lang }}"
+    {%- if (wert or "") == eintrag.wert %} selected{% endif %}>{{ eintrag.text }}</option>
   {%- endfor %}
   {#- Ein Tippfehler aus Excel bleibt sichtbar, bis jemand ihn ändert. #}
   {%- if wert and wert not in kontext.statuswerte %}
@@ -33,6 +35,18 @@
 
 {#- Wie im Buchmenü: eingeklappt eine Zeile mit Vorschau („…“), beim Anklicken
     so hoch wie der Text, beim Verlassen wieder eingeklappt (buchplanung.js). -#}
+{#- Der Kopf einer Jahrgangsspalte: die Zahl, im Bearbeiten-Modus
+    (``.jahrgaenge-bearbeiten`` an der Tabelle) ein Feld mit „×“ davor. Eine
+    neue Spalte hat ein leeres Feld, in das eine Zahl muss. -#}
+{% macro jahrgangskopf(jahrgang) -%}
+<th class="faecher-jahrgang" data-jahrgang-kopf><span class="jahrgang-anzeige">{{ jahrgang }}</span>
+  <span class="jahrgang-bearbeitung"><button type="button" class="jahrgang-loeschen"
+    data-planung="jahrgangsspalte-entfernen" title="Spalte löschen"
+    aria-label="Jahrgang {{ jahrgang }} löschen">&times;</button><input type="text"
+    class="jahrgang-eingabe" inputmode="numeric" maxlength="2" value="{{ jahrgang }}"
+    aria-label="Jahrgang"></span></th>
+{%- endmacro %}
+
 {% macro bemerkungsfeld(wert, id="") -%}
 <span class="planung-bemerkung-rahmen"><textarea class="form-control planung-bemerkung"
   {%- if id %} id="{{ id }}"{% endif %} data-feld="bemerkung" rows="1"
@@ -55,7 +69,7 @@
     autocomplete="off" aria-label="Kürzel der Fachkonferenzleitung"
     {%- if zeile.fkl_name %} title="{{ zeile.fkl_name }}"{% endif %}></td>
   {%- for jahrgang in kontext.jahrgaenge %}
-  <td class="faecher-jahrgang">{{ statusauswahl(kontext, zeile.status[loop.index0] if zeile.status else "", jahrgang) }}</td>
+  <td class="faecher-jahrgang">{{ statusauswahl(kontext, zeile.status.get(jahrgang, ""), jahrgang) }}</td>
   {%- endfor %}
   <td class="faecher-spalte-bemerkung">{{ bemerkungsfeld(zeile.bemerkung) }}</td>
   <td>{% if not zeile.mit_buch %}<button type="button" class="btn btn-default btn-xs"
@@ -133,9 +147,14 @@
       <thead>
         <tr><th rowspan="2">Fachkürzel</th><th rowspan="2">Fach</th>
           <th rowspan="2">Aufgabenfeld</th><th rowspan="2">Fachkonferenzleitung (Kürzel)</th>
-          <th colspan="{{ kontext.jahrgaenge | length }}" class="faecher-jahrgaenge-kopf">Jahrgänge</th>
+          <th colspan="{{ [kontext.jahrgaenge | length, 1] | max }}" class="faecher-jahrgaenge-kopf"
+            data-jahrgaenge-kopf>Jahrgänge
+            <button type="button" class="btn btn-default btn-xs" data-planung="jahrgaenge-bearbeiten"
+              aria-pressed="false">Bearbeiten</button>
+            <button type="button" class="btn btn-default btn-xs"
+              data-planung="jahrgangsspalte-hinzufuegen">Hinzufügen</button></th>
           <th rowspan="2" class="faecher-spalte-bemerkung">Bemerkungen</th><th rowspan="2"></th></tr>
-        <tr>{% for jahrgang in kontext.jahrgaenge %}<th class="faecher-jahrgang">{{ jahrgang }}</th>{% endfor %}</tr>
+        <tr>{% for jahrgang in kontext.jahrgaenge %}{{ jahrgangskopf(jahrgang) }}{% endfor %}</tr>
       </thead>
       <tbody data-faecher>
         {%- for zeile in kontext.zeilen %}{{ fachzeile(kontext, zeile) }}{% endfor %}
@@ -152,8 +171,10 @@
       leer heißt: in diesem Schuljahr nicht unterrichtet. Den Namen der Fachkonferenzleitung
       gibt es unter „Fach bearbeiten“. „Aus IServ vorbelegen“ füllt nur leere Felder, aus
       Grundpaket (P), Wahlbereichen (WP) und individuellen Listen (F).</p>
+    <template id="faecher-neuer-jahrgang">{{ jahrgangskopf("") }}<td class="faecher-jahrgang">
+      {{- statusauswahl(kontext, "", "") }}</td></template>
     <template id="faecher-neue-zeile">{{ fachzeile(kontext, {"fach": "", "kuerzel": "",
-      "aufgabenfeld": "", "fkl_name": "", "fkl_kuerzel": "", "status": [], "bemerkung": "",
+      "aufgabenfeld": "", "fkl_name": "", "fkl_kuerzel": "", "status": {}, "bemerkung": "",
       "mit_buch": false}) }}</template>
     <h4>Wahlregeln</h4>
     {{ regeltabelle(kontext.regeln, "faecher-neue-regel") }}
@@ -194,7 +215,7 @@
       <div class="spalte-inhalt">
         <table class="faecher-tabelle faecher-jahrgaenge">
           <thead><tr>{% for jahrgang in kontext.jahrgaenge %}<th class="faecher-jahrgang">{{ jahrgang }}</th>{% endfor %}</tr></thead>
-          <tbody><tr>{% for jahrgang in kontext.jahrgaenge %}<td class="faecher-jahrgang">{{ statusauswahl(kontext, zeile.status[loop.index0], jahrgang) }}</td>{% endfor %}</tr></tbody>
+          <tbody><tr>{% for jahrgang in kontext.jahrgaenge %}<td class="faecher-jahrgang">{{ statusauswahl(kontext, zeile.status.get(jahrgang, ""), jahrgang) }}</td>{% endfor %}</tr></tbody>
         </table>
         <p class="small help-block">P – Pflicht, WP – Wahlpflicht (braucht eine Wahlregel),
           F – Freiwillig (ohne Regel); leer heißt: in diesem Schuljahr nicht unterrichtet.

@@ -3237,6 +3237,11 @@ def test_ohne_datei_hat_die_uebersicht_keinen_filter(seiten: TestClient) -> None
 # ── Fächer bearbeiten, Fach bearbeiten (Vorgabe vom 2026-12-15) ──────────────
 
 
+def _jg(status: str, von: int, bis: int) -> dict[int, str]:
+    """Derselbe Status in den Jahrgängen ``von`` bis ``bis``."""
+    return {jahrgang: status for jahrgang in range(von, bis + 1)}
+
+
 _RELI_REGEL = {"name": "Religion/WuN", "jahrgaenge": "5-10", "optionen": "Re, WN",
                "mindestens": 1, "hoechstens": 1, "bemerkung": ""}
 
@@ -3254,9 +3259,9 @@ def test_faecher_bearbeiten_schreibt_beide_blaetter(
 ) -> None:
     antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
         {"fach": "Deutsch", "kuerzel": "De", "aufgabenfeld": "A", "fkl_name": "Anna Beispiel",
-         "fkl_kuerzel": "Bsp", "status": ["Pflicht"] * 9},
-        {"fach": "Religion", "kuerzel": "Re", "status": ["Wahlpflicht"] * 6},
-        {"fach": "Werte und Normen", "kuerzel": "WN", "status": ["Wahlpflicht"] * 6},
+         "fkl_kuerzel": "Bsp", "status": _jg("Pflicht", 5, 13)},
+        {"fach": "Religion", "kuerzel": "Re", "status": _jg("Wahlpflicht", 5, 10)},
+        {"fach": "Werte und Normen", "kuerzel": "WN", "status": _jg("Wahlpflicht", 5, 10)},
     ], [_RELI_REGEL])
     assert antwort.status_code == 200, antwort.text
     stand = lies_datei(_datei(einstellungen))
@@ -3277,7 +3282,7 @@ def test_faecher_bearbeiten_lehnt_einen_fehler_mit_einem_satz_ab(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
     antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
-        {"fach": "Religion", "kuerzel": "Re", "status": ["Wahlpflicht"] * 6},
+        {"fach": "Religion", "kuerzel": "Re", "status": _jg("Wahlpflicht", 5, 10)},
     ], [{**_RELI_REGEL, "optionen": "Re, WN"}])
     assert antwort.status_code == 400
     assert antwort.json()["fehler"] == ("Wahlregel „Religion/WuN“: Das Kürzel WN steht bei "
@@ -3298,9 +3303,9 @@ def test_fach_bearbeiten_aendert_ein_fach_und_seine_regeln(
     seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
     antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
-        {"fach": "Deutsch", "kuerzel": "De", "status": ["Wahlpflicht"] * 6},
-        {"fach": "Religion", "kuerzel": "Re", "status": ["Wahlpflicht"] * 6},
-        {"fach": "Werte und Normen", "kuerzel": "WN", "status": ["Wahlpflicht"] * 6},
+        {"fach": "Deutsch", "kuerzel": "De", "status": _jg("Wahlpflicht", 5, 10)},
+        {"fach": "Religion", "kuerzel": "Re", "status": _jg("Wahlpflicht", 5, 10)},
+        {"fach": "Werte und Normen", "kuerzel": "WN", "status": _jg("Wahlpflicht", 5, 10)},
     ], [_RELI_REGEL, {**_RELI_REGEL, "name": "Deutsch", "optionen": "De"}])
     assert antwort.status_code == 200, antwort.text
 
@@ -3312,7 +3317,7 @@ def test_fach_bearbeiten_aendert_ein_fach_und_seine_regeln(
 
     antwort = seiten.post("/api/buchplanung/fach/angaben", json={
         "schuljahr": "2026/2027", "mtime": antwort.json()["mtime"], "fach": "Religion",
-        "angabe": {"kuerzel": "Rel", "aufgabenfeld": "B", "status": ["Wahlpflicht"] * 7},
+        "angabe": {"kuerzel": "Rel", "aufgabenfeld": "B", "status": _jg("Wahlpflicht", 5, 11)},
         "regeln": [{**_RELI_REGEL, "jahrgaenge": "5-11"}],
     })
     assert antwort.status_code == 200, antwort.text
@@ -3334,8 +3339,8 @@ def test_der_vorschlag_kommt_aus_den_iserv_listen(seiten: TestClient, abgegliche
     """Die Listen des Fakes sind individuell: jedes Fach ist dort Freiwillig."""
     seite = seiten.get("/buecherliste/fach").text
     vorschlag = json.loads(seite.split("data-vorschlag='")[1].split("'")[0])
-    assert vorschlag["Latein"] == ["Freiwillig"] + [""] * 8
-    assert vorschlag["Erdkunde"] == ["", "Freiwillig"] + [""] * 7
+    assert vorschlag["Latein"] == {"5": "Freiwillig"}
+    assert vorschlag["Erdkunde"] == {"6": "Freiwillig"}
 
 
 def test_eine_regel_ueber_isbns_und_ihre_titel_im_menue(
@@ -3344,7 +3349,7 @@ def test_eine_regel_ueber_isbns_und_ihre_titel_im_menue(
     regel = {"name": "Deutsch 5", "jahrgaenge": "5", "optionen": "978-3-06-000000-5",
              "mindestens": 1, "hoechstens": 1}
     antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
-        {"fach": "Deutsch", "kuerzel": "De", "status": ["Wahlpflicht"]}], [regel])
+        {"fach": "Deutsch", "kuerzel": "De", "status": {5: "Wahlpflicht"}}], [regel])
     assert antwort.status_code == 200, antwort.text
     menue = seiten.get("/buecherliste/fach/Deutsch").text.split(
         'id="fachangaben-menue"')[1].split("</dialog>")[0]
@@ -3352,8 +3357,31 @@ def test_eine_regel_ueber_isbns_und_ihre_titel_im_menue(
 
     # Ein Buch, das in Jahrgang 6 nicht steht, hält das Speichern auf.
     antwort = _faecher_speichern(seiten, antwort.json()["mtime"], [
-        {"fach": "Deutsch", "kuerzel": "De", "status": ["Wahlpflicht", "Wahlpflicht"]}],
+        {"fach": "Deutsch", "kuerzel": "De", "status": {5: "Wahlpflicht", 6: "Wahlpflicht"}}],
         [{**regel, "jahrgaenge": "5-6"}])
     assert antwort.status_code == 400
     assert "Das Buch 978-3-06-000000-5 steht in diesem Schuljahr nicht in Jahrgang 6." \
         in antwort.json()["fehler"]
+
+
+def test_faecher_bearbeiten_aendert_die_jahrgangsspalten(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    antwort = seiten.post("/api/buchplanung/faecher", json={
+        "schuljahr": "2026/2027", "mtime": abgeglichen["mtime"], "jahrgaenge": [7, 5, 6],
+        "faecher": [{"fach": "Deutsch", "kuerzel": "De", "status": {5: "Pflicht", 9: "Pflicht"}}],
+        "regeln": []})
+    assert antwort.status_code == 200, antwort.text
+    stand = lies_datei(_datei(einstellungen))
+    assert stand.jahrgangsspalten == (5, 6, 7)
+    # Jahrgang 9 gibt es nicht mehr: sein Status fällt weg.
+    assert stand.fachangabe("Deutsch").status == ((5, "Pflicht"),)
+    menue = seiten.get("/buecherliste/fach").text.split('id="faecher-menue"')[1]
+    koepfe = re.findall(r'class="jahrgang-eingabe"[^>]*value="(\d*)"', menue)
+    assert koepfe[:3] == ["5", "6", "7"]
+
+    antwort = seiten.post("/api/buchplanung/faecher", json={
+        "schuljahr": "2026/2027", "mtime": antwort.json()["mtime"], "jahrgaenge": [5, 5],
+        "faecher": [], "regeln": []})
+    assert antwort.status_code == 400
+    assert antwort.json()["fehler"] == "Jahrgang 5 steht zweimal da."

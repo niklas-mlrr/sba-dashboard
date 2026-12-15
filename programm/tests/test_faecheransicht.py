@@ -39,22 +39,22 @@ def test_grundpaket_pflicht_wahlbereich_wahlpflicht_individuell_freiwillig():
     vorschlag = vorschlag_aus_iserv(listen)
     assert list(vorschlag) == ["Deutsch", "Informatik", "Mathematik", "Philosophie",
                                "Religion", "Werte & Normen"]
-    assert vorschlag["Deutsch"][0] == "Pflicht"
-    assert vorschlag["Religion"][0] == "Wahlpflicht"
-    assert vorschlag["Werte & Normen"][0] == "Wahlpflicht"
-    assert vorschlag["Mathematik"] == ["Pflicht", "", "", "", "", "", "", "Freiwillig", ""]
+    assert vorschlag["Deutsch"] == {5: "Pflicht"}
+    assert vorschlag["Religion"] == {5: "Wahlpflicht"}
+    assert vorschlag["Werte & Normen"] == {5: "Wahlpflicht"}
+    assert vorschlag["Mathematik"] == {5: "Pflicht", 12: "Freiwillig"}
 
 
 def test_pflicht_geht_vor_wahlpflicht():
     listen = [_liste(7, True, _grundpaket(_buch("1", "Mathematik")),
                      Bereich("Wahl", False, (Option("A", (_buch("2", "Mathematik"),)),)))]
-    assert vorschlag_aus_iserv(listen)["Mathematik"][2] == "Pflicht"
+    assert vorschlag_aus_iserv(listen)["Mathematik"] == {7: "Pflicht"}
 
 
 def test_der_kontext_zeigt_auch_faecher_ohne_zeile():
     stand = Buchplanung(
         schuljahr="2026/2027", stand=date(2026, 9, 1),
-        fachangaben=(Fachangabe("Kunst", kuerzel="Ku", status=("Wahlpflicht",)),),
+        fachangaben=(Fachangabe("Kunst", kuerzel="Ku", status=((5, "Wahlpflicht"),)),),
         wahlregeln=(Wahlregel("Kunst", "5", "Ku, Mu", 1),),
     )
     kontext = faecherkontext(stand)

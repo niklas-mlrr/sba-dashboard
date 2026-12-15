@@ -2038,18 +2038,20 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
    der Tabelle: Feld und Vorschau darüber mit demselben Innenabstand. */
 .faecher-modal .planung-bemerkung { padding: 3px 5px; font-size: 13px; line-height: 1.4; }
 .faecher-modal .planung-bemerkung-vorschau { padding: 3px 5px; font-size: 13px; color: #555; }
-/* Der Status: geschlossen nur die Abkürzung. Das Feld ist zwei Zeichen breit
-   (gleiche Zeichenbreite, ``ch``); was dahinter steht („– Wahlpflicht“),
-   schneidet es ab, aufgeklappt steht es da - Abkürzungen und Striche bündig.
-   Der Pfeil ist grau und wird erst unter der Maus oder im Fokus schwarz. */
+/* Der Status: geschlossen nur die Abkürzung, in der Schrift der übrigen
+   Felder. Das Feld ist so breit wie die längste Abkürzung (``richteStatusEin``
+   setzt die Breite; ohne Skript gilt die hier), was dahinter steht („–
+   Wahlpflicht“), schneidet es ab; aufgeklappt steht es da, die Striche
+   bündig. Der Pfeil ist grau und wird erst unter der Maus oder im Fokus
+   schwarz. */
 .faecher-modal .faecher-status {
   box-sizing: content-box;
-  width: 2ch;
+  width: 1.6em;
   height: 20px;
   padding: 3px 15px 3px 5px;
-  font-family: Consolas, "Courier New", monospace;
+  font: inherit;
   font-size: 13px;
-  color: #333;
+  color: #555;
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
@@ -2058,7 +2060,34 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 .faecher-modal .faecher-status:hover, .faecher-modal .faecher-status:focus {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath fill='%23000' d='M0 0h8L4 5z'/%3E%3C/svg%3E");
 }
-.faecher-modal .faecher-status option { font-family: Consolas, "Courier New", monospace; }
+/* Die Köpfe der Jahrgangsspalten: die Zahl, im Bearbeiten-Modus ein Feld mit
+   „×“ davor (``.jahrgaenge-bearbeiten``). Ein Klick auf die Zahl führt ins
+   Feld; es ist so schmal wie zwei Ziffern. */
+.faecher-tabelle .jahrgang-bearbeitung { display: none; white-space: nowrap; }
+.faecher-tabelle.jahrgaenge-bearbeiten .jahrgang-bearbeitung { display: inline-flex; align-items: center; }
+.faecher-tabelle.jahrgaenge-bearbeiten .jahrgang-anzeige { display: none; }
+.faecher-tabelle .jahrgang-loeschen {
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+  color: #a94442;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.faecher-tabelle .jahrgang-eingabe {
+  box-sizing: content-box;
+  width: 2ch;
+  padding: 0 1px;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  border: 0;
+  border-bottom: 1px dashed #999;
+  background: transparent;
+}
+.faecher-tabelle .jahrgang-eingabe:focus { outline: 0; border-bottom: 1px solid #66afe9; }
+.faecher-tabelle .faecher-jahrgaenge-kopf .btn-xs { margin-left: 4px; padding: 0 5px; font-weight: normal; }
 .faecher-buecher { margin: 2px 0 0; padding-left: 16px; font-size: 12px; color: #666; }
 .faecher-knoepfe { margin: 6px 0; display: flex; gap: 6px; }
 .faecher-meldungen {

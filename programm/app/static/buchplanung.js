@@ -1883,7 +1883,10 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       dialog.showModal();
       // Erst jetzt messen: in einem geschlossenen <dialog> hat nichts eine Höhe.
       if (dialog.classList.contains("faecher-modal")) richteFaecherEin(dialog);
-      const erstes = dialog.querySelector("input");
+      // Das erste sichtbare Feld - ein verstecktes (etwa im Kopf einer
+      // Jahrgangsspalte) nähme den Fokus nicht an.
+      const erstes = Array.from(dialog.querySelectorAll("input"))
+        .find((feld) => feld.type !== "hidden" && feld.offsetParent !== null);
       if (erstes) erstes.focus();
       return;
     }
@@ -1913,6 +1916,16 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (art === "unterschiede-speichern") { speichereUnterschiede(); return; }
     if (art === "fach-anlegen") { legeFachAn(knopf.closest("dialog")); return; }
     if (art === "zeile-neu") { neueZeile(knopf); return; }
+    if (art === "jahrgaenge-bearbeiten") {
+      const dialog = knopf.closest("dialog");
+      schalteJahrgangsbearbeitung(dialog, knopf.getAttribute("aria-pressed") !== "true");
+      return;
+    }
+    if (art === "jahrgangsspalte-hinzufuegen") {
+      fuegeJahrgangHinzu(knopf.closest("dialog"));
+      return;
+    }
+    if (art === "jahrgangsspalte-entfernen") { entferneJahrgang(knopf); return; }
     if (art === "zeile-entfernen") { knopf.closest("tr").remove(); return; }
     if (art === "aus-iserv") { belegeAusIservVor(knopf.closest("dialog")); return; }
     if (art === "faecher-speichern") { speichereFaecher(knopf.closest("dialog")); return; }
@@ -2007,8 +2020,54 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   // Die Bemerkungen sind die des Buchmenüs (``.planung-bemerkung``): sie
   // klappen beim Anklicken auf; hier bekommen sie nur ihre Vorschau.
   function richteFaecherEin(dialog) {
+    richteStatusEin(dialog);
     dialog.querySelectorAll(".faecher-tabelle").forEach(passeSpaltenAn);
     messeBemerkungen(dialog);
+  }
+
+  // Der Status zeigt geschlossen nur die Abkürzung, aufgeklappt „WP – Wahlpflicht“
+  // - in derselben Schrift wie die übrigen Felder. Damit die Striche bündig
+  // beginnen, wird jede Abkürzung auf die Breite der längsten aufgefüllt:
+  // geschützte, schmale und Haar-Leerzeichen, gemessen in dieser Schrift. Das
+  // Feld ist genau so breit; was dahinter steht, schneidet es ab. Auch die
+  // Auswahllisten der Vorlagen (neue Zeile, neue Spalte) bekommen die Texte.
+  const LUECKEN = ["\u00a0", "\u2009", "\u200a"];
+  function auffuellung(fehlt, breiten) {
+    let beste = "";
+    let abstand = fehlt;
+    for (let a = 0; a <= 12; a += 1) {
+      for (let b = 0; b <= 4; b += 1) {
+        for (let c = 0; c <= 4; c += 1) {
+          const rest = Math.abs(fehlt - a * breiten[0] - b * breiten[1] - c * breiten[2]);
+          if (rest < abstand - 0.01) {
+            abstand = rest;
+            beste = LUECKEN[0].repeat(a) + LUECKEN[1].repeat(b) + LUECKEN[2].repeat(c);
+          }
+        }
+      }
+    }
+    return beste;
+  }
+  function richteStatusEin(dialog) {
+    const muster = dialog.querySelector(".faecher-status");
+    if (!muster) return;
+    const optionen = Array.from(muster.options).filter((o) => o.dataset.kurz !== undefined);
+    const breite = (text) => textbreite(muster, text);
+    const ziel = Math.max(...optionen.map((o) => breite(o.dataset.kurz)));
+    const breiten = LUECKEN.map(breite);
+    const texte = new Map(optionen.map((o) => [o.value, o.dataset.kurz +
+      auffuellung(ziel - breite(o.dataset.kurz), breiten) + "\u00a0– " + o.dataset.lang]));
+    const auswahllisten = [...dialog.querySelectorAll(".faecher-status"),
+      ...Array.from(dialog.querySelectorAll("template"),
+        (vorlage) => [...vorlage.content.querySelectorAll(".faecher-status")]).flat()];
+    for (const auswahl of auswahllisten) {
+      for (const option of auswahl.options) {
+        if (texte.has(option.value) && option.dataset.kurz !== undefined) {
+          option.textContent = texte.get(option.value);
+        }
+      }
+      auswahl.style.width = Math.ceil(ziel) + 1 + "px";
+    }
   }
   document.addEventListener("input", (ereignis) => {
     const feld = ereignis.target;
@@ -2017,15 +2076,100 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (tabelle && feld.tagName === "INPUT") passeSpaltenAn(tabelle);
   });
 
-  // Die Felder einer Fachzeile - ohne die der Regeln darin (``Fach
-  // bearbeiten`` hat Fach und Regeln in einem Körper).
-  function fachangabe(zeile) {
+  // ── Die Jahrgangsspalten von „Fächer bearbeiten“ ──────────────────────────
+  //
+  // Welche Jahrgänge es gibt, sagen die Köpfe (``data-jahrgang-kopf``): ihre
+  // Felder tragen die Zahl. „Bearbeiten“ macht sie zu Feldern mit „×“ davor,
+  // „Hinzufügen“ hängt eine Spalte an, in deren Kopf eine Zahl muss. Jede
+  // Zeile hat je Kopf eine Auswahl, in derselben Reihenfolge - auch die
+  // Vorlage für neue Zeilen. Gespeichert wird erst mit „Speichern“.
+
+  function jahrgangskoepfe(dialog) {
+    return Array.from(dialog.querySelectorAll("[data-jahrgang-kopf]"));
+  }
+
+  // Die Zeilen der Fächertabelle samt der Vorlage für neue.
+  function fachzeilen(dialog) {
+    const vorlage = dialog.querySelector("#faecher-neue-zeile");
+    return [...dialog.querySelectorAll("tbody[data-faecher] > tr"),
+      ...(vorlage ? vorlage.content.querySelectorAll("tr") : [])];
+  }
+
+  function setzeSpaltenzahl(dialog) {
+    const kopf = dialog.querySelector("[data-jahrgaenge-kopf]");
+    if (kopf) kopf.colSpan = Math.max(jahrgangskoepfe(dialog).length, 1);
+  }
+
+  function schalteJahrgangsbearbeitung(dialog, an) {
+    const tabelle = dialog.querySelector(".faecher-faecher");
+    const knopf = dialog.querySelector('[data-planung="jahrgaenge-bearbeiten"]');
+    tabelle.classList.toggle("jahrgaenge-bearbeiten", an);
+    knopf.setAttribute("aria-pressed", String(an));
+    knopf.textContent = an ? "Fertig" : "Bearbeiten";
+  }
+
+  function fuegeJahrgangHinzu(dialog) {
+    const vorlage = dialog.querySelector("#faecher-neuer-jahrgang");
+    const koepfe = jahrgangskoepfe(dialog);
+    const kopfzeile = dialog.querySelector(".faecher-faecher thead tr + tr");
+    const teile = vorlage.content;
+    const kopf = teile.querySelector("th").cloneNode(true);
+    if (koepfe.length) koepfe[koepfe.length - 1].after(kopf);
+    else kopfzeile.prepend(kopf);
+    for (const zeile of fachzeilen(dialog)) {
+      const zellen = zeile.querySelectorAll("td.faecher-jahrgang");
+      const zelle = teile.querySelector("td").cloneNode(true);
+      if (zellen.length) zellen[zellen.length - 1].after(zelle);
+      else zeile.cells[3].after(zelle);
+    }
+    setzeSpaltenzahl(dialog);
+    schalteJahrgangsbearbeitung(dialog, true);
+    kopf.querySelector(".jahrgang-eingabe").focus();
+  }
+
+  function entferneJahrgang(knopf) {
+    const dialog = knopf.closest("dialog");
+    const kopf = knopf.closest("[data-jahrgang-kopf]");
+    const nummer = jahrgangskoepfe(dialog).indexOf(kopf);
+    kopf.remove();
+    for (const zeile of fachzeilen(dialog)) {
+      const zelle = zeile.querySelectorAll("td.faecher-jahrgang")[nummer];
+      if (zelle) zelle.remove();
+    }
+    setzeSpaltenzahl(dialog);
+  }
+
+  // Die Jahrgänge der Spalten, wie die Köpfe sie nennen - oder eine Meldung.
+  function jahrgaengeDerKoepfe(dialog) {
+    const jahrgaenge = [];
+    for (const feld of dialog.querySelectorAll("[data-jahrgang-kopf] .jahrgang-eingabe")) {
+      const text = feld.value.trim();
+      if (!/^\d{1,2}$/.test(text)) {
+        schalteJahrgangsbearbeitung(dialog, true);
+        feld.focus();
+        return text ? "„" + text + "“ ist kein Jahrgang. Bitte eine Zahl eintragen."
+          : "Bitte für jede Jahrgangsspalte eine Zahl eintragen.";
+      }
+      jahrgaenge.push(Number(text));
+    }
+    return jahrgaenge;
+  }
+
+  // Die Angaben einer Fachzeile - ohne die Felder der Regeln darin (``Fach
+  // bearbeiten`` hat Fach und Regeln in einem Körper). ``jahrgaenge`` gehört
+  // zu den Auswahllisten in ihrer Reihenfolge; ohne nennt jede ihren eigenen
+  // (``data-jahrgang``).
+  function fachangabe(zeile, jahrgaenge) {
     const werte = {};
     for (const feld of zeile.querySelectorAll("[data-feld]")) {
       if (feld.closest("[data-regel-zeile]") || feld.dataset.feld === "status") continue;
       werte[feld.dataset.feld] = feld.value.trim();
     }
-    werte.status = Array.from(zeile.querySelectorAll('[data-feld="status"]'), (f) => f.value);
+    werte.status = {};
+    zeile.querySelectorAll('[data-feld="status"]').forEach((auswahl, nummer) => {
+      const jahrgang = jahrgaenge ? jahrgaenge[nummer] : auswahl.dataset.jahrgang;
+      if (auswahl.value && jahrgang !== undefined) werte.status[jahrgang] = auswahl.value;
+    });
     return werte;
   }
 
@@ -2048,16 +2192,21 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   }
 
   function speichereFaecher(dialog) {
+    const jahrgaenge = jahrgaengeDerKoepfe(dialog);
+    if (typeof jahrgaenge === "string") {
+      meldeImMenue(dialog, jahrgaenge);
+      return;
+    }
     const faecher = [];
-    for (const zeile of dialog.querySelectorAll("[data-faecher-zeile]")) {
-      const angabe = fachangabe(zeile);
-      const leer = !Object.entries(angabe).some(([, wert]) =>
-        Array.isArray(wert) ? wert.some(Boolean) : Boolean(wert));
+    for (const zeile of dialog.querySelectorAll("tbody [data-faecher-zeile]")) {
+      const angabe = fachangabe(zeile, jahrgaenge);
+      const leer = !Object.values(angabe).some((wert) =>
+        typeof wert === "object" ? Object.keys(wert).length > 0 : Boolean(wert));
       if (leer) continue;
       faecher.push(angabe);
     }
     sende("/api/buchplanung/faecher", {
-      faecher: faecher, regeln: wahlregeln(dialog),
+      faecher: faecher, regeln: wahlregeln(dialog), jahrgaenge: jahrgaenge,
       vorhandene: JSON.parse(dialog.dataset.vorhandene || "[]"),
     }, dialog);
   }
@@ -2071,26 +2220,31 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   }
 
   // „Aus IServ vorbelegen“: nur leere Auswahllisten, und ein Fach, das das
-  // Menü noch nicht hat, kommt als neue Zeile dazu. Gespeichert ist damit
-  // noch nichts.
+  // Menü noch nicht hat, kommt als neue Zeile dazu. Der Vorschlag ist je Fach
+  // {Jahrgang: Status}; welche Auswahl welcher Jahrgang ist, sagen die Köpfe
+  // (``Fächer bearbeiten``) oder die Auswahl selbst (``Fach bearbeiten``).
+  // Gespeichert ist damit noch nichts.
   function belegeAusIservVor(dialog) {
     const vorschlag = JSON.parse(dialog.dataset.vorschlag || "null");
     if (!vorschlag) return;
+    const koepfe = jahrgangskoepfe(dialog).map((kopf) =>
+      kopf.querySelector(".jahrgang-eingabe").value.trim());
     let felderGesetzt = 0;
     let neu = 0;
     const fuelle = (zeile, status) => {
       zeile.querySelectorAll('[data-feld="status"]').forEach((auswahl, nummer) => {
-        if (!auswahl.value && status[nummer]) {
-          auswahl.value = status[nummer];
+        const jahrgang = koepfe.length ? koepfe[nummer] : auswahl.dataset.jahrgang;
+        if (!auswahl.value && status[jahrgang]) {
+          auswahl.value = status[jahrgang];
           felderGesetzt += 1;
         }
       });
     };
-    if (Array.isArray(vorschlag)) {
+    if (dialog.dataset.fach !== undefined) {
       fuelle(dialog.querySelector("[data-faecher-zeile]"), vorschlag);
     } else {
       const zeilen = new Map();
-      for (const zeile of dialog.querySelectorAll("[data-faecher-zeile]")) {
+      for (const zeile of dialog.querySelectorAll("tbody [data-faecher-zeile]")) {
         const name = zeile.querySelector('[data-feld="fach"]').value.trim();
         if (name) zeilen.set(name.toLocaleLowerCase("de"), zeile);
       }

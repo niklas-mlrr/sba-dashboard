@@ -406,7 +406,7 @@ def _fachangabe(eingabe: FachangabeEingabe) -> Fachangabe:
     return Fachangabe(
         fach=eingabe.fach, kuerzel=eingabe.kuerzel, aufgabenfeld=eingabe.aufgabenfeld,
         fkl_name=eingabe.fkl_name, fkl_kuerzel=eingabe.fkl_kuerzel,
-        status=tuple(eingabe.status), bemerkung=eingabe.bemerkung,
+        status=tuple(eingabe.status.items()), bemerkung=eingabe.bemerkung,
     )
 
 
@@ -422,7 +422,7 @@ def api_faecher(request: Request, anfrage: FaecherAnfrage) -> JSONResponse:
     stand = domaene.schreibe_faecher(
         aktuelle_einstellungen(request), schuljahr=anfrage.schuljahr,
         angaben=[_fachangabe(f) for f in anfrage.faecher], regeln=_wahlregeln(anfrage.regeln),
-        vorhandene=anfrage.vorhandene, mtime=anfrage.mtime,
+        vorhandene=anfrage.vorhandene, jahrgaenge=anfrage.jahrgaenge, mtime=anfrage.mtime,
     )
     return _antwort(stand)
 

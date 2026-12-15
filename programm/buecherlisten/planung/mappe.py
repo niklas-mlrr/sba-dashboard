@@ -79,6 +79,7 @@ Kein Schloss, kein ``mtime``-Vergleich, kein Backup: das steht im Dashboard
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from pathlib import Path
 
@@ -90,7 +91,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 from bestand.core import atomic_save_workbook
 
-from .faecher import JAHRGAENGE, STATUSWERTE
+from .faecher import STANDARD_JAHRGAENGE, STATUSWERTE
 from .modelle import (
     LEGENDE,
     OHNE_FACH,
@@ -175,6 +176,12 @@ SPALTE_HOECHSTENS = "höchstens"
 def jahrgangsspalte(jahrgang: int) -> str:
     return f"Jg. {jahrgang}"
 
+
+def _jahrgang_der_spalte(name: str) -> int | None:
+    """„Jg. 7“ (auch „Jg 7“, „Jahrgang 7“) → 7; jede andere Überschrift → ``None``."""
+    treffer = re.fullmatch(r"(?i)\s*(?:jg\.?|jahrgang)\s*(\d{1,2})\s*", name)
+    return int(treffer.group(1)) if treffer else None
+
 _SPALTEN: dict[str, tuple[tuple[str, float, bool], ...]] = {
     BLATT_BUECHER: (
         ("Titel", 44, False),
@@ -227,19 +234,6 @@ _SPALTEN: dict[str, tuple[tuple[str, float, bool], ...]] = {
         (SIGNATUR, 12, True),
         ("Bemerkung", 30, True),
     ),
-    # Von Hand ausgefüllt: jede Spalte ist eintragbar.
-    BLATT_FAECHER: (
-        ("Kürzel", 9, True),
-        ("Fach", 24, True),
-        ("Aufgabenfeld", 13, True),
-        (SPALTE_FKL, 24, True),
-        (SPALTE_FKL_KUERZEL, 12, True),
-        *((jahrgangsspalte(j), 12, True) for j in JAHRGAENGE),
-        ("Bemerkung", 30, True),
-        # Die Freigabe der Fachliste, je Fach einmal (``bestaetigung_der_liste``).
-        (SPALTE_BESTAETIGUNG_KUERZEL, 12, True),
-        (SPALTE_BESTAETIGUNG_DATUM, 12, True),
-    ),
     BLATT_WAHLREGELN: (
         ("Regel", 28, True),
         ("Jahrgänge", 11, True),
@@ -249,6 +243,23 @@ _SPALTEN: dict[str, tuple[tuple[str, float, bool], ...]] = {
         ("Bemerkung", 30, True),
     ),
 }
+
+def _faecher_spalten(jahrgaenge: tuple[int, ...]) -> tuple[tuple[str, float, bool], ...]:
+    """Die Spalten von ``Fächer``: von Hand ausgefüllt, jede eintragbar. Die
+    Jahrgänge sind die der Datei (``Buchplanung.jahrgangsspalten``)."""
+    return (
+        ("Kürzel", 9, True),
+        ("Fach", 24, True),
+        ("Aufgabenfeld", 13, True),
+        (SPALTE_FKL, 24, True),
+        (SPALTE_FKL_KUERZEL, 12, True),
+        *((jahrgangsspalte(j), 12, True) for j in jahrgaenge),
+        ("Bemerkung", 30, True),
+        # Die Freigabe der Fachliste, je Fach einmal (``bestaetigung_der_liste``).
+        (SPALTE_BESTAETIGUNG_KUERZEL, 12, True),
+        (SPALTE_BESTAETIGUNG_DATUM, 12, True),
+    )
+
 
 # So viele Zeilen unter den Fächern bekommen die Auswahl des Status mit, damit
 # sie auch beim Weiterschreiben in Excel aufklappt.
@@ -523,6 +534,7 @@ def lies_mappe(wb: Workbook) -> Buchplanung:
         bemerkungen=bemerkungen, planung=tuple(planung), ruecklagen=ruecklagen,
         leere_faecher=tuple(leere_faecher), verfuegbarkeiten=verfuegbarkeiten,
         fachangaben=fachangaben, wahlregeln=_lies_wahlregeln(wb),
+        jahrgangsspalten=_lies_jahrgangsspalten(wb),
     )
 
 
@@ -543,10 +555,24 @@ def _lies_bestaetigungen(wb: Workbook) -> dict[str, tuple[str, date | None]] | N
     }
 
 
+def _lies_jahrgangsspalten(wb: Workbook) -> tuple[int, ...]:
+    """Die Jahrgänge: die Spalten ``Jg. N`` auf ``Fächer``, aufsteigend.
+
+    Ohne das Blatt sind es :data:`STANDARD_JAHRGAENGE`; ein Blatt ohne eine
+    solche Spalte hat keine Jahrgänge.
+    """
+    if BLATT_FAECHER not in wb.sheetnames:
+        return STANDARD_JAHRGAENGE
+    gefunden = {_jahrgang_der_spalte(name) for name in _kopf(wb[BLATT_FAECHER])}
+    return tuple(sorted(j for j in gefunden if j is not None))
+
+
 def _lies_fachangaben(wb: Workbook) -> tuple[Fachangabe, ...]:
     """Das Blatt ``Fächer``; eine Zeile ohne Fach zählt nicht."""
     if BLATT_FAECHER not in wb.sheetnames:
         return ()
+    spalten = {name: j for name in _kopf(wb[BLATT_FAECHER])
+               if (j := _jahrgang_der_spalte(name)) is not None}
     return tuple(
         Fachangabe(
             fach=" ".join(_text(zeile.get("Fach")).split()),
@@ -554,7 +580,7 @@ def _lies_fachangaben(wb: Workbook) -> tuple[Fachangabe, ...]:
             aufgabenfeld=_text(zeile.get("Aufgabenfeld")),
             fkl_name=_text(zeile.get(SPALTE_FKL)),
             fkl_kuerzel=_text(zeile.get(SPALTE_FKL_KUERZEL)),
-            status=tuple(_text(zeile.get(jahrgangsspalte(j))) for j in JAHRGAENGE),
+            status=tuple((j, _text(zeile.get(name))) for name, j in spalten.items()),
             bemerkung=_text(zeile.get("Bemerkung")),
         )
         for zeile in _zeilen(wb[BLATT_FAECHER]) if _text(zeile.get("Fach"))
@@ -682,8 +708,10 @@ def _leeren(ws: Worksheet) -> None:
     ws.data_validations.dataValidation.clear()
 
 
-def _schreibe_kopf(ws: Worksheet, blatt: str) -> None:
-    spalten = _SPALTEN[blatt]
+Spalten = tuple[tuple[str, float, bool], ...]
+
+
+def _schreibe_kopf(ws: Worksheet, spalten: Spalten) -> None:
     for nummer, (name, breite, _) in enumerate(spalten, start=1):
         zelle = ws.cell(1, nummer)
         zelle.value = name
@@ -696,8 +724,9 @@ def _schreibe_kopf(ws: Worksheet, blatt: str) -> None:
     ws.auto_filter.ref = f"A1:{get_column_letter(len(spalten))}1"
 
 
-def _schreibe_zeile(ws: Worksheet, blatt: str, nummer: int, werte: dict[str, object]) -> None:
-    for spalte, (name, _, eintragbar) in enumerate(_SPALTEN[blatt], start=1):
+def _schreibe_zeile(ws: Worksheet, spalten: Spalten, nummer: int,
+                    werte: dict[str, object]) -> None:
+    for spalte, (name, _, eintragbar) in enumerate(spalten, start=1):
         wert = werte.get(name)
         zelle = ws.cell(nummer, spalte)
         zelle.value = wert if wert != "" else None
@@ -713,11 +742,13 @@ def _schreibe_zeile(ws: Worksheet, blatt: str, nummer: int, werte: dict[str, obj
             zelle.number_format = _EUROFORMAT
 
 
-def _schreibe_blatt(ws: Worksheet, blatt: str, zeilen: list[dict[str, object]]) -> None:
+def _schreibe_blatt(ws: Worksheet, blatt: str, zeilen: list[dict[str, object]],
+                    spalten: Spalten | None = None) -> None:
+    spalten = _SPALTEN[blatt] if spalten is None else spalten
     _leeren(ws)
-    _schreibe_kopf(ws, blatt)
+    _schreibe_kopf(ws, spalten)
     for versatz, werte in enumerate(zeilen):
-        _schreibe_zeile(ws, blatt, 2 + versatz, werte)
+        _schreibe_zeile(ws, spalten, 2 + versatz, werte)
 
 
 def _nach_titel(stand: Buchplanung) -> list[Buch]:
@@ -824,7 +855,7 @@ def _fachzeilen(stand: Buchplanung) -> list[dict[str, object]]:
             "Aufgabenfeld": angabe.aufgabenfeld,
             SPALTE_FKL: angabe.fkl_name,
             SPALTE_FKL_KUERZEL: angabe.fkl_kuerzel,
-            **{jahrgangsspalte(j): s for j, s in zip(JAHRGAENGE, angabe.status, strict=True)},
+            **{jahrgangsspalte(j): angabe.status_in(j) for j in stand.jahrgangsspalten},
             "Bemerkung": angabe.bemerkung,
             SPALTE_BESTAETIGUNG_KUERZEL: kuerzel,
             SPALTE_BESTAETIGUNG_DATUM: datum,
@@ -853,10 +884,13 @@ def _schreibe_faecher(ws: Worksheet, stand: Buchplanung) -> None:
     „WP“ zu tippen geht schneller, und beim Lesen wird daraus der Status.
     """
     zeilen = _fachzeilen(stand)
-    _schreibe_blatt(ws, BLATT_FAECHER, zeilen)
-    namen = [name for name, _, _ in _SPALTEN[BLATT_FAECHER]]
-    erste = get_column_letter(namen.index(jahrgangsspalte(JAHRGAENGE[0])) + 1)
-    letzte = get_column_letter(namen.index(jahrgangsspalte(JAHRGAENGE[-1])) + 1)
+    spalten = _faecher_spalten(stand.jahrgangsspalten)
+    _schreibe_blatt(ws, BLATT_FAECHER, zeilen, spalten)
+    if not stand.jahrgangsspalten:
+        return
+    namen = [name for name, _, _ in spalten]
+    erste = get_column_letter(namen.index(jahrgangsspalte(stand.jahrgangsspalten[0])) + 1)
+    letzte = get_column_letter(namen.index(jahrgangsspalte(stand.jahrgangsspalten[-1])) + 1)
     auswahl = DataValidation(
         type="list", formula1='"' + ",".join(STATUSWERTE) + '"', allow_blank=True,
         showErrorMessage=True, errorStyle="warning", errorTitle="Status",
@@ -916,7 +950,8 @@ def _schreibe_info(ws: Worksheet, stand: Buchplanung) -> None:
                         "Eine Einführung davor oder danach wird abgelehnt, jede spätere "
                         "Zeile nach diesem Schuljahr ausgemustert und genehmigt.")
     zeile(12, "Fächer", "Von Hand auszufüllen: je Fach Kürzel, Aufgabenfeld, "
-                        "Fachkonferenzleitung und je Jahrgang Pflicht, Wahlpflicht oder "
+                        "Fachkonferenzleitung und je Jahrgang (die Spalten „Jg. N“ sind "
+                        "die Jahrgänge) Pflicht, Wahlpflicht oder "
                         "Freiwillig; leer heißt: in diesem Schuljahr nicht unterrichtet. "
                         "Wahlpflicht braucht eine Wahlregel, Freiwillig nicht - ein Jahrgang "
                         "mit einem freiwilligen Fach wird individuell ausgeliehen. Dort "

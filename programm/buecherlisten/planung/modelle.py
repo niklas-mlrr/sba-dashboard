@@ -36,7 +36,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from .faecher import Fachangabe, Wahlregel
+from .faecher import STANDARD_JAHRGAENGE, Fachangabe, Wahlregel
 
 # ── Status eines Fachs ───────────────────────────────────────────────────────
 #
@@ -593,6 +593,8 @@ class Buchplanung:
     # Die Blätter ``Fächer`` und ``Wahlregeln`` (``faecher.py``), von Hand ausgefüllt.
     fachangaben: tuple[Fachangabe, ...] = ()
     wahlregeln: tuple[Wahlregel, ...] = ()
+    # Die Jahrgänge auf ``Fächer`` - die Spalten ``Jg. N`` des Blatts.
+    jahrgangsspalten: tuple[int, ...] = STANDARD_JAHRGAENGE
 
     def __post_init__(self) -> None:
         """Jedes eingeführte Paar eines Buchs hat eine Planungszeile.

@@ -151,6 +151,7 @@ def zusammenfuehren(vorher: Buchplanung | None, schnappschuss: Schnappschuss) ->
         verfuegbarkeiten=alt.verfuegbarkeiten,
         fachangaben=alt.fachangaben,
         wahlregeln=alt.wahlregeln,
+        jahrgangsspalten=alt.jahrgangsspalten,
     )
 
 
@@ -1003,19 +1004,19 @@ def regeln_des_fachs(stand: Buchplanung, fach: str,
 
 
 def _pruefe_faecher(stand: Buchplanung, angaben: Sequence[Fachangabe],
-                    regeln: Sequence[Wahlregel],
+                    regeln: Sequence[Wahlregel], jahrgaenge: Sequence[int],
                     zeigt: Callable[[tuple[str, str]], bool] = lambda _: True) -> None:
     """Wirft :class:`UngueltigeEingabe` mit allen Fehlern an dem, was ``zeigt``."""
-    texte = list(dict.fromkeys(text for bezug, text
-                               in fehler(angaben, regeln, buecher_der_regeln(stand))
-                               if zeigt(bezug)))
+    texte = list(dict.fromkeys(
+        text for bezug, text in fehler(angaben, regeln, buecher_der_regeln(stand), jahrgaenge)
+        if zeigt(bezug)))
     if texte:
         raise UngueltigeEingabe(" ".join(texte))
 
 
 def setze_faecher(
     stand: Buchplanung, *, angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
-    vorhandene: Iterable[str] = (),
+    vorhandene: Iterable[str] = (), jahrgaenge: Sequence[int] | None = None,
 ) -> Buchplanung:
     """„Fächer bearbeiten“: die Blätter ``Fächer`` und ``Wahlregeln`` als Ganzes.
 
@@ -1025,8 +1026,13 @@ def setze_faecher(
     seiner leeren Liste. Ein neues Fach wird abgelehnt, wenn es ein anderes
     nur anders geschrieben ist - in der Datei oder unter ``vorhandene`` (die
     Fächer aus IServ). Ändert sich ein Kürzel, ändert es sich in den Regeln mit.
+
+    ``jahrgaenge`` sind die Spalten des Blatts, wie das Menü sie zeigt
+    (``None``: unverändert). Der Status eines Jahrgangs, den es nicht mehr
+    gibt, fällt weg.
     """
-    angaben = [_saubere_angabe(a) for a in angaben]
+    spalten = tuple(stand.jahrgangsspalten if jahrgaenge is None else jahrgaenge)
+    angaben = [_saubere_angabe(a).nur_in(spalten) for a in angaben]
     bekannt = {f.casefold(): f for f in (*stand.faecher, *vorhandene)}
     for angabe in angaben:
         gleich = bekannt.get(angabe.fach.casefold())
@@ -1037,7 +1043,7 @@ def setze_faecher(
     umbenannt = _umbenannte_kuerzel(stand.fachangaben, angaben)
     regeln = [replace(r, optionen=benenne_kuerzel_um(r.optionen, umbenannt))
               for r in map(_saubere_regel, regeln)]
-    _pruefe_faecher(stand, angaben, regeln)
+    _pruefe_faecher(stand, angaben, regeln, spalten)
     mit_buch = {f.casefold() for f in stand.faecher} - {
         z.fach.casefold() for z in stand.leere_faecher}
     bleiben = {a.fach.casefold() for a in angaben}
@@ -1047,6 +1053,7 @@ def setze_faecher(
         fachangaben=tuple(a for a in angaben if not (a.leer and a.fach.casefold() in mit_buch)),
         wahlregeln=tuple(regeln),
         leere_faecher=tuple(z for z in stand.leere_faecher if z.fach.casefold() in bleiben),
+        jahrgangsspalten=tuple(sorted(spalten)),
     )
 
 
@@ -1062,7 +1069,7 @@ def setze_fachangabe(
     if fach not in stand.faecher:
         raise UngueltigeEingabe(f"„{fach}“ kommt in dieser Datei als Fach nicht vor.")
     alt = stand.fachangabe(fach)
-    neu = _saubere_angabe(angabe, fach=fach)
+    neu = _saubere_angabe(angabe, fach=fach).nur_in(stand.jahrgangsspalten)
     umbenannt = _umbenannte_kuerzel(stand.fachangaben, [neu])
     betroffen = regeln_des_fachs(stand, fach)
     eigene = [replace(r, optionen=benenne_kuerzel_um(r.optionen, umbenannt))
@@ -1075,7 +1082,7 @@ def setze_fachangabe(
     if alt is None:
         angaben.append(neu)
     namen = {r.name.casefold() for r in eigene}
-    _pruefe_faecher(stand, angaben, alle_regeln, lambda bezug: (
+    _pruefe_faecher(stand, angaben, alle_regeln, stand.jahrgangsspalten, lambda bezug: (
         bezug[1].casefold() == fach.casefold() if bezug[0] == "fach"
         else bezug[1].casefold() in namen))
     leer_mit_buch = neu.leer and stand.leeres_fach(fach) is None
