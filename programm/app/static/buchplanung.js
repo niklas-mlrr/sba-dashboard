@@ -1921,10 +1921,11 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       return;
     }
     if (art === "jahrgaenge-fertig") {
-      schalteJahrgangsbearbeitung(knopf.closest("dialog"), false);
+      beendeJahrgangsbearbeitung(knopf.closest("dialog"));
       return;
     }
     if (art === "jahrgaenge-abbrechen") {
+      meldeImMenue(knopf.closest("dialog"), "");
       brecheJahrgangsbearbeitungAb(knopf.closest("dialog"));
       return;
     }
@@ -2084,6 +2085,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   document.addEventListener("input", (ereignis) => {
     const feld = ereignis.target;
     if (!feld.closest || !feld.closest(".faecher-modal")) return;
+    if (feld.classList.contains("jahrgang-eingabe")) feld.classList.remove("fehlerhaft");
     const tabelle = feld.closest(".faecher-tabelle");
     if (tabelle && feld.tagName === "INPUT") passeSpaltenAn(tabelle);
   });
@@ -2206,19 +2208,49 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   }
 
   // Die Jahrgänge der Spalten, wie die Köpfe sie nennen - oder eine Meldung.
+  // Geprüft wird wie auf dem Server (``fehler_der_jahrgaenge``): eine Zahl,
+  // möglich sind 1 bis 13, jede nur einmal. Schon „Fertig“ prüft, nicht erst
+  // „Speichern“; ein falsches Feld wird markiert und bekommt den Fokus, und
+  // der Bearbeiten-Modus bleibt offen.
+  const MOEGLICHE_JAHRGAENGE = { von: 1, bis: 13 };
   function jahrgaengeDerKoepfe(dialog) {
-    const jahrgaenge = [];
-    for (const feld of dialog.querySelectorAll("[data-jahrgang-kopf] .jahrgang-eingabe")) {
-      const text = feld.value.trim();
+    const felder = Array.from(
+      dialog.querySelectorAll("[data-jahrgang-kopf] .jahrgang-eingabe"));
+    felder.forEach((feld) => feld.classList.remove("fehlerhaft"));
+    const texte = felder.map((feld) => feld.value.trim());
+    const zahlen = texte.map(Number);
+    const falsch = (nummer, meldung) => {
+      felder[nummer].classList.add("fehlerhaft");
+      schalteJahrgangsbearbeitung(dialog, true);
+      felder[nummer].focus();
+      return meldung;
+    };
+    for (const [nummer, text] of texte.entries()) {
+      if (!text) return falsch(nummer, "Bitte für jede Jahrgangsspalte eine Zahl eintragen.");
       if (!/^\d{1,2}$/.test(text)) {
-        schalteJahrgangsbearbeitung(dialog, true);
-        feld.focus();
-        return text ? "„" + text + "“ ist kein Jahrgang. Bitte eine Zahl eintragen."
-          : "Bitte für jede Jahrgangsspalte eine Zahl eintragen.";
+        return falsch(nummer, "„" + text + "“ ist kein Jahrgang. Bitte eine Zahl eintragen.");
       }
-      jahrgaenge.push(Number(text));
+      const zahl = zahlen[nummer];
+      if (zahl < MOEGLICHE_JAHRGAENGE.von || zahl > MOEGLICHE_JAHRGAENGE.bis) {
+        return falsch(nummer, "Jahrgang " + zahl + " gibt es nicht; möglich sind " +
+          MOEGLICHE_JAHRGAENGE.von + "–" + MOEGLICHE_JAHRGAENGE.bis + ".");
+      }
+      if (zahlen.indexOf(zahl) !== nummer) {
+        return falsch(nummer, "Jahrgang " + zahl + " steht zweimal da.");
+      }
     }
-    return jahrgaenge;
+    return zahlen;
+  }
+
+  // „Fertig“: nur mit stimmigen Jahrgängen.
+  function beendeJahrgangsbearbeitung(dialog) {
+    const jahrgaenge = jahrgaengeDerKoepfe(dialog);
+    if (typeof jahrgaenge === "string") {
+      meldeImMenue(dialog, jahrgaenge);
+      return;
+    }
+    meldeImMenue(dialog, "");
+    schalteJahrgangsbearbeitung(dialog, false);
   }
 
   // Die Angaben einer Fachzeile - ohne die Felder der Regeln darin (``Fach

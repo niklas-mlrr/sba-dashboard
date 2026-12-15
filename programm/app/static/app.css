@@ -2101,6 +2101,7 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
   background: transparent;
 }
 .faecher-tabelle .jahrgang-eingabe:focus { outline: 0; border-bottom: 1px solid #66afe9; }
+.faecher-tabelle .jahrgang-eingabe.fehlerhaft { color: #a94442; border-bottom: 2px solid #a94442; }
 .faecher-tabelle .faecher-jahrgaenge-kopf .btn-xs { margin-left: 4px; padding: 0 5px; font-weight: normal; }
 /* „Bearbeiten“ außerhalb, „Abbrechen“ und „Fertig“ im Bearbeiten-Modus. */
 .faecher-tabelle .jahrgaenge-an { display: none; }
