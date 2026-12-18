@@ -76,7 +76,7 @@ if (typeof document !== "undefined") {
       }
       if (leer) leer.hidden = sichtbar > 0;
       const markiert = filterMarkiert(auswahl, markierungen);
-      if (document.body.classList.contains("uebersicht-markierung")) {
+      if (document.body.classList.contains("farbschalter")) {
         for (const klasse of new Set(Object.values(markierungen))) {
           document.body.classList.toggle(klasse, markiert.includes(klasse));
         }

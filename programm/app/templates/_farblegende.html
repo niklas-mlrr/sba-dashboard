@@ -2,46 +2,51 @@
   Die Farblegende der farbigen Bücherlisten (Fach, Verlag, Übersicht und
   Jahrgang), oben zwischen Überschrift und Knöpfen: Wertspalte (Schrift der
   Planung), Buchreihe (Hinterlegung der ganzen Zeile, der Text steht im
-  Kästchen) und IServ-Vergleich (Markierung). Die
+  Kästchen) und IServ-Vergleich (Markierung), jede mit ihrem Haken. Die
   Muster tragen dieselben Klassen wie die Tabelle, sehen also immer so aus wie
   dort. Nur mit Datei: ohne sie färbt nichts. Vor den Jahrgangsmustern steht der
   Strich vorn bündig am linken Rand (Farbe wie die Schrift); Antragskästen
   stehen bewusst nicht darin. Das Muster ist der Wert der Wertspalte: eine 7
   (Jahrgang), in der Jahrgangs-Ansicht „Mathe“ (Fach, ``probe``).
 
-  Die Jahrgangs-Ansicht (``farben.Jahrgangszeile``) hinterlegt nicht die
-  Planung, sondern was an der Bücherliste in IServ zu ändern ist: dort fehlt
-  die Gruppe Buchreihe, die Schrift heißt „Zeile“ (sie färbt die ganze Zeile),
-  Abgelehntes ist grau und durchgestrichen, was dieses Schuljahr nicht gilt,
-  grau, und im IServ-Vergleich stehen statt der Striche unten am Wert die
-  drei Hinterlegungen (``aufgabe-…``).
+  Die Jahrgangs-Ansicht (``farben.Jahrgangszeile``) färbt die ganze Zeile
+  so, wie die anderen den Jahrgang: die Schrift heißt dort „Zeile“, dazu
+  „gilt nicht in <Schuljahr>“ (grau), und im IServ-Vergleich steht dazu das
+  gelb markierte Häkchen („leihbar“ umstellen).
+
+  Jede Gruppe hat vor ihrer Überschrift einen Haken (``kopf``), der ihre
+  Farben in der Tabelle ein- und ausschaltet (``body.farbschalter`` mit
+  ``zeigt-planung``, ``zeigt-buchreihe``, ``iserv-vergleich``; static/app.css).
+  Gesetzt ist nach dem Programmstart, was ``markiert`` nennt (in Fach und
+  Verlag Schrift und Buchreihe, in der Jahrgangsliste der IServ-Vergleich);
+  danach bleibt jeder Haken, wie er gesetzt wurde, bis zum nächsten Start -
+  Fach und Verlag teilen sich ihre, die Jahrgangsliste hat eigene
+  (``data-schaltergruppe``, ``data-programmstart``, static/farblegende.js,
+  ``programmstart`` in app/api/gemeinsam.py). Auf der Übersicht setzt ein
+  Reiter die Haken so, wie er markiert, danach lässt sich jeder einzeln
+  umschalten, bis zum nächsten Reiter (static/uebersichtsfilter.js).
 #}
 {% set probe = "Mathe" if ansicht == "jahrgang" else "7" %}
-{#- Der Kopf einer Gruppe; auf der Übersicht mit Haken, gesetzt, wenn ``klasse`` markiert ist. -#}
+{#- Der Kopf einer Gruppe mit ihrem Haken, gesetzt, wenn ``klasse`` markiert ist. -#}
 {% macro kopf(klasse, text) -%}
-{%- if ansicht == "uebersicht" -%}
 <label class="farblegende-kopf farblegende-schalter"><input type="checkbox" class="farblegende-haken" data-markierung="{{ klasse }}" autocomplete="off"{% if klasse in markiert %} checked{% endif %}> {{ text }}</label>
-{%- else -%}
-<div class="farblegende-kopf">{{ text }}</div>
-{%- endif -%}
 {%- endmacro %}
-<div class="kopfmitte farblegende" role="note" aria-label="Legende der Farben">
+<div class="kopfmitte farblegende" role="note" aria-label="Legende der Farben"
+  {%- if ansicht != "uebersicht" %} data-schaltergruppe="{{ 'jahrgang' if ansicht == 'jahrgang' else 'fach' }}" data-programmstart="{{ programmstart }}"{% endif %}>
   <div class="farblegende-gruppe farblegende-jahrgang">
     {{ kopf("zeigt-planung", {"fach": "Jahrgang", "jahrgang": "Zeile"}.get(ansicht, "Fach, Jahrgang")) }}
     <div><span class="muster strich-einfuehrung"><span class="schrift-einfuehrung">{{ probe }}</span></span> Einführung</div>
     {#- Eine Zeile für beide Rot: erst normal, dann durchgestrichen (nach Vorjahr). -#}
     <div><span class="muster strich-ausmusterung"><span class="schrift-ausmusterung">{{ probe }}</span> <span class="schrift-ausmusterung durch">{{ probe }}</span></span> Ausmusterung (nach Vorjahr)</div>
-    <div><span class="muster strich-grau"><span class="schrift-grau{{ ' durch' if ansicht == 'jahrgang' }}">{{ probe }}</span></span> Einführung abgelehnt</div>
+    <div><span class="muster strich-grau"><span class="schrift-grau durch">{{ probe }}</span></span> Einführung abgelehnt</div>
     {% if ansicht == "jahrgang" %}<div><span class="muster"><span class="schrift-grau">{{ probe }}</span></span> gilt nicht in {{ planung.planungsjahr }}</div>{% endif %}
   </div>
-  {% if ansicht != "jahrgang" %}
   <div class="farblegende-gruppe farblegende-buchreihe">
     {{ kopf("zeigt-buchreihe", "Buchreihe") }}
     <div class="flaeche ganz-einfuehrung">Einführung</div>
     <div class="flaeche ganz-ausmusterung">Ausmusterung</div>
     <div class="flaeche ganz-grau">Einführung abgelehnt</div>
   </div>
-  {% endif %}
   {#- Zwei Spalten: links die Überschrift und blau, rechts ab Höhe der
       Überschrift gelb und rot. Was ganze Felder markiert, steht selbst
       markiert da; am Jahrgang eine 7 als Muster, blau erst der Strich oben
@@ -51,34 +56,18 @@
       Ist das Fenster zu schmal, rutscht die ganze Gruppe unter die beiden
       anderen. Für ein Schuljahr,
       das IServ noch nicht kennt, wird nicht verglichen - dann fehlt sie.
-      Das Häkchen vor der Überschrift schaltet die Markierungen der Tabelle
-      ein; nach dem Start des Programms ist es aus und bleibt dann, wie es
-      gesetzt wurde, bis zum nächsten Start (Entscheidung 2026-12-04,
-      ``programmstart`` in app/api/gemeinsam.py, static/buchplanung.js,
-      ``iserv-vergleich`` in static/app.css). Auf der Übersicht trägt jede der
-      drei Gruppen einen Haken (``kopf``): ein Reiter setzt sie so, wie er
-      markiert, danach lässt sich jeder einzeln umschalten, bis zum nächsten
-      Reiter (static/uebersichtsfilter.js). -#}
+      Der Haken vor der Überschrift schaltet die Markierungen der Tabelle
+      ein (``kopf``, oben). In der Jahrgangsliste trägt die ganze Zeile die
+      Markierung, die anderswo der Jahrgang hat; das Muster ist dort ein Fach. -#}
   {% if in_iserv %}
   <div class="farblegende-gruppe farblegende-iserv">
     <div class="farblegende-spalten">
       <div>
-        {% if ansicht == "uebersicht" -%}
         {{ kopf("iserv-vergleich", "IServ-Vergleich für " ~ planung.planungsjahr) }}
-        {%- else -%}
-        <label class="farblegende-kopf farblegende-schalter"><input type="checkbox" id="iserv-vergleich" autocomplete="off" data-programmstart="{{ programmstart }}"> IServ-Vergleich für {{ planung.planungsjahr }}</label>
-        {%- endif %}
         <div><span class="markierung markierung-einfuehrung markierung-oben">Buchreihe anlegen</span></div>
         <div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">{{ probe }}</span></span> {{ "Jahrgang in" if ansicht == "jahrgang" else "in" }} Buchreihe ergänzen</div>
-        {% if ansicht == "jahrgang" -%}
-        <div class="flaeche aufgabe-einfuehrung">der Bücherliste hinzufügen</div>
-        {%- else -%}
         <div><span class="muster"><span class="markierung markierung-einfuehrung">{{ probe }}</span></span> in Bücherliste eintragen</div>
-        {%- endif %}
-        {#- Ein Fach gehört der Buchreihe, nicht der Bücherliste: sein Strich ist nur oben.
-            In der Jahrgangs-Ansicht hat das Fach nur den Strich oben (die
-            Buchreihe: ihr fehlt der Jahrgang oder das Fach); was die
-            Bücherliste angeht, zeigt die Hinterlegung. -#}
+        {#- Ein Fach gehört der Buchreihe, nicht der Bücherliste: sein Strich ist nur oben. -#}
         {% if ansicht != "fach" %}<div><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">Mathe</span></span> Fach in Buchreihe ergänzen</div>{% endif %}
       </div>
       <div>
@@ -86,12 +75,9 @@
         <div><span class="markierung markierung-ausmusterung markierung-oben">nur in IServ</span></div>
         {% if ansicht != "fach" %}<div><span class="muster"><span class="markierung markierung-ausmusterung markierung-oben">Mathe</span></span> Fach aus Buchreihe entfernen</div>{% endif %}
         {#- Rot am Jahrgang: unten immer, oben dazu, wenn die Buchreihe ganz geht. -#}
-        {% if ansicht == "jahrgang" -%}
-        <div class="flaeche aufgabe-ausmusterung">aus Bücherliste entfernen</div>
-        <div class="flaeche aufgabe-aenderung">„leihbar“ umstellen</div>
-        {%- else -%}
         <div><span class="muster"><span class="markierung markierung-ausmusterung">{{ probe }}</span> <span class="markierung markierung-ausmusterung markierung-oben-unten">{{ probe }}</span></span> aus Bücherliste entfernen</div>
-        {%- endif %}
+        {#- Jahrgangsliste: gelb mit Strich unten - „leihbar“ gehört der Bücherliste. -#}
+        {% if ansicht == "jahrgang" %}<div><span class="muster"><span class="markierung markierung-aenderung"><input type="checkbox" class="nur-lesen" tabindex="-1" aria-hidden="true" checked></span></span> „leihbar“ umstellen</div>{% endif %}
         {#- Rot an jedem Feld: oben und unten, wenn die Buchreihe ganz geht,
             nur unten, wenn noch eine Einführung kommt (vorübergehend). -#}
         <div><span class="markierung markierung-ausmusterung markierung-oben-unten">Buchreihe ausgemustert</span> <span class="markierung markierung-ausmusterung">(vorübergehend)</span></div>

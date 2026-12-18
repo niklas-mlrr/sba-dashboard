@@ -8,6 +8,36 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## Jahrgangsliste wie die anderen Listen, Haken in jeder Legende (2026-12-18) — gebaut
+
+Vorgabe Niklas, in drei Runden entschieden:
+
+- **Die Jahrgangsliste** färbt wie Fach und Verlag, nur trägt die ganze Zeile,
+  was dort der Jahrgang trägt: Schrift, Hinterlegung nach der Planung (nicht
+  mehr nach dem, was an der Liste in IServ zu ändern ist) und die
+  IServ-Markierung an jedem Feld. Die Striche zählen sich zusammen: eine
+  Buchreihe, die anzulegen und in die Bücherliste einzutragen ist, hat oben
+  und unten.
+- **Gelbe Felder** behalten in einer markierten Zeile deren Farbe; der Strich
+  oben ist gelb, steht dort schon einer, ein zweiter darüber.
+- **Jedes Fach** hat eine Markierung: die der Zeile und seine eigene
+  zusammen; bei verschiedener Farbe die der Zeile und der eigene Strich
+  darüber.
+- **„leihbar“ umstellen:** nur das Häkchen gelb markiert, Strich unten. Eine
+  Zeile wird dafür nicht geteilt.
+- **Einführung abgelehnt** ist in allen Bücherlisten grau und
+  durchgestrichen; die grauen Fächer anderer Jahrgänge bleiben nur grau.
+- **Jede Gruppe der Legende hat einen Haken**, in allen Tabellen. Nach dem
+  Programmstart: Fach und Verlag Schrift und Buchreihe, Jahrgang der
+  IServ-Vergleich, die Übersicht nach dem Reiter; danach bleibt jeder
+  Haken, wie er gesetzt wurde, bis zum nächsten Start.
+- Bestätigt: Verlag und Übersicht zeigen eine Buchreihe, die genau nach dem
+  Vorjahr ganz ausgemustert wurde, auch wenn IServ sie schon aus allen
+  Bücherlisten genommen hat (`gezeigte_paare`, wie im Fach).
+
+Regeln: `buecherlisten/planung/README.md`, „Die Tabelle der
+Jahrgangs-Ansicht“ und „Die Farblegende und ihre Haken“.
+
 ## Fächer bearbeiten, Excel-Tabellen (2026-12-18) — gebaut
 
 Vorgabe Niklas, in drei Runden entschieden:
@@ -112,7 +142,9 @@ Zeile je Buchreihe:
   ist grau, Abgelehntes dazu durchgestrichen.
 
 Regeln: `buecherlisten/planung/README.md`, „Die Tabelle der
-Jahrgangs-Ansicht“.
+Jahrgangs-Ansicht“. Die Hinterlegung nach dem, was an der Liste zu ändern
+ist, hat am 2026-12-18 die Hinterlegung nach der Planung samt Markierung an
+der ganzen Zeile abgelöst (oben).
 
 **Offen (Vorgabe vom 2026-12-16):** Bücher, die in der IServ-Liste fehlen,
 stehen vorerst unten unter „Nicht in IServ“. In welche Tabelle sie gehören

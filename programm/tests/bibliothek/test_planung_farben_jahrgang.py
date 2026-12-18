@@ -1,11 +1,12 @@
 """farben.jahrgangszeile: eine Buchreihe in der Bücherliste eines Jahrgangs.
 
 Eine Zeile je Buchreihe mit allen ihren Fächern (die anderer Jahrgänge grau),
-Teilzeilen nur bei „leihbar“, wenn es über die Jahre wechselt. Hinterlegt ist,
-was an der Liste im ausgewählten Schuljahr zu ändern ist (blau hinzufügen, rot
-entfernen, nur das Häkchen gelb, wenn „leihbar“ umzustellen ist); die Schrift
-der Planung trägt die ganze Zeile; was dieses Schuljahr nicht gilt, ist grau,
-Abgelehntes dazu durchgestrichen.
+Teilzeilen nur bei „leihbar“, wenn es über die Jahre wechselt. Schrift,
+Hintergrund und Markierung sind die des Jahrgangs in der Fach-Ansicht, nur an
+der ganzen Zeile: die Striche oben (Buchreihe) und unten (Bücherliste) zählen
+sich zusammen, jedes Fach trägt seine eigene Markierung dazu, und ist nur
+„leihbar“ umzustellen, ist das Häkchen gelb markiert. Was dieses Schuljahr
+nicht gilt, ist grau, Abgelehntes dazu durchgestrichen.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from buecherlisten.planung.farben import (
     Jahrgangszeile,
     jahrgangszeile,
 )
-from buecherlisten.planung.vergleich import BEIDE, NUR_EXCEL
+from buecherlisten.planung.vergleich import BEIDE, NUR_EXCEL, NUR_ISERV
 
 ISBN = "9783060000005"
 GENEHMIGT = Antragsentscheidung(ergebnis="genehmigt")
@@ -54,7 +55,8 @@ def test_alle_faecher_der_buchreihe_die_anderer_jahrgaenge_grau() -> None:
     assert [w.text for w in m.faecher] == ["Deutsch", "Politik"]
     assert m.anderswo == {"Politik"}
     politik = m.faecher[1]
-    assert politik.schrift_klassen == ("schrift-grau",)
+    # Grau, aber keine Planung: nicht durchgestrichen, kein Strich vorn.
+    assert politik.schrift_klassen == ("fach-anderswo",) and politik.lesefarben == ()
     assert politik.hinweis == "Fach Politik führt die Buchreihe in Jahrgang 7"
     # Die Schrift der Zeile und der Strich vorn sehen nur die Fächer dieses Jahrgangs.
     assert m.zeilenschrift == () and m.strich_planung == ()
@@ -66,15 +68,24 @@ def test_nach_dem_vorjahr_ausgemustert_ist_die_zeile_rot_durchgestrichen_und_zu_
                   abweichung=_iserv(("Deutsch", 5, True), eintraege_nur_iserv=(("Deutsch", 5, True),)))
     assert m.zeilenschrift == ("schrift-ausmusterung", "durch")
     assert m.aufgabe == AUSMUSTERUNG and m.leihbar_auf is None
+    assert m.ganz == AUSMUSTERUNG
+    # Sie läuft nirgends mehr: unten aus der Liste, oben geht die Buchreihe ganz.
+    assert (m.markiert, m.markiert_striche) == (AUSMUSTERUNG, "oben-unten")
+    assert m.markiert_hinweis == "Buchreihe ist aus Bücherliste für Jahrgang 5 zu entfernen"
     assert m.entfernen == "Buchreihe ist aus Bücherliste für Jahrgang 5 zu entfernen"
-    assert "Buchreihe ist aus Bücherliste für Jahrgang 5 zu entfernen" in m.faecher[0].hinweis
+    deutsch = m.faecher[0]
+    assert (deutsch.markierung, deutsch.striche, deutsch.dazu) == (AUSMUSTERUNG, "oben-unten", "")
+    assert "Buchreihe ist aus Bücherliste für Jahrgang 5 zu entfernen" in deutsch.hinweis
 
 
 def test_eine_einfuehrung_zu_diesem_schuljahr_ist_blau_und_hinzuzufuegen() -> None:
     m = _jahrgang(_zeile(5, ab="2026/2027", antrag_einfuehrung=GENEHMIGT),
                   abweichung=_iserv(eintraege_fehlen=(("Deutsch", 5, True),)))
     assert m.aufgabe == EINFUEHRUNG
-    assert m.zeilenschrift == ("schrift-einfuehrung",)
+    assert m.zeilenschrift == ("schrift-einfuehrung",) and m.ganz == EINFUEHRUNG
+    # Der Buchreihe fehlt der Jahrgang nicht: nur der Strich unten.
+    assert (m.markiert, m.markiert_striche) == (EINFUEHRUNG, "")
+    assert m.markiert_hinweis == "Buchreihe ist Bücherliste für Jahrgang 5 hinzuzufügen"
     # Eine genehmigte Einführung zu diesem Schuljahr hat keine Jahreszahl
     # (``zusatz``); ist sie offen, steht sie hinter dem Titel und gilt.
     assert m.zusaetze == ()
@@ -83,9 +94,8 @@ def test_eine_einfuehrung_zu_diesem_schuljahr_ist_blau_und_hinzuzufuegen() -> No
 
 
 def test_hinterlegt_ist_nur_was_dieses_schuljahr_gilt_spaeteres_ist_grau() -> None:
-    m = _jahrgang(_zeile(5, ab="2027/2028", antrag_einfuehrung=GENEHMIGT),
-                  abweichung=_iserv(art=NUR_EXCEL))
-    assert m.aufgabe == "" and m.leihbar_auf is None
+    m = _jahrgang(_zeile(5, ab="2027/2028", antrag_einfuehrung=GENEHMIGT), abweichung=_iserv())
+    assert m.aufgabe == "" and m.leihbar_auf is None and m.markiert == ""
     assert m.zeilenschrift == ("schrift-einfuehrung",)
     assert _zusatz(m.zusaetze) == [("", [("ab 2027/2028", False)])]
     assert not m.leihbarteile[0].gilt
@@ -93,11 +103,15 @@ def test_hinterlegt_ist_nur_was_dieses_schuljahr_gilt_spaeteres_ist_grau() -> No
 
 def test_ist_nur_leihbar_umzustellen_ist_nur_das_haekchen_gelb() -> None:
     m = _jahrgang(_zeile(5, leihbar=False), abweichung=_iserv(("Deutsch", 5, True)))
-    assert m.aufgabe == ""
+    assert m.aufgabe == "" and m.markiert == ""
     assert m.leihbar_auf is False
     assert m.leihbar_hinweis == ("Buchreihe ist in Bücherliste für Jahrgang 5 auf nicht leihbar "
                                  "zu setzen\nIn IServ: leihbar")
-    assert [(t.leihbar, t.gilt) for t in m.leihbarteile] == [(False, True)]
+    assert [(t.leihbar, t.gilt, t.gelb) for t in m.leihbarteile] == [(False, True, True)]
+    # Das Häkchen ist ein abweichendes Feld: der gelbe Strich vorn steht da.
+    assert "strich-gelb" in m.strich_klassen
+    # Das Fach sagt dazu nichts mehr.
+    assert "leihbar" not in m.faecher[0].hinweis
     assert m.leihbar_sortwert == 1
 
 
@@ -117,8 +131,10 @@ def test_wechselt_leihbar_ueber_die_jahre_hat_nur_das_haekchen_teilzeilen() -> N
     # Ist der Wechsel beantragt, hängt an beiden Häkchen ein Antragskasten.
     offen = _jahrgang(_zeile(5, nach="2026/2027"), _zeile(5, ab="2027/2028", leihbar=False))
     assert [t.hat_antrag for t in offen.leihbarteile] == [True, True]
-    # Das Fach wird nicht ausgemustert: es wechselt nur „leihbar“.
-    assert m.faecher[0].plan == "" and m.zeilenschrift == ()
+    # Das Fach wird nicht ausgemustert: es wechselt nur „leihbar“ - die Zeile
+    # ist nicht hinterlegt, die Häkchen wie die Teilzeilen der Fach-Ansicht.
+    assert m.faecher[0].plan == "" and m.zeilenschrift == () and m.ganz == ""
+    assert [t.ganz for t in m.leihbarteile] == [AUSMUSTERUNG, EINFUEHRUNG]
     assert m.aufgabe == "" and m.leihbar_auf is None
 
 
@@ -150,7 +166,58 @@ def test_faecher_sind_markiert_wie_in_der_verlags_ansicht() -> None:
     assert kunst.iserv == STEHT_NOCH
 
 
-def test_steht_die_buchreihe_in_keiner_liste_ist_kein_fach_markiert() -> None:
+def test_steht_die_buchreihe_in_keiner_liste_traegt_das_fach_nur_die_zeile() -> None:
+    # IServ kennt ihre Fächer dann nicht: keine eigene Markierung am Fach.
     m = _jahrgang(_zeile(5), abweichung=_iserv(eintraege_fehlen=(("Deutsch", 5, True),)))
     assert m.aufgabe == EINFUEHRUNG
-    assert [w.markierung for w in m.faecher] == [""]
+    assert [(w.markierung, w.striche, w.dazu) for w in m.faecher] == [(EINFUEHRUNG, "", "")]
+
+
+def test_eine_buchreihe_die_anzulegen_ist_hat_oben_und_unten() -> None:
+    # Anzulegen (Strich oben) und in die Bücherliste einzutragen (unten).
+    m = _jahrgang(_zeile(5, ab="2026/2027", antrag_einfuehrung=GENEHMIGT),
+                  abweichung=Abweichung(ISBN, NUR_EXCEL, eintraege_fehlen=(("Deutsch", 5, True),),
+                                        buchreihe_fehlt=(5,)))
+    assert (m.markiert, m.markiert_striche) == (EINFUEHRUNG, "oben-unten")
+    assert m.markiert_hinweis.splitlines() == [
+        "Buchreihe muss in IServ angelegt werden", "Jahrgang 5 ist der Buchreihe hinzuzufügen",
+        "Buchreihe ist Bücherliste für Jahrgang 5 hinzuzufügen"]
+    assert (m.faecher[0].markierung, m.faecher[0].striche) == (EINFUEHRUNG, "oben-unten")
+
+
+def test_fehlt_der_jahrgang_auch_an_der_buchreihe_hat_die_zeile_beide_striche() -> None:
+    m = _jahrgang(_zeile(5, ab="2026/2027", antrag_einfuehrung=GENEHMIGT), _zeile(7),
+                  abweichung=_iserv(("Deutsch", 7, True), eintraege_fehlen=(("Deutsch", 5, True),),
+                                    buchreihe_fehlt=(5,)))
+    assert (m.markiert, m.markiert_striche) == (EINFUEHRUNG, "oben-unten")
+
+
+def test_nur_in_iserv_hat_die_zeile_nur_den_strich_oben() -> None:
+    stand = Buchplanung(schuljahr="2026/2027", vorjahr="2025/2026", buecher=(), planung=())
+    buch = Buch(isbn=ISBN, titel="Deutschbuch", verlag="Cornelsen")
+    m = jahrgangszeile(stand, buch, _iserv(("Deutsch", 5, True), art=NUR_ISERV,
+                                           eintraege_nur_iserv=(("Deutsch", 5, True),)),
+                       jahrgang=5)
+    assert (m.markiert, m.markiert_striche) == (AUSMUSTERUNG, "oben")
+    assert m.markiert_hinweis.splitlines()[0] == "Buchreihe existiert nur in IServ"
+
+
+def test_jedes_fach_traegt_die_markierung_der_zeile_und_seine_eigene() -> None:
+    # Die Zeile ist der Liste hinzuzufügen (blau unten). IServ nennt der
+    # Buchreihe Physik nicht (blau oben: zusammen oben und unten) und nennt
+    # Kunst, das die Datei nicht mehr führt (rot: ein zweiter Strich oben).
+    m = _jahrgang(_zeile(5, ab="2026/2027", antrag_einfuehrung=GENEHMIGT),
+                  _zeile(5, fach="Physik", ab="2026/2027", antrag_einfuehrung=GENEHMIGT),
+                  _zeile(7),
+                  abweichung=_iserv(("Deutsch", 7, True), ("Kunst", 7, True),
+                                    eintraege_fehlen=(("Deutsch", 5, True), ("Physik", 5, True))))
+    je_fach = {w.text: (w.markierung, w.striche, w.dazu) for w in m.faecher}
+    assert je_fach == {
+        "Deutsch": (EINFUEHRUNG, "", ""),
+        "Kunst": (EINFUEHRUNG, "", AUSMUSTERUNG),
+        "Physik": (EINFUEHRUNG, "oben-unten", ""),
+    }
+    kunst = next(w for w in m.faecher if w.text == "Kunst")
+    assert kunst.hinweis.splitlines() == [
+        "Buchreihe ist Bücherliste für Jahrgang 5 hinzuzufügen",
+        "Fach Kunst ist aus der Buchreihe zu entfernen"]

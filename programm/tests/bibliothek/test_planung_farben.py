@@ -502,6 +502,8 @@ def test_eine_abgelehnte_einfuehrung_zaehlt_nicht_die_jahreszahl_bleibt_grau():
     assert (wert.plan, wert.iserv, wert.grau, wert.zusatz) == ("", "", True, "ab 2027/2028")
     assert wert.zusaetze[0].teile[1].antrag == "abgelehnt"
     assert wert.lesefarben == ("grau",)
+    # Grau und durchgestrichen, wie in jeder Bücherliste.
+    assert wert.durch and wert.schrift_klassen == ("schrift-grau", "durch")
     # Der Strich zeigt das Grau, an Stelle des Vorkommens in Lesefolge.
     assert m.strich() == ("grau",)
     assert m.strich_stil() == "var(--grau-strich)"

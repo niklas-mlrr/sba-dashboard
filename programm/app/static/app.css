@@ -297,19 +297,14 @@ body {
 .farblegende .flaeche.ganz-einfuehrung { background: var(--einfuehrung-reihe); }
 .farblegende .flaeche.ganz-ausmusterung { background: var(--ausmusterung-reihe); }
 .farblegende .flaeche.ganz-grau { background: var(--grau-reihe); }
-.farblegende .flaeche.aufgabe-einfuehrung { background: var(--einfuehrung-reihe); }
-.farblegende .flaeche.aufgabe-ausmusterung { background: var(--ausmusterung-reihe); }
-.farblegende .flaeche.aufgabe-aenderung { background: var(--aenderung-reihe); }
-/* Das Häkchen vor „IServ-Vergleich für …“ (2026-12-04): aus, solange es nicht
-   gesetzt ist - dann stehen die Muster der Gruppe blass da. */
+/* Der Haken vor jeder Gruppe (``body.farbschalter``, _farblegende.html):
+   ist er aus, stehen die Muster der Gruppe blass da. */
 .farblegende-schalter { display: block; margin: 0; cursor: pointer; }
 .farblegende-schalter input { margin: 0 4px 0 0; vertical-align: -2px; cursor: pointer; }
-body:not(.iserv-vergleich) .farblegende-iserv .farblegende-spalten > div > div { opacity: .4; }
-/* Die Haken der Übersicht (``body.uebersicht-markierung``,
-   static/uebersichtsfilter.js) sehen aus wie der der Fach-Ansicht; was nicht
-   markiert ist, steht blass da. */
-body.uebersicht-markierung:not(.zeigt-planung) .farblegende-jahrgang > div:not(.farblegende-kopf),
-body.uebersicht-markierung:not(.zeigt-buchreihe) .farblegende-buchreihe > div:not(.farblegende-kopf) { opacity: .4; }
+.farblegende .muster > .markierung > input[type="checkbox"] { margin: 0; vertical-align: -2px; }
+body.farbschalter:not(.iserv-vergleich) .farblegende-iserv .farblegende-spalten > div > div,
+body.farbschalter:not(.zeigt-planung) .farblegende-jahrgang > div:not(.farblegende-kopf),
+body.farbschalter:not(.zeigt-buchreihe) .farblegende-buchreihe > div:not(.farblegende-kopf) { opacity: .4; }
 .meta { margin: 0; color: var(--text-leise); font-size: .875rem; }
 
 .hinweis {
@@ -698,34 +693,49 @@ td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
    die ganze Zeile oder eine Teilzeile (leihbar / Kaufbuch). */
 .schrift-einfuehrung { color: var(--einfuehrung); font-weight: 600; }
 .schrift-ausmusterung { color: var(--ausmusterung); font-weight: 600; }
-/* Gibt es das Buch im Jahrgang nur wegen abgelehnter Einführungen, also gar nicht. */
+/* Gibt es das Buch im Jahrgang nur wegen abgelehnter Einführungen, also gar
+   nicht (dazu durchgestrichen). */
 .schrift-grau { color: var(--grau-schrift); }
+/* Jahrgangsliste: ein Fach, das die Buchreihe nur in anderen Jahrgängen
+   führt - grau, aber keine Planung, also auch ohne Haken der Schrift. */
+.fach-anderswo { color: var(--grau-schrift); }
 .durch { text-decoration: line-through; }
-.markierung { display: inline-block; padding: 0 4px; border-radius: 3px; white-space: nowrap; }
+/* Die Striche setzen sich aus drei Schatten zusammen: unten (``--m-unten``),
+   oben (``--m-oben``) und ein zweiter oben darüber (``--m-oben2``). Jede Farbe
+   setzt ``--m-strich``; ohne Zusatzklasse steht nur der unten da. */
+.markierung {
+  --m-oben2: 0 0 transparent;
+  --m-oben: 0 0 transparent;
+  --m-unten: inset 0 -2px 0 var(--m-strich);
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+  box-shadow: var(--m-oben2), var(--m-oben), var(--m-unten);
+}
 /* Bei jeder Farbe betrifft der Strich oben (.markierung-oben) die Buchreihe,
    der unten (ohne Zusatz) die Bücherliste des Jahrgangs - bis auf die Felder
    einer vorübergehend ausgemusterten Buchreihe, die nur unten haben
-   (buecherlisten/planung/farben.py). */
-.markierung-einfuehrung { background: var(--einfuehrung-grund); box-shadow: inset 0 -2px 0 var(--einfuehrung-strich); }
-/* Blau am Jahrgang: der Strich unten heißt „in die Bücherliste des Jahrgangs
-   eintragen“, der oben „der Buchreihe den Jahrgang zuweisen“; an jedem Feld
-   einer Buchreihe, die anzulegen ist, steht nur der oben. */
-.markierung-einfuehrung.markierung-oben { box-shadow: inset 0 2px 0 var(--einfuehrung-strich); }
-.markierung-einfuehrung.markierung-oben-unten {
-  box-shadow: inset 0 2px 0 var(--einfuehrung-strich), inset 0 -2px 0 var(--einfuehrung-strich);
+   (buecherlisten/planung/farben.py). Blau am Jahrgang: unten „in die
+   Bücherliste des Jahrgangs eintragen“, oben „der Buchreihe den Jahrgang
+   zuweisen“; an jedem Feld einer Buchreihe, die anzulegen ist, nur oben. Rot
+   am Jahrgang: unten „aus der Bücherliste entfernen“ (immer), oben „an der
+   Buchreihe entfernen“ - nur, wenn sie ganz geht; jedes Feld einer Zeile „nur
+   in IServ“ nur oben. Gelb: Titel, Verlag und Preise gehören der Buchreihe -
+   oben; das Häkchen der Jahrgangsliste der Bücherliste - unten. */
+.markierung-einfuehrung { background: var(--einfuehrung-grund); --m-strich: var(--einfuehrung-strich); }
+.markierung-ausmusterung { background: var(--ausmusterung-grund); --m-strich: var(--ausmusterung-strich); }
+.markierung-aenderung { background: var(--aenderung-grund); --m-strich: var(--aenderung-strich); }
+.markierung-oben { --m-oben: inset 0 2px 0 var(--m-strich); --m-unten: 0 0 transparent; }
+.markierung-oben-unten { --m-oben: inset 0 2px 0 var(--m-strich); }
+/* Ein zweiter Strich oben (Jahrgangsliste): in seiner Farbe ganz oben, ein
+   Strich oben darunter rückt nach innen. */
+.markierung-dazu-aenderung { --m-oben2: inset 0 2px 0 var(--aenderung-strich); }
+.markierung-dazu-einfuehrung { --m-oben2: inset 0 2px 0 var(--einfuehrung-strich); }
+.markierung-dazu-ausmusterung { --m-oben2: inset 0 2px 0 var(--ausmusterung-strich); }
+:is(.markierung-oben, .markierung-oben-unten):is(.markierung-dazu-aenderung, .markierung-dazu-einfuehrung, .markierung-dazu-ausmusterung) {
+  --m-oben: inset 0 4px 0 var(--m-strich);
 }
-.markierung-ausmusterung { background: var(--ausmusterung-grund); box-shadow: inset 0 -2px 0 var(--ausmusterung-strich); }
-/* Rot am Jahrgang (2026-11-05): unten „aus der Bücherliste des Jahrgangs
-   entfernen“ (immer), oben „an der Buchreihe entfernen“ - nur, wenn die
-   Buchreihe ganz geht. */
-.markierung-ausmusterung.markierung-oben-unten {
-  box-shadow: inset 0 2px 0 var(--ausmusterung-strich), inset 0 -2px 0 var(--ausmusterung-strich);
-}
-/* Rot nur oben: jedes Feld einer Zeile „nur in IServ“ (2026-11-05). */
-.markierung-ausmusterung.markierung-oben { box-shadow: inset 0 2px 0 var(--ausmusterung-strich); }
-.markierung-aenderung { background: var(--aenderung-grund); box-shadow: inset 0 -2px 0 var(--aenderung-strich); }
-/* Gelb: Titel, Verlag und Preise gehören der Buchreihe - Strich oben. */
-.markierung-aenderung.markierung-oben { box-shadow: inset 0 2px 0 var(--aenderung-strich); }
 .markierung:is([title], [data-tooltip]), span:is([title], [data-tooltip]) > .markierung { cursor: help; }
 /* So spezifisch wie ".iserv-tabelle > tbody > tr > td" oben, das den Grund
    sonst auf transparent setzt. */
@@ -738,14 +748,6 @@ td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
 .iserv-tabelle > tbody > tr.ganz-grau > td,
 .iserv-tabelle > tbody > tr > td.ganz-grau,
 .iserv-tabelle .teilzeile.ganz-grau { background: var(--grau-reihe); }
-/* Jahrgangs-Ansicht (``farben.Jahrgangszeile``): die Hinterlegung sagt, was
-   an dieser Bücherliste in IServ im ausgewählten Schuljahr zu ändern ist -
-   die Zeile blau hinzufügen, rot entfernen, nur das Häkchen gelb, wenn
-   „leihbar“ umzustellen ist. Sie gehört zum IServ-Vergleich und steht nur
-   mit ihm da. */
-body.iserv-vergleich .iserv-tabelle > tbody > tr.aufgabe-einfuehrung > td { background: var(--einfuehrung-reihe); }
-body.iserv-vergleich .iserv-tabelle > tbody > tr.aufgabe-ausmusterung > td { background: var(--ausmusterung-reihe); }
-body.iserv-vergleich .iserv-tabelle > tbody > tr > td.aufgabe-aenderung { background: var(--aenderung-reihe); }
 /* Was im ausgewählten Schuljahr nicht gilt, ist zur Übersicht grau: das
    Häkchen „leihbar“ einer Teilzeile, die erst später oder nicht mehr gilt. */
 .iserv-tabelle .gilt-nicht { color: var(--grau-schrift); }
@@ -755,6 +757,8 @@ body.iserv-vergleich .iserv-tabelle > tbody > tr > td.aufgabe-aenderung { backgr
 .iserv-tabelle > tbody > tr.zeilenschrift-ausmusterung > td { color: var(--ausmusterung); font-weight: 600; }
 .iserv-tabelle > tbody > tr.zeilenschrift-grau > td { color: var(--grau-schrift); }
 .iserv-tabelle > tbody > tr.zeilen-durch > td { text-decoration: line-through; }
+/* Eine Markierung ist ein inline-block und erbt das Durchstreichen nicht. */
+.iserv-tabelle > tbody > tr.zeilen-durch > td .markierung { text-decoration: line-through; }
 /* Der Strich vorn (buecherlisten/planung/farben.py): ``strich`` trägt die
    Planung - ``--strich`` setzt die Vorlage je Zeile (ein gleich hoher
    Abschnitt je vorkommender Schriftfarbe in Lesefolge, auch Grau).
@@ -775,30 +779,33 @@ tr.strich > td:first-child::before { background: var(--strich); }
 tr.strich-gelb > td:first-child::after { background: var(--aenderung-strich); }
 tr.strich.strich-gelb > td:first-child::after { left: 6px; }
 .iserv-tabelle > tbody > tr.strich.strich-gelb > td:first-child { padding-left: 16px; }
-/* Der IServ-Vergleich der Fach-Ansicht ist nach dem Programmstart aus, bis das
-   Häkchen in der Legende ihn einschaltet (``body.iserv-vergleich``,
-   static/buchplanung.js): ohne ihn
-   keine Markierung und kein gelber Strich. Die Schrift der Planung, die
-   Hinterlegung und die Tooltips bleiben. */
-body:not(.iserv-vergleich) .fach-tabelle .markierung { padding: 0; background: none; box-shadow: none; }
-body:not(.iserv-vergleich) .fach-tabelle tr.strich-gelb > td:first-child::after { content: none; }
-body:not(.iserv-vergleich) .iserv-tabelle.fach-tabelle > tbody > tr.strich.strich-gelb > td:first-child { padding-left: 8px; }
-/* Auf der Übersicht markiert die Tabelle nur, was der gewählte Reiter zeigt
-   (``body.uebersicht-markierung``, buecherliste_gruppe.html und
-   static/uebersichtsfilter.js): ohne ``zeigt-planung`` keine Schriftfarbe und
-   kein Strich der Planung, ohne ``zeigt-buchreihe`` keine Hinterlegung, ohne
-   ``iserv-vergleich`` keine Markierung (die Regeln darüber). */
-body.uebersicht-markierung:not(.zeigt-planung) .fach-tabelle :is(.schrift-einfuehrung, .schrift-ausmusterung, .schrift-grau) {
+/* Jede Gruppe der Legende schaltet ihre Farben mit ihrem Haken
+   (``body.farbschalter``, _farblegende.html, static/farblegende.js und
+   static/uebersichtsfilter.js): ohne ``iserv-vergleich`` keine Markierung und
+   kein gelber Strich, ohne ``zeigt-planung`` keine Schriftfarbe, kein
+   Durchstreichen, kein Grau für „gilt nicht“ und kein Strich der Planung,
+   ohne ``zeigt-buchreihe`` keine Hinterlegung. Die Tooltips bleiben. */
+body.farbschalter:not(.iserv-vergleich) .fach-tabelle .markierung { padding: 0; background: none; box-shadow: none; }
+body.farbschalter:not(.iserv-vergleich) .fach-tabelle tr.strich-gelb > td:first-child::after { content: none; }
+body.farbschalter:not(.iserv-vergleich) .iserv-tabelle.fach-tabelle > tbody > tr.strich.strich-gelb > td:first-child { padding-left: 8px; }
+body.farbschalter:not(.zeigt-planung) .fach-tabelle :is(.schrift-einfuehrung, .schrift-ausmusterung, .schrift-grau, .gilt-nicht) {
   color: inherit;
   font-weight: inherit;
 }
-body.uebersicht-markierung:not(.zeigt-planung) .fach-tabelle .durch { text-decoration: none; }
-body.uebersicht-markierung:not(.zeigt-planung) .fach-tabelle tr.strich > td:first-child::before { content: none; }
-body.uebersicht-markierung:not(.zeigt-planung) .fach-tabelle tr.strich.strich-gelb > td:first-child::after { left: 0; }
-body.uebersicht-markierung:not(.zeigt-planung).iserv-vergleich .iserv-tabelle.fach-tabelle > tbody > tr.strich.strich-gelb > td:first-child { padding-left: 8px; }
-body.uebersicht-markierung:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle > tbody > tr:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau) > td,
-body.uebersicht-markierung:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle > tbody > tr > td:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau),
-body.uebersicht-markierung:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle .teilzeile:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau) { background: transparent; }
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr:is(.zeilenschrift-einfuehrung, .zeilenschrift-ausmusterung, .zeilenschrift-grau) > td {
+  color: inherit;
+  font-weight: inherit;
+}
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td,
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td .markierung,
+body.farbschalter:not(.zeigt-planung) .fach-tabelle .durch { text-decoration: none; }
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle .gilt-nicht > input[type="checkbox"] { opacity: 1; }
+body.farbschalter:not(.zeigt-planung) .fach-tabelle tr.strich > td:first-child::before { content: none; }
+body.farbschalter:not(.zeigt-planung) .fach-tabelle tr.strich.strich-gelb > td:first-child::after { left: 0; }
+body.farbschalter:not(.zeigt-planung).iserv-vergleich .iserv-tabelle.fach-tabelle > tbody > tr.strich.strich-gelb > td:first-child { padding-left: 8px; }
+body.farbschalter:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle > tbody > tr:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau) > td,
+body.farbschalter:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle > tbody > tr > td:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau),
+body.farbschalter:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle .teilzeile:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau) { background: transparent; }
 /* Der Antrag an einer Jahreszahl im Zusatz hinter dem Jahrgang: ein Rahmen
    um die Jahreszahl in der Farbe des Status (grau offen, rot abgelehnt), unten
    ein Kasten mit dem Status, oben einer mit der Art (Einführung/Ausmusterung).
