@@ -14,8 +14,13 @@ ausgewählte, vorerst immer das laufende (``stand.schuljahr``).
   eine spätere Wiedereinführung färbt erst, wenn die Ausmusterung davor in
   IServ durch ist. Durchgestrichen ist nur ein Wert, der nach dem Vorjahr
   ausgemustert wurde - er gilt nicht mehr.
-* **Markierung = IServ**, je Wert (helle Hinterlegung, farbiger Strich
-  darunter): blau, was in IServ noch fehlt, rot, was dort noch steht -
+* **Markierung = IServ**, je Wert (helle Hinterlegung, farbiger Strich):
+  blau, was in IServ noch fehlt, rot, was dort noch steht. Der Strich oben
+  betrifft immer die Buchreihe, der unten die Bücherliste des Jahrgangs -
+  einzige Ausnahme sind die Felder einer Buchreihe, die vorübergehend
+  ausgemustert wird: nur unten, denn an der Buchreihe ist nichts zu tun.
+  Die Felder einer Buchreihe, die anzulegen ist (blau), und abweichende
+  Felder (gelb) tragen deshalb nur den Strich oben. Verglichen wird
   je Jahrgang, nicht je Fach: IServ kennt kein Fach je Jahrgang (Entscheidung
   2026-11-06, Modulkopf von :mod:`~buecherlisten.planung.vergleich`). Ein
   Jahrgang fehlt, wenn er in der Bücherliste fehlt (mit „leihbar“; Strich
@@ -274,7 +279,8 @@ class Markierung:
     die Buchreihe schon führt, die Datei sie aber nur mit offener Einführung
     zu diesem Schuljahr plant (der Tooltip sagt das). ``reihe_weg``: die
     Buchreihe geht ganz (wie :attr:`Wert.reihe_weg`) - eine rot markierte
-    Zeile hat dann auch an jedem Feld den Strich oben (:attr:`zeile_striche`).
+    Zeile hat dann an jedem Feld zum Strich unten den oben
+    (:attr:`zeile_striche`).
     ``unbekannt``: die Datei kennt die ISBN nicht („nur in IServ“).
     ``aufgabe``: was an der Bücherliste eines Jahrgangs zu tun ist, für die
     ganze Zeile (:class:`Jahrgangszeile`).
@@ -315,9 +321,13 @@ class Markierung:
     @property
     def zeile_striche(self) -> str:
         """Die Striche an jedem Feld einer ganz markierten Zeile, wie
-        :attr:`Wert.striche`: rot ``oben-unten``, wenn die Buchreihe ganz geht
-        (Entscheidung 2026-11-05), ``oben`` bei „nur in IServ“ - sonst leer
-        (nur unten)."""
+        :attr:`Wert.striche`. Die Felder gehören der Buchreihe, also oben:
+        blau ``oben`` (sie ist anzulegen), rot ``oben`` bei „nur in IServ“
+        und ``oben-unten``, wenn sie ganz geht (auch aus den Bücherlisten
+        heraus). Geht sie nur vorübergehend, bleibt sie an sich, wie sie ist:
+        leer (nur unten, aus den Bücherlisten)."""
+        if self.zeile == EINFUEHRUNG:
+            return "oben"
         if self.zeile != AUSMUSTERUNG:
             return ""
         if self.unbekannt:

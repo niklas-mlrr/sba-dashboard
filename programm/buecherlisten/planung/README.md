@@ -620,8 +620,15 @@ Kaufbuch-Teilzeile blau, die Zeile ohne Hintergrund.
 
 ### Markierung: der Vergleich mit IServ
 
-Helle Hinterlegung des Texts; die Spalten Leihbar und Rücklagen werden nie
-markiert. Aus der Planungsdatei zählen nur genehmigte Anträge
+Helle Hinterlegung des Texts mit einem Strich in der Farbe; die Spalten
+Leihbar und Rücklagen werden nie markiert. **Der Strich oben betrifft immer
+die Buchreihe, der unten die Bücherliste des Jahrgangs** (Entscheidung
+2026-12-18). Einzige Ausnahme: Geht eine Buchreihe nur vorübergehend, haben
+ihre Felder nur den Strich unten - sie ist aus den Bücherlisten zu nehmen, an
+ihr selbst ist nichts zu tun. Geht sie ganz, haben die Felder beide: aus den
+Bücherlisten nehmen, und an sich wäre sie auszumustern (gelöscht wird eine
+Buchreihe in IServ nie, deshalb vergleicht nichts darauf). Aus der
+Planungsdatei zählen nur genehmigte Anträge
 (`entschiedener_stand`, Entscheidung 2026-11-05): eine Ausmusterung nach dem
 Vorjahr gilt erst, wenn sie genehmigt ist, eine Einführung zu diesem Schuljahr
 ebenso; abgelehnte Einführungen gelten nie, ältere Anträge gelten als
@@ -634,7 +641,8 @@ Für jede Buchreihe, in IServ oder in der Datei:
   dahin hatte er beide Striche); hinter dem Titel unmarkiert „nur in IServ“
   (ohne Menü).
 * **Titel, Verlag, Neupreis, Leihgebühr** einzeln: weicht der Wert ab, ist er
-  gelb mit Strich unten; gezeigt wird der der Datei, im Tooltip der aus IServ.
+  gelb mit Strich oben (bis 2026-12-18 unten); gezeigt wird der der Datei, im
+  Tooltip der aus IServ.
   Verglichen wird mit der Buchreihe im Inventar, auch wenn sie in keiner
   Bücherliste steht (Variante B, Entscheidung 2026-11-04).
 
@@ -643,7 +651,7 @@ vorsieht:
 
 * **Soll laufen, gibt es in IServ aber nicht** (keine Buchreihe im Inventar;
   ist das Inventar nicht zu bekommen, gilt sie als neu): jedes Feld blau mit
-  Strich unten, der Jahrgang mit beiden Strichen.
+  Strich oben (bis 2026-12-18 unten), der Jahrgang mit beiden Strichen.
 * **IServ führt sie in den Bücherlisten, sie soll dieses Schuljahr aber in
   keinem Jahrgang laufen** und die Datei kennt sie: jedes Feld rot mit Strich
   unten, dazu oben, wenn sie nicht wieder eingeführt werden soll - keine

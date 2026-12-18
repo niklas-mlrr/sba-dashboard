@@ -8,6 +8,23 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## Striche der IServ-Markierung (2026-12-18) — gebaut
+
+Vorgabe: Der Strich oben betrifft immer die Buchreihe, der unten die
+Bücherliste des Jahrgangs. Geändert hat das zwei Fälle, die bis dahin nur den
+Strich unten trugen: die Felder einer Buchreihe, die in IServ anzulegen ist
+(blau), und Titel, Verlag und Preise, die IServ anders nennt (gelb). Beide
+haben jetzt nur den oben. So bleiben, ausdrücklich entschieden:
+
+- **Buchreihe ausgemustert (ganz):** oben und unten. Sie ist aus den
+  Bücherlisten zu nehmen, und an sich wäre sie auszumustern; gelöscht wird
+  eine Buchreihe in IServ nie, darauf vergleicht nichts.
+- **Buchreihe ausgemustert (vorübergehend):** nur unten, die einzige
+  Ausnahme. An der Buchreihe ist nichts zu tun.
+- **Nur in IServ:** nur oben, auch am Jahrgang (wie seit 2026-11-06).
+
+Regel und Fälle: `buecherlisten/planung/README.md`, Abschnitt „Markierung“.
+
 ## Fächer und Wahlregeln (2026-12-15) — gespeichert und bearbeitbar, Wahlbereiche offen
 
 Vorgabe Niklas: ein Fachblatt in der Planungsdatei mit allen Fächern, auch

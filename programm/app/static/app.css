@@ -702,9 +702,14 @@ td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
 .schrift-grau { color: var(--grau-schrift); }
 .durch { text-decoration: line-through; }
 .markierung { display: inline-block; padding: 0 4px; border-radius: 3px; white-space: nowrap; }
+/* Bei jeder Farbe betrifft der Strich oben (.markierung-oben) die Buchreihe,
+   der unten (ohne Zusatz) die Bücherliste des Jahrgangs - bis auf die Felder
+   einer vorübergehend ausgemusterten Buchreihe, die nur unten haben
+   (buecherlisten/planung/farben.py). */
 .markierung-einfuehrung { background: var(--einfuehrung-grund); box-shadow: inset 0 -2px 0 var(--einfuehrung-strich); }
-/* Blau am Jahrgang (2026-11-04): der Strich unten heißt „in die Bücherliste
-   des Jahrgangs eintragen“, der oben „der Buchreihe den Jahrgang zuweisen“. */
+/* Blau am Jahrgang: der Strich unten heißt „in die Bücherliste des Jahrgangs
+   eintragen“, der oben „der Buchreihe den Jahrgang zuweisen“; an jedem Feld
+   einer Buchreihe, die anzulegen ist, steht nur der oben. */
 .markierung-einfuehrung.markierung-oben { box-shadow: inset 0 2px 0 var(--einfuehrung-strich); }
 .markierung-einfuehrung.markierung-oben-unten {
   box-shadow: inset 0 2px 0 var(--einfuehrung-strich), inset 0 -2px 0 var(--einfuehrung-strich);
@@ -719,6 +724,8 @@ td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
 /* Rot nur oben: jedes Feld einer Zeile „nur in IServ“ (2026-11-05). */
 .markierung-ausmusterung.markierung-oben { box-shadow: inset 0 2px 0 var(--ausmusterung-strich); }
 .markierung-aenderung { background: var(--aenderung-grund); box-shadow: inset 0 -2px 0 var(--aenderung-strich); }
+/* Gelb: Titel, Verlag und Preise gehören der Buchreihe - Strich oben. */
+.markierung-aenderung.markierung-oben { box-shadow: inset 0 2px 0 var(--aenderung-strich); }
 .markierung:is([title], [data-tooltip]), span:is([title], [data-tooltip]) > .markierung { cursor: help; }
 /* So spezifisch wie ".iserv-tabelle > tbody > tr > td" oben, das den Grund
    sonst auf transparent setzt. */

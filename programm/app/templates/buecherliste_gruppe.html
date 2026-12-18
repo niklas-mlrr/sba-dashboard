@@ -298,11 +298,13 @@
   * Schrift = Planung je Wert: ``schrift-einfuehrung`` (blau),
     ``schrift-ausmusterung`` (rot), ``durch`` (nach dem Vorjahr ausgemustert),
     ``schrift-grau`` (nur wegen abgelehnter Einführungen da).
-  * Markierung = IServ je Wert: ``markierung-einfuehrung`` (fehlt in der
-    Bücherliste: Strich unten; an der Buchreihe: ``markierung-oben``; beides:
-    ``markierung-oben-unten``), ``markierung-ausmusterung`` (steht in der
-    Bücherliste noch), ``markierung-aenderung`` (Titel, Verlag, Preise lauten
-    dort anders; „Bisher: <IServ-Wert>“ im Tooltip).
+  * Markierung = IServ je Wert: ``markierung-einfuehrung`` (fehlt in IServ),
+    ``markierung-ausmusterung`` (steht dort noch), ``markierung-aenderung``
+    (Titel, Verlag, Preise lauten dort anders; „Bisher: <IServ-Wert>“ im
+    Tooltip). Der Strich oben (``markierung-oben``) betrifft immer die
+    Buchreihe, der unten (ohne Zusatz) die Bücherliste des Jahrgangs,
+    ``markierung-oben-unten`` beide; nur eine vorübergehend ausgemusterte
+    Buchreihe hat an ihren Feldern bloß den unten.
   * Tooltips nach der Entscheidung vom 2026-11-04 (README in
     buecherlisten/planung/): je Jahrgang ``w.hinweis``, je Feld einer ganz
     markierten Zeile ``zeilenhinweis``, je entschiedener Jahreszahl
@@ -465,9 +467,10 @@
 {#
   Ein Feld, das IServ anders nennt: gelb markiert, im Tooltip „Bisher: “ und
   der Wert aus IServ (Entscheidung 2026-11-04); gezeigt wird der der Datei.
+  Das Feld gehört der Buchreihe: Strich oben.
 #}
 {% macro iserv_feld(iserv, feld, inhalt) -%}
-{%- if feld in iserv %}<span class="markierung markierung-aenderung" title="{{ iserv_wert(iserv, feld, 'Bisher: ') }}">{{ inhalt }}</span>
+{%- if feld in iserv %}<span class="markierung markierung-aenderung markierung-oben" title="{{ iserv_wert(iserv, feld, 'Bisher: ') }}">{{ inhalt }}</span>
 {%- else %}{{ inhalt }}{% endif -%}
 {%- endmacro %}
 {#
@@ -495,10 +498,10 @@
 {%- endmacro %}
 {#
   Ein Feld einer Zeile, deren ISBN nur auf einer Seite steht (``f.zeile``):
-  blau markiert, wenn die Buchreihe in IServ erst angelegt werden muss, rot,
-  wenn nur IServ sie führt - mit dem Tooltip dazu; rot oben und unten, wenn
-  die Buchreihe ganz geht, mit „nur in IServ“ nur oben (``f.zeile_striche``,
-  Entscheidung 2026-11-05). Sonst ``sonst`` - das Feld,
+  blau markiert, wenn die Buchreihe in IServ erst angelegt werden muss (Strich
+  oben), rot, wenn nur IServ sie führt - mit dem Tooltip dazu; rot oben und
+  unten, wenn die Buchreihe ganz geht, mit „nur in IServ“ nur oben, nur unten,
+  wenn sie vorübergehend geht (``f.zeile_striche``). Sonst ``sonst`` - das Feld,
   wie es ohne diese Markierung aussähe.
 #}
 {% macro zeilenfeld(buch, f, inhalt, sonst) -%}

@@ -380,12 +380,14 @@ def test_steht_die_isbn_nur_auf_einer_seite_ist_die_ganze_zeile_markiert():
 def test_ganz_blau_nur_wenn_die_buchreihe_im_inventar_fehlt():
     """Entscheidung 2026-11-04 (Variante B): fehlt die Buchreihe im Inventar,
     ist die Zeile ganz blau und jeder Jahrgang hat beide Striche; gibt es sie,
-    markieren nur die Jahrgänge, was in IServ fehlt."""
+    markieren nur die Jahrgänge, was in IServ fehlt. Die Felder der Zeile
+    haben nur den Strich oben: anzulegen ist die Buchreihe, und oben
+    betrifft immer sie."""
     fehlen = (("Deutsch", 5, True), ("Deutsch", 6, True))
     m = _markierung(_zeile(5), _zeile(6), abweichung=Abweichung(
         ISBN, NUR_EXCEL, eintraege_fehlen=fehlen, buchreihe_fehlt=(5, 6),
         buchreihe_angelegt=False))
-    assert m.zeile == EINFUEHRUNG
+    assert (m.zeile, m.zeile_striche) == (EINFUEHRUNG, "oben")
     assert [w.striche for w in m.werte] == ["oben-unten", "oben-unten"]
     assert m.werte[0].hinweis == ("Buchreihe muss in IServ angelegt werden\n"
                                   "Jahrgang 5 ist der Buchreihe hinzuzufügen\n"
@@ -674,7 +676,9 @@ def test_geht_die_buchreihe_ganz_hat_rot_auch_den_strich_oben():
 
 def test_eine_ganz_rote_zeile_hat_den_strich_oben_nur_wenn_die_buchreihe_ganz_geht():
     """Wie die Jahrgänge: jedes Feld der rot markierten Zeile hat oben einen
-    Strich, wenn die Buchreihe ganz geht - sonst nur unten (vorübergehend)."""
+    Strich, wenn die Buchreihe ganz geht - sonst nur unten (vorübergehend).
+    Das ist die einzige Stelle, an der ein Feld der Buchreihe ohne den Strich
+    oben markiert ist: an ihr selbst ist dann nichts zu tun."""
     weg = (_entschieden(_zeile(5, nach="2025/2026"), ausmusterung="genehmigt"),)
     steht = Abweichung(ISBN, NUR_ISERV, eintraege_nur_iserv=(("Deutsch", 5, True),))
     m = _markierung(*weg, abweichung=steht)

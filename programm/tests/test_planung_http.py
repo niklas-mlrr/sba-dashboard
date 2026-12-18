@@ -755,10 +755,10 @@ def test_fachseite_hat_oben_die_farblegende(seiten: TestClient, abgeglichen: dic
     # Bei IServ blau, dann gelb, dann rot; ganze Felder stehen selbst markiert
     # da, am Jahrgang blau erst Strich oben, dann unten.
     stellen = [legende.index(k) for k in (
-        '<span class="markierung markierung-einfuehrung">Buchreihe anlegen</span>',
+        '<span class="markierung markierung-einfuehrung markierung-oben">Buchreihe anlegen</span>',
         "markierung-oben\">7</span></span> in Buchreihe ergänzen",
         "in Bücherliste eintragen",
-        '<span class="markierung markierung-aenderung">Wert lautet in IServ anders</span>',
+        '<span class="markierung markierung-aenderung markierung-oben">Wert lautet in IServ anders</span>',
         '<span class="markierung markierung-ausmusterung markierung-oben">nur in IServ</span>',
         "aus Bücherliste entfernen",
         '<span class="markierung markierung-ausmusterung markierung-oben-unten">Buchreihe '
@@ -1740,7 +1740,7 @@ def test_ein_anderer_preis_in_iserv_wird_markiert_und_die_datei_gezeigt(
     # Titel, Verlag und Preise vergleicht auch die Fach-Ansicht mit IServ: gelb
     # markiert. Ohne Planungsfarbe steht nur der gelbe Strich vorn (2026-10-31).
     # Der Tooltip nennt den bisherigen Wert (Entscheidung 2026-11-04).
-    assert ('<span class="markierung markierung-aenderung" title="Bisher: 24,00 €">'
+    assert ('<span class="markierung markierung-aenderung markierung-oben" title="Bisher: 24,00 €">'
             '22,50&nbsp;€</span>') in zeile
     assert 'class="aufklappbar strich-gelb"' in zeile.split(">")[0]
     assert "--strich" not in zeile.split(">")[0]
@@ -1820,7 +1820,7 @@ def test_ein_aus_iserv_verschwundenes_buch_fehlt_in_iserv(
     # dem Titel der Buchreihe im Tooltip.
     _korrigiere_deutsch(seiten, abgeglichen["mtime"], titel="Deutschbuch 5 NRW")
     zeile = _zeile_von(seiten.get("/buecherliste/fach/Deutsch").text, DEUTSCH)
-    assert ('<span class="markierung markierung-aenderung" title="Bisher: Deutschbuch 5">'
+    assert ('<span class="markierung markierung-aenderung markierung-oben" title="Bisher: Deutschbuch 5">'
             'Deutschbuch 5 NRW</span>') in zeile
 
 
@@ -1861,7 +1861,7 @@ def test_die_buchreihe_eines_buchs_in_keiner_liste_kommt_aus_dem_inventar(
     zeile = _zeile_von(seiten.get("/buecherliste/fach/Deutsch").text, DEUTSCH)
     assert ('title="Buchreihe muss in IServ angelegt werden\nBuchreihe ist Bücherliste für '
             'Jahrgang 5 hinzuzufügen">5</span>') in zeile
-    assert ('<span class="markierung markierung-einfuehrung" title="Buchreihe muss in IServ '
+    assert ('<span class="markierung markierung-einfuehrung markierung-oben" title="Buchreihe muss in IServ '
             'angelegt werden">Deutschbuch 5</span>') in zeile
 
 
@@ -1890,7 +1890,7 @@ def test_eine_neue_reihe_ohne_buchreihe_im_inventar_ist_ganz_blau(
     # Genehmigt: weil IServ es nicht kennt, ist jedes Feld blau markiert.
     _genehmige(seiten, antwort.json()["mtime"], NEU, "einfuehrung", ("Deutsch", 5))
     zeile = _zeile_von(seiten.get("/buecherliste/fach/Deutsch").text, NEU)
-    blau = ('<span class="markierung markierung-einfuehrung" '
+    blau = ('<span class="markierung markierung-einfuehrung markierung-oben" '
             'title="Buchreihe muss in IServ angelegt werden">')
     assert f"{blau}Neues Deutschbuch</span>" in zeile
     assert f"{blau}<samp>" in zeile
@@ -3172,7 +3172,7 @@ def test_uebersicht_markiert_einen_verlag_wie_die_fachseite(
     _korrigiere_deutsch(seiten, abgeglichen["mtime"], titel="Deutschbuch 5",
                         verlag="Cornelsen Schulverlage", neupreis=22.5)
     zeile = _zeile_von(_haupttabelle(seiten.get("/buecherliste/uebersicht").text), DEUTSCH)
-    assert ('<span class="markierung markierung-aenderung" title="Bisher: Cornelsen">'
+    assert ('<span class="markierung markierung-aenderung markierung-oben" title="Bisher: Cornelsen">'
             "Cornelsen Schulverlage</span>") in zeile
     # Der Hinweis unter dem Titel gehört der Verlags-Seite, wo die Spalte fehlt.
     assert "Verlag in IServ" not in zeile
