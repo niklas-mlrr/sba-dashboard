@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.settings import KENNUNGSDATEI, Einstellungen
 from conftest import TEST_BASIS_URL
-from tests.test_anlegen_http import _anlegen, _anlegen_wie_vorgeschlagen
+from tests.test_anlegen_http import _anlegen_wie_vorgeschlagen
 from tests.test_planung_http import FakeClient, _anmelden
 
 pytestmark = pytest.mark.beide_ablagen
@@ -92,5 +92,5 @@ def test_als_kopie_anlegen_legt_den_neuen_jahresordner_an(seiten: TestClient,
     _anlegen_wie_vorgeschlagen(seiten, "2025/2026", "iserv")
     assert (hauptordner / "2025-2026").is_dir() and not (hauptordner / JAHR).exists()
     assert 'value="kopie" checked' in seiten.get("/buecherliste/fach").text
-    _anlegen(seiten, "2026/2027", "kopie")
+    _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "kopie")
     assert (hauptordner / JAHR / "Planungsbücherliste 2026-2027.xlsx").is_file()

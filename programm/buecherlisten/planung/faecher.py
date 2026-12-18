@@ -500,3 +500,44 @@ def _doppelt_geregelt(lesbar: list[_Lesbar]) -> list[tuple[str, str]]:
                   "in mehreren Wahlregeln: " + ", ".join(f"„{n}“" for n in namen) + ".")
         for (kuerzel, namen), jahrgaenge in je_fall.items()
     ]
+
+
+# ── Pflichtangaben ───────────────────────────────────────────────────────────
+
+
+def ohne_pflichtangaben(angaben: Sequence[Fachangabe], faecher: Iterable[str]) -> list[str]:
+    """Die Fächer aus ``faecher``, denen Fachkürzel oder Kürzel der Leitung fehlt.
+
+    Beides braucht ein Fach, bevor etwas mit ihm geschieht: die Fach-PDF nennt
+    die Leitung, und die Wahlregeln nennen das Fach über sein Kürzel. Ein Fach
+    ohne Zeile auf ``Fächer`` hat beides nicht. Groß- und Kleinschreibung
+    zählt nicht; jedes Fach steht einmal da, in der Schreibweise von ``faecher``.
+    """
+    je_fach = {a.fach.casefold(): a for a in angaben}
+    heraus: dict[str, str] = {}
+    for fach in faecher:
+        angabe = je_fach.get(fach.casefold())
+        if angabe is None or not angabe.kuerzel.strip() or not angabe.fkl_kuerzel.strip():
+            heraus.setdefault(fach.casefold(), fach)
+    return list(heraus.values())
+
+
+def fehlende_pflichtangaben(angaben: Sequence[Fachangabe],
+                            faecher: Iterable[str] | None = None) -> list[str]:
+    """Was an Pflichtangaben fehlt, als Sätze fürs Menü - leer, wenn nichts fehlt.
+
+    Geprüft werden die Fächer aus ``faecher`` (``None``: jedes aus
+    ``angaben``); eines ohne Zeile fehlt mit beiden Kürzeln.
+    """
+    namen = [a.fach for a in angaben] if faecher is None else list(faecher)
+    je_fach = {a.fach.casefold(): a for a in angaben}
+    leer = Fachangabe(fach="")
+    ohne_kuerzel = [f for f in namen if not je_fach.get(f.casefold(), leer).kuerzel.strip()]
+    ohne_leitung = [f for f in namen if not je_fach.get(f.casefold(), leer).fkl_kuerzel.strip()]
+    heraus = []
+    if ohne_kuerzel:
+        heraus.append("Es fehlt das Kürzel bei " + ", ".join(ohne_kuerzel) + ".")
+    if ohne_leitung:
+        heraus.append("Es fehlt das Kürzel der Fachkonferenzleitung bei "
+                      + ", ".join(ohne_leitung) + ".")
+    return heraus

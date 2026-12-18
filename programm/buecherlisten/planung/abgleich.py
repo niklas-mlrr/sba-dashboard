@@ -34,6 +34,7 @@ from .faecher import (
     Wahlregel,
     benenne_isbn_um,
     benenne_kuerzel_um,
+    fehlende_pflichtangaben,
     fehler,
     isbn_schluessel,
 )
@@ -1059,9 +1060,13 @@ def _pruefe_geloeschte(leere: Iterable[Fachzeile], bleiben: set[str],
 def setze_faecher(
     stand: Buchplanung, *, angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
     vorhandene: Iterable[str] = (), jahrgaenge: Sequence[int] | None = None,
-    umbenannt: Iterable[tuple[str, str]] = (),
+    umbenannt: Iterable[tuple[str, str]] = (), pflicht: Iterable[str] = (),
 ) -> Buchplanung:
     """„Fächer bearbeiten“: die Blätter ``Fächer`` und ``Wahlregeln`` als Ganzes.
+
+    ``pflicht`` sind Fächer, die danach Kürzel und Kürzel der
+    Fachkonferenzleitung haben müssen - vor dem Drucken die, die gedruckt
+    werden. Sonst darf beides fehlen, bis etwas mit dem Fach geschieht.
 
     Ein Fach mit Buchreihe bleibt ein Fach, auch wenn seine Zeile fehlt oder
     leer ist; dann steht es nur nicht auf ``Fächer``. Ein Fach ohne Buchreihe
@@ -1083,6 +1088,9 @@ def setze_faecher(
     vorhandene = tuple(vorhandene)
     spalten = tuple(stand.jahrgangsspalten if jahrgaenge is None else jahrgaenge)
     angaben = [_saubere_angabe(a).nur_in(spalten) for a in angaben]
+    fehlt = fehlende_pflichtangaben(angaben, pflicht)
+    if fehlt:
+        raise UngueltigeEingabe(" ".join(fehlt))
     namen = _umbenennungen(stand, umbenannt, vorhandene)
     weg = {alt.casefold() for alt in namen}
     bekannt = {f.casefold(): f for f in (*stand.faecher, *vorhandene) if f.casefold() not in weg}
@@ -1103,10 +1111,12 @@ def setze_faecher(
     bleiben = {a.fach.casefold() for a in angaben}
     leere = tuple(replace(z, fach=namen.get(z.fach, z.fach)) for z in stand.leere_faecher)
     _pruefe_geloeschte(leere, bleiben, vorhandene)
+    iserv = {f.casefold() for f in vorhandene}
     return _ersetzt(
         stand,
-        # Eine leere Zeile eines Fachs mit Buchreihe sagt nichts.
-        fachangaben=tuple(a for a in angaben if not (a.leer and a.fach.casefold() in mit_buch)),
+        # Eine leere Zeile eines Fachs mit Buchreihe (hier oder in IServ) sagt nichts.
+        fachangaben=tuple(a for a in angaben if not (
+            a.leer and (a.fach.casefold() in mit_buch or a.fach.casefold() in iserv))),
         wahlregeln=tuple(regeln),
         leere_faecher=tuple(z for z in leere if z.fach.casefold() in bleiben),
         jahrgangsspalten=tuple(sorted(spalten)),
@@ -1115,15 +1125,25 @@ def setze_faecher(
 
 def setze_fachangabe(
     stand: Buchplanung, *, fach: str, angabe: Fachangabe, regeln: Sequence[Wahlregel],
+    vorhandene: Iterable[str] = (),
 ) -> Buchplanung:
     """„Fach bearbeiten“: die Zeile eines Fachs und die Regeln, die es nennen.
 
     ``regeln`` treten an die Stelle der Regeln, die das bisherige Kürzel des
     Fachs nennen; die übrigen bleiben. Geprüft wird nur, was das Menü zeigt:
     ein Fehler an einer anderen Regel hält dieses Fach nicht auf.
+
+    Das Fach steht in der Datei oder unter ``vorhandene`` (den Fächern aus
+    IServ): ein Fach, das IServ erst nach dem Anlegen bekommen hat, kommt so
+    auf ``Fächer``. Kürzel und Kürzel der Fachkonferenzleitung sind Pflicht -
+    ohne sie geschieht mit dem Fach nichts (``ohne_pflichtangaben``).
     """
-    if fach not in stand.faecher:
+    bekannt = {f.casefold() for f in (*stand.faecher, *vorhandene)}
+    if fach.casefold() not in bekannt:
         raise UngueltigeEingabe(f"„{fach}“ kommt in dieser Datei als Fach nicht vor.")
+    fehlt = fehlende_pflichtangaben([replace(angabe, fach=fach)])
+    if fehlt:
+        raise UngueltigeEingabe(" ".join(fehlt))
     alt = stand.fachangabe(fach)
     neu = _saubere_angabe(angabe, fach=fach).nur_in(stand.jahrgangsspalten)
     umbenannt = _umbenannte_kuerzel(stand.fachangaben, [neu])

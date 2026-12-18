@@ -65,6 +65,15 @@ Jg. 11 mindestens 3 aus Ch, Bi, Inf, Ph“. Entschieden in drei Runden:
   Kürzel und Kürzel der Fachkonferenzleitung sind dort Pflicht, die
   Fachnamen fest. Der **Name der Fachkonferenzleitung fällt weg**, überall:
   das Kürzel reicht (der Druck zeigte ohnehin das Kürzel).
+- Nachtrag 2026-12-18: **auch die Kopie** fragt vor dem Schreiben nach
+  Fächern und Wahlregeln, und auf beiden Wegen kann die Tabelle, was sie in
+  „Fächer bearbeiten“ kann (Fächer und Jahrgänge dazu und weg); die Namen
+  sind nur noch bei Fächern mit Büchern fest. **Fehlen einem Fach Kürzel oder
+  Leitung** - etwa einem, das IServ erst nach dem Anlegen bekommt -, zeigt
+  seine Seite nur „Fach bearbeiten“, und Drucken öffnet erst „Fächer
+  bearbeiten“ („Drucken abbrechen“ bricht ab). Erzwungen wird der Eintrag
+  erst, bevor etwas mit dem Fach geschieht (Planungs-README, „Ein Fach ohne
+  Kürzel oder Fachkonferenzleitung“).
 - Status je Jahrgang: Pflicht, Wahlpflicht (braucht eine Regel; ohne eine
   speichert das Menü nicht), Freiwillig (ohne Regel; heißt individuelle
   Ausleihe - so ist heute die Oberstufe). Eine Auswahl Paket/Individuell je

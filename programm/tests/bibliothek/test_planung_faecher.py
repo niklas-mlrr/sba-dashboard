@@ -2,6 +2,7 @@
 ``Wahlregeln``, ihre Prüfung und die beiden Menüs zum Bearbeiten."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime
 
 import pytest
@@ -453,6 +454,20 @@ def test_ein_neues_kuerzel_aendert_sich_in_den_regeln_mit(stand):
     assert neu.wahlregeln[0].optionen == "Rel, WN"
 
 
+def test_vor_dem_druck_brauchen_die_genannten_faecher_kuerzel_und_leitung(stand):
+    with pytest.raises(UngueltigeEingabe, match="Kürzel der Fachkonferenzleitung bei Religion"):
+        setze_faecher(stand, angaben=_faecher(), regeln=[_RELI_REGEL], pflicht=["Religion"])
+    angaben = [replace(_faecher()[0], fkl_kuerzel="Fkl"), *_faecher()[1:]]
+    neu = setze_faecher(stand, angaben=angaben, regeln=[_RELI_REGEL], pflicht=["Religion"])
+    assert neu.fachangabe("Religion").fkl_kuerzel == "Fkl"
+
+
+def test_eine_leere_zeile_eines_fachs_aus_iserv_kommt_nicht_auf_faecher(stand):
+    neu = setze_faecher(stand, angaben=[*_faecher(), Fachangabe("Physik")],
+                        regeln=[_RELI_REGEL], vorhandene=["Physik"])
+    assert neu.fachangabe("Physik") is None
+
+
 def test_leerzeichen_am_rand_fallen_weg(stand):
     neu = setze_faecher(stand, angaben=[Fachangabe("  Darstellendes   Spiel ", kuerzel=" DS ",
                                                    status=_status(j5=WAHLPFLICHT))],
@@ -473,7 +488,7 @@ def test_ein_fach_ersetzt_nur_die_regeln_die_es_nennen(stand):
         _RELI_REGEL,
         Wahlregel("Andere", "12", "WN", 1),
     ])
-    angabe = Fachangabe("Religion", kuerzel="Re", aufgabenfeld="B",
+    angabe = Fachangabe("Religion", kuerzel="Re", aufgabenfeld="B", fkl_kuerzel="Fkl",
                         status=_alle(WAHLPFLICHT, *range(5, 13)))
     neu = setze_fachangabe(mit, fach="Religion", angabe=angabe,
                            regeln=[Wahlregel("Religion/WuN", "5-12", "Re, WN", 1, 1)])
@@ -484,16 +499,36 @@ def test_ein_fach_ersetzt_nur_die_regeln_die_es_nennen(stand):
 
 
 def test_ein_fach_ohne_zeile_bekommt_eine(stand):
-    angabe = Fachangabe("Religion", kuerzel="Re")
+    angabe = Fachangabe("Religion", kuerzel="Re", fkl_kuerzel="Fkl")
     neu = setze_fachangabe(stand, fach="Religion", angabe=angabe, regeln=[])
     assert neu.fachangaben == (angabe,)
+    physik = Fachangabe("Physik", kuerzel="Ph", fkl_kuerzel="Fkl")
     with pytest.raises(UngueltigeEingabe, match="kommt in dieser Datei als Fach nicht vor"):
-        setze_fachangabe(stand, fach="Physik", angabe=Fachangabe("Physik"), regeln=[])
+        setze_fachangabe(stand, fach="Physik", angabe=physik, regeln=[])
+
+
+def test_ein_fach_nur_aus_iserv_kommt_auf_faecher(stand):
+    """IServ hat das Fach erst nach dem Anlegen bekommen: die Datei kennt es noch nicht."""
+    physik = Fachangabe("Physik", kuerzel="Ph", fkl_kuerzel="Fkl")
+    neu = setze_fachangabe(stand, fach="Physik", angabe=physik, regeln=[],
+                           vorhandene=["Physik"])
+    assert neu.fachangabe("Physik") == physik
+    assert "Physik" in neu.faecher
+
+
+def test_ein_fach_braucht_kuerzel_und_leitung(stand):
+    with pytest.raises(UngueltigeEingabe, match="Es fehlt das Kürzel bei Religion. Es fehlt "
+                                                "das Kürzel der Fachkonferenzleitung bei Religion."):
+        setze_fachangabe(stand, fach="Religion", angabe=Fachangabe("Religion"), regeln=[])
+    with pytest.raises(UngueltigeEingabe, match="^Es fehlt das Kürzel der Fachkonferenz"):
+        setze_fachangabe(stand, fach="Religion", angabe=Fachangabe("Religion", kuerzel="Re"),
+                         regeln=[])
 
 
 def test_ein_fehler_einer_anderen_regel_haelt_das_fach_nicht_auf(stand):
     kaputt = _wie_aus_excel(stand, _faecher(), [Wahlregel("Kaputt", "5-15", "Inf", 1)])
-    religion = Fachangabe("Religion", kuerzel="Re", status=_status(j5=WAHLPFLICHT))
+    religion = Fachangabe("Religion", kuerzel="Re", fkl_kuerzel="Fkl",
+                          status=_status(j5=WAHLPFLICHT))
     neu = setze_fachangabe(kaputt, fach="Religion", angabe=religion,
                            regeln=[Wahlregel("Religion/WuN", "5", "Re, WN", 1)])
     assert [r.name for r in neu.wahlregeln] == ["Kaputt", "Religion/WuN"]
@@ -505,7 +540,8 @@ def test_ein_fehler_einer_anderen_regel_haelt_das_fach_nicht_auf(stand):
 
 def test_ein_widerspruch_am_eigenen_fach_haelt_es_auf(stand):
     with pytest.raises(UngueltigeEingabe, match="Religion ist in Jahrgang 6–11 Wahlpflicht"):
-        setze_fachangabe(stand, fach="Religion", angabe=_faecher()[0],
+        setze_fachangabe(stand, fach="Religion",
+                         angabe=replace(_faecher()[0], fkl_kuerzel="Fkl"),
                          regeln=[Wahlregel("Religion/WuN", "5", "Re, WN", 1)])
 
 
@@ -513,7 +549,7 @@ def test_das_kuerzel_eines_fachs_aendert_sich_in_seinen_regeln_mit(stand):
     mit = setze_faecher(stand, angaben=_faecher(),
                         regeln=[Wahlregel("Religion/WuN", "5-11", "Re, WN", 1, 1)])
     neu = setze_fachangabe(mit, fach="Religion",
-                           angabe=Fachangabe("Religion", kuerzel="Rel",
+                           angabe=Fachangabe("Religion", kuerzel="Rel", fkl_kuerzel="Fkl",
                                              status=mit.fachangaben[0].status),
                            regeln=mit.wahlregeln)
     assert neu.wahlregeln[0].optionen == "Rel, WN"

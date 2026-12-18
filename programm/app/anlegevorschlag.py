@@ -1,4 +1,4 @@
-"""Fächer und Wahlregeln beim Anlegen aus IServ - was vorbelegt wird.
+"""Fächer und Wahlregeln beim Anlegen - was vorbelegt wird.
 
 Legt das Menü „Planungsdatei anlegen“ die Datei aus den Bücherlisten an
 (Weg 2 und 3), kommen nach der Frage nach Fach und Jahrgang die Blätter
@@ -11,6 +11,11 @@ Listen (:func:`~app.faecheransicht.vorschlag_aus_iserv`), mit den Fächern je
 Jahrgang, die die Auswahl Fach × Jahrgang ergeben hat. Kürzel, Aufgabenfeld
 und das Kürzel der Fachkonferenzleitung kommen aus der Datei des Vorjahrs,
 wenn es sie gibt. Die Spalten sind die Jahrgänge, für die IServ eine Liste hat.
+Im Menü kommen Fächer und Jahrgänge dazu oder weg wie in „Fächer
+bearbeiten“; nur ein Fach mit Büchern bleibt (:func:`faecher_mit_buch`).
+
+Beim Anlegen als Kopie zeigt derselbe Schritt die Blätter des Vorjahrs
+(:func:`kopiekontext`).
 
 **Wahlregeln**: je Wahlbereich einer Paketliste eine. In IServ wählt man je
 Wahlbereich genau eine Option; was das für die Fächer heißt, hängt an den
@@ -43,12 +48,17 @@ from buecherlisten.planung import (
     Fachangabe,
     buecher_der_regeln,
 )
-from buecherlisten.planung.faecher import isbn_schluessel, jahrgangsbereich
+from buecherlisten.planung.faecher import (
+    fehlende_pflichtangaben,
+    isbn_schluessel,
+    jahrgangsbereich,
+)
 
 from .buecherlisten import Bereich, Buch, Liste
 from .faecheransicht import (
     FaecherVon,
     _faecher_der_option,
+    faecherkontext,
     ordne_zeilen,
     statusauswahl,
     vorschlag_aus_iserv,
@@ -70,6 +80,18 @@ class Regelvorschlag:
     jahrgaenge: tuple[int, ...]
     optionen: tuple[tuple[Teil, ...], ...]
     anzahl: int
+
+
+def faecher_mit_buch(stand: Buchplanung) -> list[str]:
+    """Die Fächer der neuen Datei mit Büchern - die bleiben, wie sie heißen."""
+    leer = {z.fach.casefold() for z in stand.leere_faecher}
+    return [fach for fach in stand.faecher if fach != OHNE_FACH and fach.casefold() not in leer]
+
+
+def kopiekontext(stand: Buchplanung) -> dict[str, Any]:
+    """Der Schritt „Fächer und Wahlregeln“ beim Anlegen als Kopie: die Blätter
+    des Vorjahrs, wie „Fächer bearbeiten“ sie zeigte, und ohne Vorschlag aus IServ."""
+    return {**faecherkontext(stand), "vorschlag": {}, "offen": []}
 
 
 def faecher_aus_datei(stand: Buchplanung) -> FaecherVon:
@@ -189,6 +211,7 @@ def anlegekontext(listen: Sequence[Liste], stand: Buchplanung,
                          if liste.jahrgang in MOEGLICHE_JAHRGAENGE})
     je_fach = {name.casefold(): werte for name, werte in status.items()}
     alt = {a.fach.casefold(): a for a in (vorjahr.fachangaben if vorjahr else ())}
+    mit_buch = {fach.casefold() for fach in faecher_mit_buch(stand)}
     zeilen: list[dict[str, Any]] = []
     for fach in _faecher_des_vorschlags(stand, status):
         vorher = alt.get(fach.casefold())
@@ -198,7 +221,7 @@ def anlegekontext(listen: Sequence[Liste], stand: Buchplanung,
             "fkl_kuerzel": vorher.fkl_kuerzel if vorher else "",
             "status": {j: s for j, s in je_fach.get(fach.casefold(), {}).items()
                        if j in jahrgaenge},
-            "bemerkung": "", "gesperrt": True,
+            "bemerkung": "", "gesperrt": fach.casefold() in mit_buch,
         })
     kuerzel = {z["fach"].casefold(): z["kuerzel"] for z in zeilen if z["kuerzel"]}
     vorschlaege, offen = regeln_aus_iserv(listen, faecher_von)
@@ -219,21 +242,17 @@ def anlegekontext(listen: Sequence[Liste], stand: Buchplanung,
     }
 
 
-def fehlende_angaben(erwartet: Sequence[str], angaben: Sequence[Fachangabe]) -> list[str]:
+def fehlende_angaben(mit_buch: Sequence[str], angaben: Sequence[Fachangabe]) -> list[str]:
     """Was beim Anlegen noch fehlt: jedes Fach mit Kürzel und Kürzel der Leitung.
 
-    Das Menü schickt genau die vorgeschlagenen Fächer (``erwartet``), denn die
-    Namen sind dort fest. Aufgabenfeld, Status und Bemerkung dürfen leer sein.
+    ``mit_buch`` sind die Fächer der neuen Datei mit Büchern: sie lassen sich
+    im Menü weder umbenennen noch entfernen und müssen dastehen. Fächer
+    dazu und weg nimmt das Menü wie „Fächer bearbeiten“. Aufgabenfeld, Status
+    und Bemerkung dürfen leer sein.
     """
     heraus = []
-    if sorted(a.fach.casefold() for a in angaben) != sorted(f.casefold() for f in erwartet):
-        heraus.append("Die Fächer passen nicht mehr zu den geholten Bücherlisten. Bitte das "
+    genannt = {a.fach.casefold() for a in angaben}
+    if any(fach.casefold() not in genannt for fach in mit_buch):
+        heraus.append("Die Fächer passen nicht mehr zu den Büchern der neuen Datei. Bitte das "
                       "Anlegen noch einmal beginnen.")
-    ohne_kuerzel = [a.fach for a in angaben if not a.kuerzel.strip()]
-    if ohne_kuerzel:
-        heraus.append("Es fehlt das Kürzel bei " + ", ".join(ohne_kuerzel) + ".")
-    ohne_leitung = [a.fach for a in angaben if not a.fkl_kuerzel.strip()]
-    if ohne_leitung:
-        heraus.append("Es fehlt das Kürzel der Fachkonferenzleitung bei "
-                      + ", ".join(ohne_leitung) + ".")
-    return heraus
+    return heraus + fehlende_pflichtangaben(angaben)

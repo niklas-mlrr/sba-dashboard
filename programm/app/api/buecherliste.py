@@ -85,7 +85,12 @@ from ..buecherlisten import (
     vergleiche_mit_iserv,
 )
 from ..druckauftrag import AUSWAHLFELD, Druckauftrag, Hinweis, waehle_druckgruppen
-from ..faecheransicht import fachkontext, faecherkontext, zuordnungen_aus
+from ..faecheransicht import (
+    fachkontext,
+    faecherkontext,
+    unvollstaendige_faecher,
+    zuordnungen_aus,
+)
 from ..planungsansicht import leerer_kontext, planungskontext
 from ..planungsdruck import fach_tabellen, verlag_tabellen
 from ..schuljahr import Auswahl, Schuljahr, kurzname
@@ -630,7 +635,16 @@ async def _pdf(request: Request, ansicht: Ansicht,
     # Fachkonferenzleitung und Aufgabenfeld aus dem Blatt „Fächer“, die
     # Website nur noch für die Lücken (``zuordnungen_aus``).
     datei = _planung_zum_druck(request, str(daten.schuljahr_id)) if ansicht == "fach" else None
-    zuordnungen = zuordnungen_aus(datei if isinstance(datei, Buchplanung) else None)
+    stand = datei if isinstance(datei, Buchplanung) else None
+    unvollstaendig = unvollstaendige_faecher(stand, gruppen)
+    if unvollstaendig:
+        # Die Seiten öffnen dann erst „Fach bearbeiten“ bzw. „Fächer
+        # bearbeiten“; das hier fängt alte Links ab.
+        return _hinweis(request, "Angaben fehlen",
+                        f"Für {', '.join(unvollstaendig)} fehlen Fachkürzel oder Kürzel der "
+                        "Fachkonferenzleitung. Bitte zuerst unter „Fächer bearbeiten“ "
+                        "eintragen.", 409)
+    zuordnungen = zuordnungen_aus(stand)
     try:
         pdf = await run_in_threadpool(
             lambda: _erzeuge_pdf(client, daten, auftrag, gruppen, modus, zuordnungen))
@@ -773,6 +787,8 @@ def uebersicht(request: Request, ansicht: str) -> Response:
     druck_quellen = None
     druck_offen: dict[str, int] = {}
     druck_stand_offen: list[str] = []
+    # Fächer ohne Kürzel oder Leitung: vor dem Druck erst „Fächer bearbeiten“.
+    druck_faecher_zuerst: list[str] = []
     if ansicht == "fach":
         # Mit IServ-Stand stehen die Fächer aus IServ zur Wahl, ohne die der
         # Datei (druckmenue.js blendet je nach Häkchen um) - so viele, wie die
@@ -785,6 +801,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
                                key=str.casefold)
         druck_offen = _offene_antraege(stand, druck_quellen["planung"])
         druck_stand_offen = _stand_offen(stand)
+        druck_faecher_zuerst = unvollstaendige_faecher(stand, druck_gruppen)
     elif ansicht == "verlag":
         # Wie beim Fach (Vorgabe vom 2026-12-12): mit IServ-Stand die Verlage
         # aus IServ, ohne die der Datei.
@@ -815,6 +832,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         "druck_quellen": druck_quellen,
         "druck_offen": druck_offen,
         "druck_stand_offen": druck_stand_offen,
+        "druck_faecher_zuerst": druck_faecher_zuerst,
         # Für „Fächer bearbeiten“: die Fächer aus IServ gibt es schon, und
         # keines davon lässt sich umbenennen oder löschen.
         "iserv_faecher": iserv_faecher,
@@ -867,7 +885,8 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
         return _seite(request, "buecherliste_gruppe.html", {
             **werte, "titel": liste.titel, "liste": liste, "fehlend": fehlend,
         })
-    gruppen = aus_datei(vergleich) if vergleich and aus_datei else gruppierung(daten)
+    iserv_gruppen = gruppierung(daten)
+    gruppen = aus_datei(vergleich) if vergleich and aus_datei else iserv_gruppen
     gefunden = finde_gruppe(gruppen, name)
     if gefunden is None:
         return _hinweis(request, "Nicht gefunden",
@@ -882,6 +901,16 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
         werte["vorschlaege"] = [buch for buch in planung["buecher"]
                                 if buch["isbn"] not in vorhanden and name not in buch["faecher"]]
         werte["druck_offen"] = _offene_antraege(stand, (gefunden.name,))
-        werte["fachangaben"] = fachkontext(stand, gefunden.name, _iserv_listen(daten))
+        fachangaben = fachkontext(stand, gefunden.name, _iserv_listen(daten))
+        # Ein Fach, das IServ erst nach dem Anlegen bekommen hat, darf in der
+        # Datei noch fehlen: „Fach bearbeiten“ trägt es auf „Fächer“ ein.
+        fachangaben["vorhandene"] = [g.name for g in iserv_gruppen
+                                     if g.name.casefold() == gefunden.name.casefold()]
+        # Ohne Kürzel oder Leitung zeigt die Seite nur „Fach bearbeiten“.
+        fachangaben["sperre"] = bool(unvollstaendige_faecher(stand, [gefunden.name]))
+        if fachangaben["sperre"]:
+            werte["druck_sperre"] = ("Drucken braucht Fachkürzel und Kürzel der "
+                                     "Fachkonferenzleitung")
+        werte["fachangaben"] = fachangaben
     return _seite(request, "buecherliste_gruppe.html",
                   {**werte, "titel": gefunden.name, "gruppe": gefunden})

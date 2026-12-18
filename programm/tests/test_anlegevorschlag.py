@@ -117,7 +117,8 @@ def test_der_kontext_nimmt_die_kuerzel_des_vorjahrs_und_die_faecher_der_datei():
     zeilen = {z["fach"]: z for z in kontext["zeilen"]}
     # Wie in „Fächer bearbeiten“: nach Aufgabenfeld, ohne Aufgabenfeld dahinter.
     assert list(zeilen) == ["Religion", "Deutsch", "Erdkunde", "Werte und Normen"]
-    assert all(z["gesperrt"] for z in zeilen.values())
+    # Ein Fach mit Büchern bleibt; „Werte und Normen“ kennt IServ nur als Option.
+    assert {f for f, z in zeilen.items() if z["gesperrt"]} == {"Religion", "Deutsch", "Erdkunde"}
     assert zeilen["Deutsch"]["status"] == {5: "Pflicht"}
     assert zeilen["Erdkunde"]["status"] == {6: "Freiwillig"}
     assert (zeilen["Religion"]["kuerzel"], zeilen["Religion"]["aufgabenfeld"],
@@ -137,4 +138,7 @@ def test_beim_anlegen_braucht_jedes_fach_beide_kuerzel():
         "Es fehlt das Kürzel bei Kunst.",
         "Es fehlt das Kürzel der Fachkonferenzleitung bei Kunst, Musik."]
     assert fehlende_angaben(["Deutsch"], angaben[:1]) == []
+    # Ein Fach ohne Bücher darf dazukommen, mit beiden Kürzeln.
+    sport = Fachangabe("Sport", kuerzel="Sp", fkl_kuerzel="Bsp")
+    assert fehlende_angaben(["Deutsch"], [angaben[0], sport]) == []
     assert "noch einmal beginnen" in fehlende_angaben(["Deutsch", "Sport"], angaben[:1])[0]

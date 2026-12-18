@@ -3004,8 +3004,22 @@ def _pdf_text(antwort: object) -> str:
                     for seite in PdfReader(io.BytesIO(antwort.content)).pages)
 
 
+def _mit_kuerzeln(seiten: TestClient, *faecher: str) -> None:
+    """Die ``faecher`` mit Kürzel und Kürzel der Leitung - ohne wird nicht gedruckt."""
+    antwort = seiten.post("/api/buchplanung/faecher", json={
+        "schuljahr": "2026/2027", "mtime": _seiten_mtime(seiten), "regeln": [],
+        "faecher": [{"fach": fach, "kuerzel": fach[:2], "fkl_kuerzel": "Bsp"} for fach in faecher],
+        "vorhandene": _ISERV_FAECHER,
+    })
+    assert antwort.status_code == 200, antwort.text
+
+
 def test_das_pdf_eines_neuen_fachs(seiten: TestClient, abgeglichen: dict) -> None:
     _fach_neu(seiten, "Kunst")
+    # Ohne Kürzel und Leitung wird nicht gedruckt.
+    ohne = seiten.get("/buecherliste/fach/Kunst/pdf")
+    assert ohne.status_code == 409 and "Für Kunst fehlen" in ohne.text
+    _mit_kuerzeln(seiten, *_ISERV_FAECHER, "Kunst")
     # Aus der Planungsdatei: ein eigener Satz, die Tabellen leer.
     text = _pdf_text(seiten.get("/buecherliste/fach/Kunst/pdf"))
     assert "Für das Fach Kunst sind im Schuljahr 26/27 derzeit keine Buchreihen " \
@@ -3357,16 +3371,72 @@ def test_fach_bearbeiten_aendert_ein_fach_und_seine_regeln(
     # Nur die Regeln, die Religion nennen.
     assert 'value="Religion/WuN"' in menue and 'value="Deutsch"' not in menue
 
-    antwort = seiten.post("/api/buchplanung/fach/angaben", json={
+    koerper = {
         "schuljahr": "2026/2027", "mtime": antwort.json()["mtime"], "fach": "Religion",
         "angabe": {"kuerzel": "Rel", "aufgabenfeld": "B", "status": _jg("Wahlpflicht", 5, 11)},
         "regeln": [{**_RELI_REGEL, "jahrgaenge": "5-11"}],
-    })
+    }
+    # „Fach bearbeiten“ speichert nur mit Kürzel und Kürzel der Leitung.
+    ohne = seiten.post("/api/buchplanung/fach/angaben", json=koerper)
+    assert ohne.status_code == 400
+    assert ohne.json()["fehler"] == "Es fehlt das Kürzel der Fachkonferenzleitung bei Religion."
+    koerper["angabe"]["fkl_kuerzel"] = "Bsp"
+    antwort = seiten.post("/api/buchplanung/fach/angaben", json=koerper)
     assert antwort.status_code == 200, antwort.text
     stand = lies_datei(_datei(einstellungen))
     assert stand.fachangabe("Religion").kuerzel == "Rel"
     assert [(r.name, r.jahrgaenge, r.optionen) for r in stand.wahlregeln] == [
         ("Religion/WuN", "5-11", "Rel, WN"), ("Deutsch", "5-10", "De")]
+
+
+def test_ohne_kuerzel_zeigt_die_fachseite_nur_fach_bearbeiten(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    """Ein Fach ohne Kürzel oder Leitung - etwa eines, das IServ erst nach dem
+    Anlegen bekommen hat: seine Seite öffnet gleich „Fach bearbeiten“, Abbrechen
+    führt zurück zur Übersicht, gedruckt wird nicht (Vorgabe vom 2026-12-18)."""
+    seite = seiten.get("/buecherliste/fach/Latein").text
+    menue = seite.split('<dialog id="fachangaben-menue"')[1].split(">")[0]
+    assert "data-sperre" in menue and 'data-zurueck="/buecherliste/fach"' in menue
+    assert """data-vorhandene='["Latein"]'""" in menue
+    assert "Für Latein fehlen noch Angaben." in seite
+    knopf = seite.split('id="druck-oeffnen"')[1].split(">")[0]
+    assert "disabled" in knopf
+
+    antwort = seiten.post("/api/buchplanung/fach/angaben", json={
+        "schuljahr": "2026/2027", "mtime": _seiten_mtime(seiten), "fach": "Latein",
+        "angabe": {"kuerzel": "La", "fkl_kuerzel": "Bsp"}, "regeln": [],
+        "vorhandene": ["Latein"],
+    })
+    assert antwort.status_code == 200, antwort.text
+    assert lies_datei(_datei(einstellungen)).fachangabe("Latein").fkl_kuerzel == "Bsp"
+    seite = seiten.get("/buecherliste/fach/Latein").text
+    assert "data-sperre" not in seite.split('<dialog id="fachangaben-menue"')[1].split(">")[0]
+
+
+def test_vor_dem_druck_aller_faecher_erst_faecher_bearbeiten(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    """Fehlen Fächern Kürzel oder Leitung, öffnet der Druckknopf der Übersicht
+    erst „Fächer bearbeiten“; gespeichert wird dann nur mit beidem."""
+    seite = seiten.get("/buecherliste/fach").text
+    knopf = seite.split('id="druck-oeffnen"')[1].split(">")[0]
+    zuerst = json.loads(knopf.split("data-faecher-zuerst='")[1].split("'")[0])
+    assert set(_ISERV_FAECHER) <= set(zuerst)
+    # Jedes Fach aus IServ steht im Menü, auch ohne Zeile auf „Fächer“.
+    menue = seite.split('id="faecher-menue"')[1].split("</tbody>")[0]
+    assert all(f'data-bisher="{fach}"' in menue for fach in zuerst)
+    assert "data-druck-hinweis hidden" in seite
+
+    ohne = seiten.post("/api/buchplanung/faecher", json={
+        "schuljahr": "2026/2027", "mtime": _seiten_mtime(seiten), "regeln": [],
+        "faecher": [{"fach": "Deutsch", "kuerzel": "De"}], "vorhandene": _ISERV_FAECHER,
+        "pflicht": zuerst,
+    })
+    assert ohne.status_code == 400 and "Es fehlt das Kürzel bei" in ohne.json()["fehler"]
+    _mit_kuerzeln(seiten, *zuerst)
+    knopf = seiten.get("/buecherliste/fach").text.split('id="druck-oeffnen"')[1].split(">")[0]
+    assert "data-faecher-zuerst" not in knopf
 
 
 def test_ohne_planungsdatei_ist_faecher_bearbeiten_gesperrt(seiten: TestClient) -> None:

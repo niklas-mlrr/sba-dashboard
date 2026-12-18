@@ -230,7 +230,9 @@ async def api_abgleich(request: Request, anfrage: AbgleichAnfrage) -> JSONRespon
 async def api_anlegen(request: Request, anfrage: AnlegenAnfrage) -> JSONResponse:
     """Legt die Planungsdatei eines Schuljahrs an (Vorgabe vom 2026-12-04).
 
-    * ``kopie`` schreibt sofort.
+    * ``kopie`` antwortet zuerst mit Fächern und Wahlregeln des Vorjahrs
+      (``faecher``, ``vorschlag``, ohne ``token``); geschrieben wird mit der
+      Anfrage, die ``faecher`` und ``regeln`` bringt.
     * ``iserv``/``iserv_vorjahr`` holen die Bücherlisten samt Rückblick aus
       IServ und antworten mit einem ``token`` und ``auswahl``: den Büchern,
       die nach Fach und Jahrgang fragen. Ist sie leer, steht der nächste
@@ -244,8 +246,16 @@ async def api_anlegen(request: Request, anfrage: AnlegenAnfrage) -> JSONResponse
     einstellungen = aktuelle_einstellungen(request)
     domaene.pruefe_ohne_datei(einstellungen, anfrage.schuljahr)
     if anfrage.weg == WEG_KOPIE:
+        if anfrage.faecher is None:
+            kontext = await run_in_threadpool(lambda: domaene.faecher_zur_kopie(
+                einstellungen, anfrage.schuljahr,
+                abgelehnte_mitnehmen=anfrage.abgelehnte_mitnehmen))
+            return JSONResponse({"ok": True, **_anlegeschritt(kontext, kopie=True)})
+        kopie_angaben = [_fachangabe(f) for f in anfrage.faecher]
         stand = await run_in_threadpool(lambda: domaene.lege_als_kopie_an(
-            einstellungen, anfrage.schuljahr, abgelehnte_mitnehmen=anfrage.abgelehnte_mitnehmen))
+            einstellungen, anfrage.schuljahr, abgelehnte_mitnehmen=anfrage.abgelehnte_mitnehmen,
+            angaben=kopie_angaben, regeln=_wahlregeln(anfrage.regeln),
+            jahrgaenge=anfrage.jahrgaenge))
         return _antwort(stand)
 
     vorschauen = zustand(request).anlegen
@@ -265,7 +275,7 @@ async def api_anlegen(request: Request, anfrage: AnlegenAnfrage) -> JSONResponse
         angaben = [_fachangabe(f) for f in anfrage.faecher]
         regeln = _wahlregeln(anfrage.regeln)
         stand = await run_in_threadpool(lambda: domaene.lege_aus_iserv_an(
-            einstellungen, gehalten, auswahl, angaben, regeln))
+            einstellungen, gehalten, auswahl, angaben, regeln, anfrage.jahrgaenge))
         vorschauen.clear()
         return _antwort(stand)
 
@@ -299,11 +309,11 @@ async def api_anlegen(request: Request, anfrage: AnlegenAnfrage) -> JSONResponse
     return JSONResponse(antwort)
 
 
-def _anlegeschritt(kontext: dict[str, Any]) -> dict[str, Any]:
+def _anlegeschritt(kontext: dict[str, Any], kopie: bool = False) -> dict[str, Any]:
     """Der Schritt „Fächer und Wahlregeln“ des Anlegens: ``faecher`` das HTML,
     das das Menü einsetzt, ``vorschlag`` dasselbe als Daten."""
     html = vorlagen.env.get_template("_faechermenue.html").module.anlegeschritt(  # type: ignore[attr-defined]
-        kontext)
+        kontext, kopie)
     return {"faecher": str(html), "vorschlag": {
         schluessel: kontext[schluessel] for schluessel in ("jahrgaenge", "zeilen", "regeln", "offen")}}
 
@@ -427,7 +437,7 @@ def api_faecher(request: Request, anfrage: FaecherAnfrage) -> JSONResponse:
         angaben=[_fachangabe(f) for f in anfrage.faecher], regeln=_wahlregeln(anfrage.regeln),
         vorhandene=anfrage.vorhandene, jahrgaenge=anfrage.jahrgaenge,
         umbenannt=[(f.bisher, f.fach) for f in anfrage.faecher if f.bisher],
-        mtime=anfrage.mtime,
+        pflicht=anfrage.pflicht, mtime=anfrage.mtime,
     )
     return _antwort(stand)
 
@@ -438,7 +448,7 @@ def api_fachangabe(request: Request, anfrage: FachangabeAnfrage) -> JSONResponse
     stand = domaene.schreibe_fachangabe(
         aktuelle_einstellungen(request), schuljahr=anfrage.schuljahr, fach=anfrage.fach,
         angabe=_fachangabe(anfrage.angabe), regeln=_wahlregeln(anfrage.regeln),
-        mtime=anfrage.mtime,
+        vorhandene=anfrage.vorhandene, mtime=anfrage.mtime,
     )
     return _antwort(stand)
 

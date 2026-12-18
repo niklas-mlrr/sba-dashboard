@@ -881,23 +881,23 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
 
   // ── Planungsdatei anlegen (Vorgabe vom 2026-12-04) ─────────────────────────
   //
-  // Der erste Klick schickt den Weg; die Kopie ist damit angelegt. Aus IServ
-  // kommt ein ``token`` zurück, und es geht in bis zu zwei Schritten weiter:
+  // Der erste Klick schickt den Weg. Die Kopie bekommt gleich Fächer und
+  // Wahlregeln des Vorjahrs (Schritt 2). Aus IServ kommt ein ``token``
+  // zurück, und es geht in bis zu zwei Schritten weiter:
   //   1. fragt der Server nach Fach und Jahrgang (``auswahl``): je Buch eine
   //      Tabelle, Fächer in den Zeilen, Jahrgänge in den Spalten, vorbelegt
   //      mit der Vorauswahl. „Weiter“ schickt die Häkchen.
   //   2. Fächer und Wahlregeln (``faecher``, das HTML aus _faechermenue.html,
-  //      ``anlegeschritt``) - gebaut wie „Fächer bearbeiten“, darum trägt das
-  //      Menü dann auch dessen Klasse. „Anlegen“ schickt Auswahl, Fächer und
-  //      Regeln; erst das schreibt.
+  //      ``anlegeschritt``) - gebaut wie „Fächer bearbeiten“ und genauso zu
+  //      bedienen, darum trägt das Menü dann auch dessen Klasse. „Anlegen“
+  //      schickt Auswahl, Fächer, Jahrgänge und Regeln; erst das schreibt.
   // Wird das Menü geschlossen, beginnt das Anlegen beim nächsten Öffnen neu.
 
   function setzeAnlegeknopf(dialog, text) {
     dialog.querySelector('[data-planung="anlegen"]').textContent = text;
   }
   function passeAnlegeknopfAn(dialog) {
-    const weg = dialog.querySelector('input[name="anlegen-weg"]:checked');
-    setzeAnlegeknopf(dialog, weg && weg.value !== "kopie" ? "Weiter" : "Anlegen");
+    setzeAnlegeknopf(dialog, "Weiter");
   }
 
   function zeigeFaecherschritt(dialog, html) {
@@ -947,9 +947,11 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (ereignis.target.name === "anlegen-weg") passeAnlegeknopfAn(ereignis.target.closest("dialog"));
   });
 
-  function anlegefaecher(dialog) {
-    return Array.from(dialog.querySelectorAll("[data-anlegen-faecher] tbody [data-faecher-zeile]"),
-      (zeile) => fachangabe(zeile));
+  // Die Fächer des Schritts, wie „Fächer bearbeiten“ sie einsammelt: eine
+  // Zeile ohne jede Eintragung zählt nicht.
+  function anlegefaecher(dialog, jahrgaenge) {
+    return Array.from(dialog.querySelectorAll("[data-anlegen-faecher] tbody[data-faecher] [data-faecher-zeile]"),
+      (zeile) => fachangabe(zeile, jahrgaenge)).filter(hatEintrag);
   }
 
   function zeigeAuswahl(dialog, buecher) {
@@ -1006,7 +1008,9 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   }
 
   function setzeAnlegenZurueck(dialog) {
-    for (const schluessel of ["token", "weg", "schritt", "auswahl"]) delete dialog.dataset[schluessel];
+    for (const schluessel of ["token", "weg", "schritt", "auswahl", "abgelehnte"]) {
+      delete dialog.dataset[schluessel];
+    }
     dialog.querySelector("[data-anlegen-tabellen]").replaceChildren();
     const faecher = dialog.querySelector("[data-anlegen-faecher]");
     faecher.replaceChildren();
@@ -1020,9 +1024,16 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   async function legeAn(dialog) {
     const koerper = { schuljahr: dialog.dataset.schuljahr };
     if (dialog.dataset.schritt === "faecher") {
+      const jahrgaenge = jahrgaengeDerKoepfe(dialog);
+      if (typeof jahrgaenge === "string") {
+        meldeImMenue(dialog, jahrgaenge);
+        return;
+      }
       Object.assign(koerper, { weg: dialog.dataset.weg, token: dialog.dataset.token,
+                               abgelehnte_mitnehmen: dialog.dataset.abgelehnte === "1",
                                auswahl: JSON.parse(dialog.dataset.auswahl || "{}"),
-                               faecher: anlegefaecher(dialog), regeln: wahlregeln(dialog) });
+                               faecher: anlegefaecher(dialog, jahrgaenge), jahrgaenge: jahrgaenge,
+                               regeln: wahlregeln(dialog) });
     } else if (dialog.dataset.token) {
       Object.assign(koerper, { weg: dialog.dataset.weg, token: dialog.dataset.token,
                                auswahl: gewaehlt(dialog) });
@@ -1038,8 +1049,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       });
     }
     meldeImMenue(dialog, "");
-    const schleier = verschleiere(dialog, koerper.weg === "kopie" || koerper.faecher
-      ? "Wird angelegt…" : koerper.token ? "Wird vorbereitet…" : "Wird aus IServ geholt…");
+    const schleier = verschleiere(dialog, koerper.faecher ? "Wird angelegt…"
+      : koerper.token || koerper.weg === "kopie" ? "Wird vorbereitet…" : "Wird aus IServ geholt…");
     let antwort;
     let daten;
     try {
@@ -1061,9 +1072,10 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       meldeImMenue(dialog, daten.fehler || "Das Anlegen ist fehlgeschlagen.");
       return;
     }
-    if (daten.token) {
-      dialog.dataset.token = daten.token;
+    if (daten.token || daten.faecher !== undefined) {
+      if (daten.token) dialog.dataset.token = daten.token;
       dialog.dataset.weg = koerper.weg;
+      if (koerper.abgelehnte_mitnehmen) dialog.dataset.abgelehnte = "1";
       if (daten.faecher === undefined) {
         zeigeAuswahl(dialog, daten.auswahl);
         setzeAnlegeknopf(dialog, "Weiter");
@@ -1957,18 +1969,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     // „Liste bestätigen“ und „Bestätigung zurückziehen“ im Kopf einer Fachliste.
     if (art === "menue-oeffnen") {
       const dialog = document.getElementById(knopf.dataset.menue);
-      if (!dialog) return;
-      meldeImMenue(dialog, "");
-      const datum = dialog.querySelector('[data-planung-feld="datum"]');
-      if (datum) datum.value = heute();
-      dialog.showModal();
-      // Erst jetzt messen: in einem geschlossenen <dialog> hat nichts eine Höhe.
-      if (dialog.classList.contains("faecher-modal")) richteFaecherEin(dialog);
-      // Das erste sichtbare Feld - ein verstecktes (etwa im Kopf einer
-      // Jahrgangsspalte) nähme den Fokus nicht an.
-      const erstes = Array.from(dialog.querySelectorAll("input"))
-        .find((feld) => feld.type !== "hidden" && feld.offsetParent !== null);
-      if (erstes) erstes.focus();
+      if (dialog) oeffneMenue(dialog);
       return;
     }
     if (art === "bestaetigen" || art === "zurueckziehen") {
@@ -2049,16 +2050,52 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   for (const id of ["faecher-menue", "fachangaben-menue"]) {
     const dialog = document.getElementById(id);
     if (!dialog) continue;
-    const koerper = dialog.querySelector(".modal-body");
-    let ursprung = koerper.cloneNode(true);
+    let ursprung = dialog.querySelector(".modal-body").cloneNode(true);
     dialog.addEventListener("close", () => {
       const neu = ursprung.cloneNode(true);
-      koerper.replaceWith(neu);
+      dialog.querySelector(".modal-body").replaceWith(neu);
       ursprung = neu.cloneNode(true);
       const info = dialog.querySelector("[data-faecher-info]");
       if (info) info.hidden = true;
+      if (dialog.dataset.druck !== undefined) {
+        delete dialog.dataset.druck;
+        dialog.querySelector('.modal-footer [data-planung="abbrechen"]').textContent = "Abbrechen";
+      }
+      // Ein Fach ohne Kürzel oder Leitung: ohne Speichern zurück zur Übersicht.
+      if (dialog.hasAttribute("data-sperre")) window.location.href = dialog.dataset.zurueck;
     });
   }
+
+  function oeffneMenue(dialog) {
+    meldeImMenue(dialog, "");
+    const datum = dialog.querySelector('[data-planung-feld="datum"]');
+    if (datum) datum.value = heute();
+    dialog.showModal();
+    // Erst jetzt messen: in einem geschlossenen <dialog> hat nichts eine Höhe.
+    if (dialog.classList.contains("faecher-modal")) richteFaecherEin(dialog);
+    // Das erste sichtbare Feld - ein verstecktes (etwa im Kopf einer
+    // Jahrgangsspalte) nähme den Fokus nicht an.
+    const erstes = Array.from(dialog.querySelectorAll("input"))
+      .find((feld) => feld.type !== "hidden" && feld.offsetParent !== null);
+    if (erstes) erstes.focus();
+  }
+
+  // Drucken auf der Fach-Übersicht, solange Fächern Kürzel oder Leitung
+  // fehlen: erst „Fächer bearbeiten“, mit den Fächern im Hinweis; „Abbrechen“
+  // heißt dann „Drucken abbrechen“ (druckmenue.js schickt das Ereignis).
+  function oeffneVorDemDruck(faecher) {
+    const dialog = document.getElementById("faecher-menue");
+    if (!dialog) return;
+    dialog.dataset.druck = JSON.stringify(faecher);
+    const hinweis = dialog.querySelector("[data-druck-hinweis]");
+    hinweis.querySelector("[data-druck-faecher]").textContent = faecher.join(", ");
+    hinweis.hidden = false;
+    dialog.querySelector('.modal-footer [data-planung="abbrechen"]').textContent = "Drucken abbrechen";
+    oeffneMenue(dialog);
+  }
+  document.addEventListener("sba:faecher-vor-dem-druck", (ereignis) => {
+    oeffneVorDemDruck(ereignis.detail.faecher);
+  });
 
   function neueZeile(knopf) {
     const dialog = knopf.closest("dialog");
@@ -2415,18 +2452,30 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     const faecher = [];
     for (const zeile of dialog.querySelectorAll("tbody [data-faecher-zeile]")) {
       const angabe = fachangabe(zeile, jahrgaenge);
-      const leer = !Object.values(angabe).some((wert) =>
-        typeof wert === "object" ? Object.keys(wert).length > 0 : Boolean(wert));
-      if (leer) continue;
+      if (!hatEintrag(angabe)) continue;
       // Unter welchem Namen das Fach beim Öffnen dastand: so erkennt der
       // Server eine Umbenennung (leer bei einer neuen Zeile).
       angabe.bisher = zeile.dataset.bisher || "";
       faecher.push(angabe);
     }
+    // Vor dem Drucken müssen die genannten Fächer danach vollständig sein;
+    // dann lädt die Seite mit ``drucken`` und öffnet das Druckmenü (druckmenue.js).
+    const druck = dialog.dataset.druck ? JSON.parse(dialog.dataset.druck) : null;
     sende("/api/buchplanung/faecher", {
       faecher: faecher, regeln: wahlregeln(dialog), jahrgaenge: jahrgaenge,
       vorhandene: JSON.parse(dialog.dataset.vorhandene || "[]"),
-    }, dialog);
+      pflicht: druck || [],
+    }, dialog, undefined, druck ? () => {
+      const adresse = new URL(window.location.href);
+      adresse.searchParams.set("drucken", "1");
+      return adresse.toString();
+    } : undefined);
+  }
+
+  // Steht in einer Fachzeile irgendetwas? Ohne zählt sie nicht.
+  function hatEintrag(angabe) {
+    return Object.values(angabe).some((wert) =>
+      typeof wert === "object" ? Object.keys(wert).length > 0 : Boolean(wert));
   }
 
   function speichereFachangaben(dialog) {
@@ -2434,6 +2483,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       fach: dialog.dataset.fach,
       angabe: fachangabe(dialog.querySelector("[data-faecher-zeile]")),
       regeln: wahlregeln(dialog),
+      vorhandene: JSON.parse(dialog.dataset.vorhandene || "[]"),
     }, dialog);
   }
 
@@ -2516,6 +2566,13 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     ereignis.preventDefault();
     oeffne(zeile);
   });
+
+  // Fehlen einem Fach Kürzel oder Leitung, zeigt seine Seite nur „Fach
+  // bearbeiten“: das Menü geht mit der Seite auf und schließt nur mit
+  // Speichern oder zurück zur Übersicht. Erst hier am Ende, weil das Messen
+  // der Spalten (``textbreite``) weiter oben Angelegtes braucht.
+  const gesperrtesFach = document.querySelector("#fachangaben-menue[data-sperre]");
+  if (gesperrtesFach) oeffneMenue(gesperrtesFach);
 })();
 
 // Das Häkchen „IServ-Vergleich“ in der Farblegende der Fach-Ansicht schaltet

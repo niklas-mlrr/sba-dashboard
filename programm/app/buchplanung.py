@@ -80,7 +80,7 @@ from buecherlisten.planung import (
 from buecherlisten.planung.laden import AusleiheClient
 
 from .ablage import Datei, buchplanung_datei
-from .anlegevorschlag import anlegekontext, fehlende_angaben
+from .anlegevorschlag import anlegekontext, faecher_mit_buch, fehlende_angaben, kopiekontext
 from .buecherlisten import Liste, lade_buecherlisten
 from .excel import (
     Dateizustand,
@@ -231,8 +231,8 @@ def _neue_datei(einstellungen: Einstellungen, stand: Buchplanung) -> Stand:
     return Stand(planung=stand, datei=datei, zustand=datei.zustand())
 
 
-def lege_als_kopie_an(einstellungen: Einstellungen, schuljahr: str, *,
-                      abgelehnte_mitnehmen: bool, heute: date | None = None) -> Stand:
+def _kopie(einstellungen: Einstellungen, schuljahr: str, *, abgelehnte_mitnehmen: bool,
+           heute: date) -> Buchplanung:
     """Weg 1: die Datei des Vorjahrs, ohne was vor zwei Jahren ganz ausgemustert wurde."""
     try:
         vorjahr = vorjahr_kennung(schuljahr)
@@ -243,9 +243,43 @@ def lege_als_kopie_an(einstellungen: Einstellungen, schuljahr: str, *,
         raise UngueltigeAenderung(
             f"Für das Vorjahr {vorjahr} gibt es keine Planungsdatei, die sich kopieren ließe."
         )
-    return _neue_datei(einstellungen, kopiere_vorjahr(
-        alt.planung, schuljahr=schuljahr, abgelehnte_mitnehmen=abgelehnte_mitnehmen,
-        heute=heute or date.today()))
+    return kopiere_vorjahr(alt.planung, schuljahr=schuljahr,
+                           abgelehnte_mitnehmen=abgelehnte_mitnehmen, heute=heute)
+
+
+def faecher_zur_kopie(einstellungen: Einstellungen, schuljahr: str, *,
+                      abgelehnte_mitnehmen: bool) -> dict[str, Any]:
+    """Weg 1, erster Teil: Fächer und Wahlregeln des Vorjahrs zum Bestätigen.
+
+    Geschrieben wird noch nichts. Die Kopie entsteht beim zweiten Teil neu aus
+    der Datei des Vorjahrs - sie ist ein Lesen, kein Abruf aus IServ, und muss
+    darum nicht zwischen den Anfragen gehalten werden.
+    """
+    return kopiekontext(_kopie(einstellungen, schuljahr,
+                               abgelehnte_mitnehmen=abgelehnte_mitnehmen, heute=date.today()))
+
+
+def lege_als_kopie_an(einstellungen: Einstellungen, schuljahr: str, *,
+                      abgelehnte_mitnehmen: bool, angaben: Sequence[Fachangabe],
+                      regeln: Sequence[Wahlregel], jahrgaenge: Sequence[int] | None = None,
+                      heute: date | None = None) -> Stand:
+    """Weg 1, zweiter Teil: die Kopie mit den bestätigten Fächern und Wahlregeln."""
+    stand = _kopie(einstellungen, schuljahr, abgelehnte_mitnehmen=abgelehnte_mitnehmen,
+                   heute=heute or date.today())
+    return _neue_datei(einstellungen, _mit_faechern(stand, angaben, regeln, jahrgaenge))
+
+
+def _mit_faechern(stand: Buchplanung, angaben: Sequence[Fachangabe],
+                  regeln: Sequence[Wahlregel], jahrgaenge: Sequence[int] | None) -> Buchplanung:
+    """Die neue Datei mit den Fächern und Regeln aus dem Menü - geprüft wie in
+    „Fächer bearbeiten“, und jedes Fach mit Kürzel und Kürzel der Leitung."""
+    fehlt = fehlende_angaben(faecher_mit_buch(stand), angaben)
+    if fehlt:
+        raise UngueltigeAenderung(" ".join(fehlt))
+    try:
+        return setze_faecher(stand, angaben=angaben, regeln=regeln, jahrgaenge=jahrgaenge)
+    except UngueltigeEingabe as exc:
+        raise UngueltigeAenderung(str(exc)) from exc
 
 
 @dataclass(frozen=True)
@@ -359,24 +393,19 @@ def faecher_zum_anlegen(vorschau: Vorschau,
 def lege_aus_iserv_an(einstellungen: Einstellungen, vorschau: Vorschau,
                       auswahl: Mapping[str, Sequence[tuple[str, int]]],
                       angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
+                      jahrgaenge: Sequence[int] | None = None,
                       heute: date | None = None) -> Stand:
     """Weg 2 und 3, dritter Teil: mit Auswahl, Fächern und Wahlregeln schreiben.
 
-    Jedes vorgeschlagene Fach braucht sein Kürzel und das der
-    Fachkonferenzleitung; Fächer und Regeln müssen zusammen stimmen wie in
-    „Fächer bearbeiten“ (``setze_faecher``). Sonst wird nichts geschrieben.
+    Jedes Fach braucht sein Kürzel und das der Fachkonferenzleitung; Fächer
+    und Regeln müssen zusammen stimmen wie in „Fächer bearbeiten“
+    (``setze_faecher``). ``jahrgaenge`` sind die Spalten, wie das Menü sie
+    zeigt; ohne die Jahrgänge der Listen. Sonst wird nichts geschrieben.
     """
     stand = _geplant(vorschau, auswahl, heute or date.today())
-    kontext = anlegekontext(vorschau.listen, stand, vorschau.vorjahresplanung)
-    fehlt = fehlende_angaben([zeile["fach"] for zeile in kontext["zeilen"]], angaben)
-    if fehlt:
-        raise UngueltigeAenderung(" ".join(fehlt))
-    try:
-        stand = setze_faecher(stand, angaben=angaben, regeln=regeln,
-                              jahrgaenge=kontext["jahrgaenge"])
-    except UngueltigeEingabe as exc:
-        raise UngueltigeAenderung(str(exc)) from exc
-    return _neue_datei(einstellungen, stand)
+    if jahrgaenge is None:
+        jahrgaenge = anlegekontext(vorschau.listen, stand, vorschau.vorjahresplanung)["jahrgaenge"]
+    return _neue_datei(einstellungen, _mit_faechern(stand, angaben, regeln, jahrgaenge))
 
 
 @dataclass(frozen=True)
@@ -621,26 +650,30 @@ def schreibe_faecher(
     einstellungen: Einstellungen, *, schuljahr: str, angaben: Sequence[Fachangabe],
     regeln: Sequence[Wahlregel], vorhandene: Sequence[str] = (),
     jahrgaenge: Sequence[int] | None = None, umbenannt: Sequence[tuple[str, str]] = (),
-    mtime: float | None,
+    pflicht: Sequence[str] = (), mtime: float | None,
 ) -> Stand:
     """„Fächer bearbeiten“ in der Fach-Übersicht: beide Blätter als Ganzes.
 
     Geprüft wird die ganze Datei (``mtime``): das Menü zeigt jedes Fach und
     jede Regel, und was inzwischen jemand anderes eingetragen hat, wäre sonst
     überschrieben. ``umbenannt``: (alter Name, neuer Name) je umbenanntes Fach.
+    ``pflicht``: Fächer, die Kürzel und Kürzel der Leitung brauchen (vor dem Druck).
     """
     return _aendere(einstellungen, schuljahr, mtime, lambda stand: setze_faecher(
         stand, angaben=angaben, regeln=regeln, vorhandene=vorhandene, jahrgaenge=jahrgaenge,
-        umbenannt=umbenannt))
+        umbenannt=umbenannt, pflicht=pflicht))
 
 
 def schreibe_fachangabe(
     einstellungen: Einstellungen, *, schuljahr: str, fach: str, angabe: Fachangabe,
-    regeln: Sequence[Wahlregel], mtime: float | None,
+    regeln: Sequence[Wahlregel], vorhandene: Sequence[str] = (), mtime: float | None,
 ) -> Stand:
-    """„Fach bearbeiten“ auf der Fach-Seite: die Zeile des Fachs und seine Regeln."""
+    """„Fach bearbeiten“ auf der Fach-Seite: die Zeile des Fachs und seine Regeln.
+
+    ``vorhandene``: die Fächer aus IServ - eines davon darf in der Datei noch fehlen.
+    """
     return _aendere(einstellungen, schuljahr, mtime, lambda stand: setze_fachangabe(
-        stand, fach=fach, angabe=angabe, regeln=regeln))
+        stand, fach=fach, angabe=angabe, regeln=regeln, vorhandene=vorhandene))
 
 
 def schreibe_antrag(

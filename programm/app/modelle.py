@@ -136,12 +136,14 @@ class SchuljahrAnfrage(BaseModel):
 class AnlegenAnfrage(BaseModel):
     """``POST /api/buchplanung/anlegen`` - eine neue Planungsdatei (Vorgabe vom 2026-12-04).
 
-    ``weg`` ist ``kopie``, ``iserv`` oder ``iserv_vorjahr``. Bei den beiden
-    Wegen aus IServ kommt beim ersten Mal ein ``token`` zurück, dazu die
-    Frage nach Fach und Jahrgang, wenn ein Buch sie braucht; die nächste
-    Anfrage bringt ``token`` und ``auswahl`` (ISBN -> [[Fach, Jahrgang], ...])
-    und bekommt Fächer und Wahlregeln zum Ausfüllen. Die letzte bringt
-    dazu ``faecher`` und ``regeln`` - erst sie schreibt.
+    ``weg`` ist ``kopie``, ``iserv`` oder ``iserv_vorjahr``. Die Kopie
+    bekommt beim ersten Mal Fächer und Wahlregeln des Vorjahrs zum
+    Bestätigen. Bei den beiden Wegen aus IServ kommt beim ersten Mal ein
+    ``token`` zurück, dazu die Frage nach Fach und Jahrgang, wenn ein Buch
+    sie braucht; die nächste Anfrage bringt ``token`` und ``auswahl`` (ISBN ->
+    [[Fach, Jahrgang], ...]) und bekommt Fächer und Wahlregeln zum
+    Ausfüllen. Auf jedem Weg schreibt erst die Anfrage, die ``faecher`` und
+    ``regeln`` bringt, dazu ``jahrgaenge``: die Spalten, wie das Menü sie zeigt.
     """
 
     schuljahr: NichtLeer
@@ -151,6 +153,7 @@ class AnlegenAnfrage(BaseModel):
     auswahl: dict[str, list[tuple[str, int]]] | None = None
     faecher: list[FachangabeEingabe] | None = None
     regeln: list[WahlregelEingabe] = []
+    jahrgaenge: list[int] | None = None
 
 
 class _BuchplanungAnfrage(BaseModel):
@@ -365,21 +368,30 @@ class FaecherAnfrage(_BuchplanungAnfrage):
     neues Fach darf keines davon anders geschrieben sein, und keines davon
     lässt sich umbenennen oder löschen. ``jahrgaenge`` sind
     die Spalten, wie das Menü sie zeigt - bearbeitet, gelöscht, hinzugefügt;
-    ohne bleiben sie, wie sie sind.
+    ohne bleiben sie, wie sie sind. ``pflicht`` sind Fächer, die danach
+    Kürzel und Kürzel der Fachkonferenzleitung haben müssen: vor dem Drucken
+    die, denen es fehlt.
     """
 
     faecher: list[FachangabeEingabe] = []
     regeln: list[WahlregelEingabe] = []
     vorhandene: list[str] = []
     jahrgaenge: list[int] | None = None
+    pflicht: list[str] = []
 
 
 class FachangabeAnfrage(_BuchplanungAnfrage):
-    """``POST /api/buchplanung/fach/angaben`` - „Fach bearbeiten“: ein Fach und seine Regeln."""
+    """``POST /api/buchplanung/fach/angaben`` - „Fach bearbeiten“: ein Fach und seine Regeln.
+
+    Kürzel und Kürzel der Fachkonferenzleitung sind hier Pflicht.
+    ``vorhandene`` sind die Fächer aus IServ: eines davon darf in der Datei
+    noch fehlen und kommt so auf ``Fächer``.
+    """
 
     fach: NichtLeer
     angabe: FachangabeEingabe
     regeln: list[WahlregelEingabe] = []
+    vorhandene: list[str] = []
 
 
 class RuecklageAnfrage(_BuchplanungAnfrage):

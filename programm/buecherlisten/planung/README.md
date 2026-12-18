@@ -150,14 +150,22 @@ Für 2. und 3. gilt:
 * **Fächer und Wahlregeln** (Vorgabe vom 2026-12-16, `app/anlegevorschlag.py`):
   nach der Frage nach Fach und Jahrgang zeigt das Menü beide Blätter wie
   „Fächer bearbeiten“, vorbelegt aus den Listen (siehe „Fächer und
-  Wahlregeln“, „Beim Anlegen aus IServ“). Erst „Anlegen“ schreibt die
-  Datei, und nur mit Kürzel und Kürzel der Fachkonferenzleitung für jedes
-  Fach und ohne Fehler an Fächern und Regeln.
+  Wahlregeln“, „Beim Anlegen aus IServ“).
 
-Angelegt wird nie über eine vorhandene Datei. Die Kopie schreibt der erste
-Klick. Aus IServ hält der Server das Geholte, bis Auswahl, Fächer und Regeln
-kommen (`app.state.anlegen`, eine Vorschau je Anwendung); geholt wird jede
-Liste einmal, auch wenn Rückblick und Wahlbereiche sie beide lesen.
+**Auf jedem Weg** (Vorgabe vom 2026-12-18) kommen zuletzt die Fächer und
+Wahlregeln zum Bestätigen - bei der Kopie die des Vorjahrs, sonst die aus
+IServ. Damit stellt man ein, welche Fächer in welchem Jahrgang unterrichtet
+werden. Die Tabelle kann, was sie in „Fächer bearbeiten“ kann: Fächer und
+Jahrgangsspalten kommen dazu oder weg, sortiert wird per Klick; nur ein Fach
+mit Büchern bleibt und behält seinen Namen. Erst „Anlegen“ schreibt die
+Datei, und nur mit Kürzel und Kürzel der Fachkonferenzleitung für jedes Fach
+und ohne Fehler an Fächern und Regeln.
+
+Angelegt wird nie über eine vorhandene Datei. Die Kopie entsteht beim
+Bestätigen neu aus der Datei des Vorjahrs; aus IServ hält der Server das
+Geholte, bis Auswahl, Fächer und Regeln kommen (`app.state.anlegen`, eine
+Vorschau je Anwendung); geholt wird jede Liste einmal, auch wenn Rückblick
+und Wahlbereiche sie beide lesen.
 
 ## Welche Bücher in der Datei stehen
 
@@ -1137,6 +1145,31 @@ kommt (`gruppen_nach_fach_aus_datei` in `app/buecherlisten.py`); ein erst
 künftig eingeführtes Buch steht dort mit „(ab …)“. Das PDF bleibt beim Stand
 aus IServ.
 
+## Ein Fach ohne Kürzel oder Fachkonferenzleitung
+
+Vorgabe vom 2026-12-18. Ein Fach braucht Fachkürzel und Kürzel der
+Fachkonferenzleitung, **bevor etwas mit ihm geschieht** - nicht schon, wenn
+es entsteht. Das betrifft vor allem ein Fach, das IServ erst nach dem Anlegen
+der Datei bekommt: die Datei kennt es noch nicht, die Fach-Übersicht zeigt es
+aus IServ (`unvollstaendige_faecher` in `app/faecheransicht.py`,
+`ohne_pflichtangaben` in `faecher.py`).
+
+* **Seite des Fachs:** sie öffnet gleich „Fach bearbeiten“, und das Menü
+  bleibt offen. Weder Buchreihen noch Bestätigung noch Drucken sind
+  erreichbar. „Speichern“ geht nur mit beiden Kürzeln und ohne Fehler an
+  Fach und Regeln; „Abbrechen“ führt zurück zur Übersicht. Ein Fach nur aus
+  IServ kommt dabei auf `Fächer`.
+* **Drucken auf der Fach-Übersicht:** fehlen einem Fach der Auswahl Kürzel
+  oder Leitung, öffnet der Druckknopf erst „Fächer bearbeiten“. Ein Hinweis
+  nennt die Fächer; „Abbrechen“ heißt dort „Drucken abbrechen“ und bricht den
+  Druck ab. „Speichern“ geht nur, wenn diese Fächer danach vollständig sind
+  (`pflicht`), dann öffnet sich das Druckmenü.
+* **Der Server** druckt ein solches Fach nicht (409) - das fängt alte Links
+  ab. „Fächer bearbeiten“ zeigt jedes Fach aus IServ als Zeile, auch ohne
+  Eintrag auf `Fächer`; eine leere Zeile davon wird nicht gespeichert.
+
+Ohne Planungsdatei gilt nichts davon: dort gibt es nichts einzutragen.
+
 ## Ein Fach hinzufügen
 
 Ein neues Fach kommt in „Fächer bearbeiten“ als neue Zeile dazu (siehe
@@ -1329,14 +1362,14 @@ Die Schulwebsite wird seit 2026-12-15 nicht mehr gefragt.
 kommen nach der Frage nach Fach und Jahrgang beide Blätter, vorbelegt:
 
 - **Fächer**: jedes Fach der neuen Datei und jedes, das IServ nur als Titel
-  einer Option kennt. Die Namen sind fest; Fächer kommen erst danach in
-  „Fächer bearbeiten“ dazu oder weg. Der Status je Jahrgang wie bei „Aus
-  IServ vorbelegen“, mit den Fächern, die die Auswahl Fach × Jahrgang dem
-  Buch im Jahrgang gegeben hat. Kürzel, Aufgabenfeld und Kürzel der Leitung
-  aus der Datei des Vorjahrs, wenn es sie gibt. Die Spalten sind die
-  Jahrgänge, für die IServ eine Liste hat. **Pflicht** sind Kürzel und
-  Kürzel der Fachkonferenzleitung; Aufgabenfeld, Status und Bemerkung dürfen
-  leer bleiben.
+  einer Option kennt. Ein Fach mit Büchern bleibt und behält seinen Namen;
+  andere kommen dazu oder weg wie in „Fächer bearbeiten“. Der Status je
+  Jahrgang wie bei „Aus IServ vorbelegen“, mit den Fächern, die die Auswahl
+  Fach × Jahrgang dem Buch im Jahrgang gegeben hat. Kürzel, Aufgabenfeld und
+  Kürzel der Leitung aus der Datei des Vorjahrs, wenn es sie gibt. Die
+  Spalten sind zuerst die Jahrgänge, für die IServ eine Liste hat. **Pflicht**
+  sind Kürzel und Kürzel der Fachkonferenzleitung; Aufgabenfeld, Status und
+  Bemerkung dürfen leer bleiben.
 - **Wahlregeln**: je Wahlbereich einer Paketliste eine. In IServ wählt man
   je Wahlbereich genau eine Option. Daraus wird:
 

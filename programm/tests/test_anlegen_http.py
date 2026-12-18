@@ -45,17 +45,17 @@ def ausgefuellt(vorschlag: dict) -> list[dict]:
             for nummer, zeile in enumerate(vorschlag["zeilen"])]
 
 
-def _anlegen_wie_vorgeschlagen(seiten: TestClient, schuljahr: str, weg: str) -> dict:
+def _anlegen_wie_vorgeschlagen(seiten: TestClient, schuljahr: str, weg: str, **mehr) -> dict:
     """Anlegen; fragt der Server nach Fach und Jahrgang, gilt die Vorauswahl, und
     Fächer und Regeln wie vorgeschlagen, mit erfundenen Kürzeln."""
-    antwort = _anlegen(seiten, schuljahr, weg)
-    if "token" not in antwort:
-        return antwort
-    auswahl = {b["isbn"]: b["vorauswahl"] for b in antwort["auswahl"]}
-    if "vorschlag" not in antwort:
-        antwort = _anlegen(seiten, schuljahr, weg, token=antwort["token"], auswahl=auswahl)
-    return _anlegen(seiten, schuljahr, weg, token=antwort["token"], auswahl=auswahl,
-                    faecher=ausgefuellt(antwort["vorschlag"]),
+    antwort = _anlegen(seiten, schuljahr, weg, **mehr)
+    koerper = dict(mehr)
+    if "token" in antwort:
+        auswahl = {b["isbn"]: b["vorauswahl"] for b in antwort["auswahl"]}
+        koerper.update(token=antwort["token"], auswahl=auswahl)
+        if "vorschlag" not in antwort:
+            antwort = _anlegen(seiten, schuljahr, weg, **koerper)
+    return _anlegen(seiten, schuljahr, weg, **koerper, faecher=ausgefuellt(antwort["vorschlag"]),
                     regeln=antwort["vorschlag"]["regeln"])
 
 
@@ -405,7 +405,8 @@ def test_die_kopie_der_vorjahresdatei(seiten: TestClient, einstellungen: Einstel
     menue = seiten.get("/buecherliste/fach").text
     assert 'value="kopie" checked' in menue
 
-    antwort = _anlegen(seiten, "2027/2028", "kopie", abgelehnte_mitnehmen=False)
+    antwort = _anlegen_wie_vorgeschlagen(seiten, "2027/2028", "kopie",
+                                         abgelehnte_mitnehmen=False)
     assert antwort["planung"]["schuljahr"] == "2027/2028"
     # Nach 2025/2026 ganz ausgemustert: schon im Vorjahr weg, also nicht dabei.
     assert ALT not in {b["isbn"] for b in antwort["planung"]["buecher"]}
@@ -452,3 +453,67 @@ def test_alles_unter_buecherlisten_nimmt_das_ausgewaehlte_schuljahr(
         assert seiten.get(pfad).status_code == 200, pfad
     assert geholt == {"2025/2026"}
     assert pdf_jahre == ["2025/2026"] * 3
+
+
+def test_die_kopie_fragt_erst_nach_faechern_und_wahlregeln(
+    seiten: TestClient, einstellungen: Einstellungen,
+) -> None:
+    """Auch die Kopie schreibt erst mit bestätigten Fächern (Vorgabe vom 2026-12-18).
+
+    Wie in „Fächer bearbeiten“ kommen Fächer und Jahrgänge dazu oder weg;
+    jedes Fach braucht Kürzel und Kürzel der Fachkonferenzleitung.
+    """
+    _anlegen_wie_vorgeschlagen(seiten, "2026/2027", "iserv")
+    _waehle(seiten, "2027/2028")
+    schritt = _anlegen(seiten, "2027/2028", "kopie")
+    pfad = einstellungen.buchplanung_pfad("2027/2028")
+    assert "token" not in schritt and (pfad is None or not pfad.is_file())
+    assert "Planungsdatei des Vorjahrs" in schritt["faecher"]
+    assert 'data-planung="jahrgaenge-bearbeiten"' in schritt["faecher"]
+    assert 'data-vorlage="faecher-neue-zeile"' in schritt["faecher"]
+    vorschlag = schritt["vorschlag"]
+    # Die Kürzel des Vorjahrs sind schon da.
+    assert vorschlag["zeilen"] and all(z["kuerzel"] and z["fkl_kuerzel"]
+                                       for z in vorschlag["zeilen"])
+    koerper = {"schuljahr": "2027/2028", "weg": "kopie", "regeln": vorschlag["regeln"]}
+
+    neu = {"fach": "Informatik", "kuerzel": "Inf", "fkl_kuerzel": "", "status": {"11": "Freiwillig"}}
+    ohne = seiten.post("/api/buchplanung/anlegen", json={
+        **koerper, "faecher": [*vorschlag["zeilen"], neu], "jahrgaenge": [5, 6, 11]})
+    assert ohne.status_code == 400
+    assert ohne.json()["fehler"] == "Es fehlt das Kürzel der Fachkonferenzleitung bei Informatik."
+
+    antwort = _anlegen(seiten, **koerper, jahrgaenge=[5, 6, 11],
+                       faecher=[*vorschlag["zeilen"], {**neu, "fkl_kuerzel": "Bsp"}])
+    assert antwort["planung"]["schuljahr"] == "2027/2028"
+    assert pfad is not None or einstellungen.buchplanung_pfad("2027/2028") is not None
+    seite = seiten.get("/buecherliste/fach").text
+    assert 'value="Informatik"' in seite and 'value="Inf"' in seite
+
+
+def test_beim_anlegen_aus_iserv_kommen_faecher_dazu(
+    seiten: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ein Fach ohne Bücher kommt dazu, eines, das IServ nur als Option kennt, fällt weg."""
+    _mit_paketlisten(monkeypatch, {"title": "Religion", "options": [
+        _option("Religion", RELI, "Religion"), {"title": "Werte und Normen", "items": []}]})
+    schritt = _anlegen(seiten, "2026/2027", "iserv")
+    vorschlag = schritt["vorschlag"]
+    gesperrt = {z["fach"] for z in vorschlag["zeilen"] if z["gesperrt"]}
+    assert "Werte und Normen" not in gesperrt and "Deutsch" in gesperrt
+    faecher = [{**z, "kuerzel": z["fach"][:2], "fkl_kuerzel": "Bsp"}
+               for z in vorschlag["zeilen"] if z["fach"] != "Werte und Normen"]
+    faecher.append({"fach": "Sport", "kuerzel": "Sp", "fkl_kuerzel": "Bsp",
+                    "status": {"5": "Pflicht"}})
+    koerper = {"token": schritt["token"], "auswahl": {}, "jahrgaenge": [5]}
+    # Ein Fach mit Büchern lässt sich nicht weglassen.
+    weg = seiten.post("/api/buchplanung/anlegen", json={
+        "schuljahr": "2026/2027", "weg": "iserv", **koerper,
+        "faecher": [f for f in faecher if f["fach"] != "Deutsch"], "regeln": []})
+    assert weg.status_code == 400 and "passen nicht mehr" in weg.json()["fehler"]
+    regeln = [{"name": "Religion", "jahrgaenge": "5", "optionen": "Re", "mindestens": 1,
+               "hoechstens": 1}]
+    antwort = _anlegen(seiten, "2026/2027", "iserv", **koerper, faecher=faecher, regeln=regeln)
+    assert antwort["planung"]["schuljahr"] == "2026/2027"
+    seite = seiten.get("/buecherliste/fach").text
+    assert 'value="Sport"' in seite and 'value="Werte und Normen"' not in seite

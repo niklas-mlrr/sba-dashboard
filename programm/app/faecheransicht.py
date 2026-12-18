@@ -38,7 +38,13 @@ from buecherlisten.planung import (
     buecher_der_regeln,
     regeln_des_fachs,
 )
-from buecherlisten.planung.faecher import STATUS_KURZ, fehler, hinweise, isbn_schluessel
+from buecherlisten.planung.faecher import (
+    STATUS_KURZ,
+    fehler,
+    hinweise,
+    isbn_schluessel,
+    ohne_pflichtangaben,
+)
 
 from .buecherlisten import Buch, Liste, Option
 
@@ -156,8 +162,9 @@ def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = (),
                    iserv_faecher: Iterable[str] = ()) -> dict[str, Any]:
     """Alles für die beiden Menüs; ohne Datei nur der Vorschlag.
 
-    ``zeilen`` sind die Fächer auf ``Fächer`` und jedes Fach der Datei, das
-    dort noch fehlt - leer, zum Ausfüllen -, geordnet wie :func:`ordne_zeilen`.
+    ``zeilen`` sind die Fächer auf ``Fächer`` und jedes Fach der Datei oder
+    aus ``iserv_faecher``, das dort noch fehlt - leer, zum Ausfüllen -,
+    geordnet wie :func:`ordne_zeilen`.
     Gesperrt ist ein Fach mit Büchern: mit einer Zeile auf ``Fächer &
     Jahrgang`` oder einer Rücklage, abgelehnt oder nicht, oder eines aus
     ``iserv_faecher`` (den Fächern der IServ-Bücherlisten dieses Schuljahrs).
@@ -175,8 +182,9 @@ def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = (),
         f.casefold() for f in iserv_faecher}
     eingetragen = {a.fach.casefold() for a in stand.fachangaben}
     zeilen = [_zeile(a, a.fach.casefold() not in leer) for a in stand.fachangaben]
-    zeilen += [_zeile(Fachangabe(fach), True) for fach in stand.faecher
-               if fach != OHNE_FACH and fach.casefold() not in eingetragen]
+    fehlend = {fach.casefold(): fach for fach in (*stand.faecher, *iserv_faecher)
+               if fach != OHNE_FACH and fach.casefold() not in eingetragen}
+    zeilen += [_zeile(Fachangabe(fach), True) for fach in fehlend.values()]
     kontext.update({
         "zeilen": ordne_zeilen(zeilen),
         "regeln": [_regel(stand, r) for r in stand.wahlregeln],
@@ -238,6 +246,18 @@ def fachkontext(stand: Buchplanung | None, fach: str,
                 else name.casefold() in namen))),
     })
     return kontext
+
+
+def unvollstaendige_faecher(stand: Buchplanung | None, faecher: Iterable[str]) -> list[str]:
+    """Die Fächer aus ``faecher`` ohne Fachkürzel oder Kürzel der Fachkonferenzleitung.
+
+    Mit einem solchen Fach geschieht nichts, bis beides eingetragen ist: seine
+    Seite zeigt nur „Fach bearbeiten“, und gedruckt wird es nicht. Ohne
+    Planungsdatei gibt es nichts einzutragen, und „(ohne Fach)“ ist kein Fach.
+    """
+    if stand is None:
+        return []
+    return ohne_pflichtangaben(stand.fachangaben, [f for f in faecher if f != OHNE_FACH])
 
 
 def zuordnungen_aus(stand: Buchplanung | None) -> Zuordnungen:

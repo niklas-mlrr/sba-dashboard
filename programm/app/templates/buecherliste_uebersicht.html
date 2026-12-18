@@ -16,7 +16,10 @@
 <button type="button" class="btn btn-default" data-planung="menue-oeffnen" data-menue="faecher-menue"
   {%- if planung.mtime is none %} disabled title="Fächer bearbeiten braucht die Planungsdatei dieses Schuljahrs"{% endif %}>Fächer bearbeiten</button>
 {% endif %}{% if druckbar %}
+{#- ``data-faecher-zuerst``: Fächer ohne Kürzel oder Leitung - der Knopf öffnet
+    dann erst „Fächer bearbeiten“ (druckmenue.js, buchplanung.js). -#}
 <button type="button" class="btn btn-default" id="druck-oeffnen"
+  {%- if druck_faecher_zuerst %} data-faecher-zuerst='{{ druck_faecher_zuerst | tojson }}'{% endif %}
   {%- if druck_sperre %} disabled title="{{ druck_sperre }}" aria-label="Drucken ({{ druck_sperre }})"
   {%- else %} title="Drucken" aria-label="Drucken"{% endif %}><span
   class="glyphicon glyphicon-print" aria-hidden="true"></span></button>

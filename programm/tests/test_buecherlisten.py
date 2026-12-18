@@ -411,13 +411,19 @@ def test_die_spalte_der_ueberschrift_entfaellt(seiten: TestClient, pfad: str, we
 
 
 def _planung(*faecher: str):
-    """Eine Planungsdatei mit je einem Buch für ``faecher`` (Jahrgang 5, leihbar)."""
-    from buecherlisten.planung import Buch, Buchplanung, Planungszeile
+    """Eine Planungsdatei mit je einem Buch für ``faecher`` (Jahrgang 5, leihbar).
+
+    Jedes Fach steht mit Kürzel und Kürzel der Leitung auf ``Fächer`` - ohne
+    beides wird es nicht gedruckt.
+    """
+    from buecherlisten.planung import Buch, Buchplanung, Fachangabe, Planungszeile
     buecher = tuple(Buch(isbn=f"97830600000{i:02d}", titel=f"{fach}buch", verlag="Klett",
                          kombinationen=((fach, 5),)) for i, fach in enumerate(faecher))
     return Buchplanung(schuljahr="2026/2027", buecher=buecher, planung=tuple(
         Planungszeile(isbn=buch.isbn, fach=fach, jahrgang=5, leihbar=True)
-        for buch, fach in zip(buecher, faecher, strict=True)))
+        for buch, fach in zip(buecher, faecher, strict=True)),
+        fachangaben=tuple(Fachangabe(fach, kuerzel=fach[:2], fkl_kuerzel="Fkl")
+                          for fach in faecher))
 
 
 @pytest.fixture()
@@ -530,7 +536,8 @@ def test_individuell_mit_allen_optionen(seiten: TestClient, erzeuger: _Erzeuger)
         "doppelseitig": True, "iserv_stand": False,
         "antraege": True, "antrag_angaben": (),
         # Das Blatt „Fächer“ ist leer: keine Leitung, kein Aufgabenfeld.
-        "zuordnungen": Zuordnungen(),
+        "zuordnungen": Zuordnungen(fkl={"Chemie": "Fkl", "Deutsch": "Fkl", "Mathematik": "Fkl"},
+                                   kollegium={"Fkl": "Fkl"}),
     }
 
 
@@ -712,9 +719,19 @@ def test_ein_fach_nur_in_iserv_bekommt_keine_liste(
     assert erzeuger.aufrufe[0]["faecher"] == ["Chemie"]
     antwort = _drucken(seiten, [("faecher_auswahl", "individuell"), ("faecher", "Deutsch")])
     assert antwort.status_code == 400 and "in der Planungsdatei keine Bücherliste" in antwort.text
-    # Mit IServ-Stand umgekehrt: Physik steht nur in der Datei.
-    _drucken(seiten, [("iserv_stand", "1"), ("faecher_auswahl", "individuell"),
-                      ("faecher", "Physik"), ("faecher", "Mathematik")])
+    # Mit IServ-Stand umgekehrt: Physik steht nur in der Datei. Mathematik
+    # kennt nur IServ - gedruckt wird es erst mit Kürzel und Leitung.
+    mit_iserv = [("iserv_stand", "1"), ("faecher_auswahl", "individuell"),
+                 ("faecher", "Physik"), ("faecher", "Mathematik")]
+    ohne_angaben = _drucken(seiten, mit_iserv)
+    assert ohne_angaben.status_code == 409 and "Für Mathematik fehlen" in ohne_angaben.text
+    from dataclasses import replace
+
+    from buecherlisten.planung import Fachangabe
+    stand = planungsdatei["planung"]
+    planungsdatei["planung"] = replace(stand, fachangaben=(
+        *stand.fachangaben, Fachangabe("Mathematik", kuerzel="Ma", fkl_kuerzel="Fkl")))
+    assert _drucken(seiten, mit_iserv).status_code == 200
     assert erzeuger.aufrufe[-1]["faecher"] == ["Mathematik"]
 
 

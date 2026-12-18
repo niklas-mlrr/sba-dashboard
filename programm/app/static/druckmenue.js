@@ -210,7 +210,16 @@
     };
   }
 
+  // Fehlen Fächern Kürzel oder Leitung (data-faecher-zuerst), geht erst
+  // „Fächer bearbeiten“ auf (buchplanung.js); nach dem Speichern lädt die
+  // Seite mit „drucken“ in der Adresse, und das Menü öffnet sich von selbst.
+  const zuerst = JSON.parse(oeffnen.dataset.faecherZuerst || "[]");
   oeffnen.addEventListener("click", () => {
+    if (zuerst.length) {
+      document.dispatchEvent(new CustomEvent("sba:faecher-vor-dem-druck",
+        { detail: { faecher: zuerst } }));
+      return;
+    }
     if (gesendet) gesendet.checked = false;
     auswahlZuruecksetzen();
     sperren();
@@ -220,4 +229,11 @@
   document.getElementById("druck-abbrechen").addEventListener("click", () => dialog.close());
   // Das PDF öffnet sich über target="_blank" im neuen Tab; das Menü ist dann fertig.
   formular.addEventListener("submit", () => window.setTimeout(() => dialog.close(), 0));
+
+  const adresse = new URL(window.location.href);
+  if (adresse.searchParams.has("drucken")) {
+    adresse.searchParams.delete("drucken");
+    window.history.replaceState(null, "", adresse.toString());
+    if (!oeffnen.disabled && !zuerst.length) oeffnen.click();
+  }
 })();
