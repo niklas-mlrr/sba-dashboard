@@ -29,8 +29,8 @@ Vorgabe Niklas, in drei Runden entschieden:
   Schrumpfen wegfällt, ist gelöscht. Die beiden anderen Mappen bleiben, wie
   sie sind.
 
-Offen: einmal in Excel unter Windows öffnen und prüfen, dass Excel die
-Tabellen ohne Reparaturmeldung annimmt (hier nur mit openpyxl geprüft).
+Geprüft 2026-12-18: Excel unter Windows öffnet die Datei mit den Tabellen
+ohne Reparaturmeldung.
 
 ## Striche der IServ-Markierung (2026-12-18) — gebaut
 
