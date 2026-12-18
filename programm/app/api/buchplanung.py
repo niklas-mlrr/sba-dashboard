@@ -46,7 +46,6 @@ from ..modelle import (
     FachangabeAnfrage,
     FachangabeEingabe,
     FachbestaetigungAnfrage,
-    FachHinzufuegenAnfrage,
     FaecherAnfrage,
     JahrgangEingabe,
     PlanungsAnfrage,
@@ -406,20 +405,6 @@ def api_buch_neu(request: Request, anfrage: BuchHinzufuegenAnfrage) -> JSONRespo
     ))
 
 
-@router.post("/api/buchplanung/fach/neu")
-def api_fach_neu(request: Request, anfrage: FachHinzufuegenAnfrage) -> JSONResponse:
-    """„Fach hinzufügen“ in der Fach-Übersicht: ein Fach ohne Buchreihe.
-
-    ``fach`` in der Antwort ist der Name, wie er gespeichert ist - die Seite
-    geht danach zu ihm.
-    """
-    stand = domaene.schreibe_neues_fach(
-        aktuelle_einstellungen(request), schuljahr=anfrage.schuljahr, fach=anfrage.fach,
-        vorhandene=anfrage.vorhandene,
-    )
-    return _antwort(stand, fach=" ".join(anfrage.fach.split()))
-
-
 def _fachangabe(eingabe: FachangabeEingabe) -> Fachangabe:
     return Fachangabe(
         fach=eingabe.fach, kuerzel=eingabe.kuerzel, aufgabenfeld=eingabe.aufgabenfeld,
@@ -440,7 +425,9 @@ def api_faecher(request: Request, anfrage: FaecherAnfrage) -> JSONResponse:
     stand = domaene.schreibe_faecher(
         aktuelle_einstellungen(request), schuljahr=anfrage.schuljahr,
         angaben=[_fachangabe(f) for f in anfrage.faecher], regeln=_wahlregeln(anfrage.regeln),
-        vorhandene=anfrage.vorhandene, jahrgaenge=anfrage.jahrgaenge, mtime=anfrage.mtime,
+        vorhandene=anfrage.vorhandene, jahrgaenge=anfrage.jahrgaenge,
+        umbenannt=[(f.bisher, f.fach) for f in anfrage.faecher if f.bisher],
+        mtime=anfrage.mtime,
     )
     return _antwort(stand)
 

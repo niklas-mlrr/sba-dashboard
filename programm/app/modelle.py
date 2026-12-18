@@ -330,23 +330,16 @@ class BuchHinzufuegenAnfrage(_BuchplanungAnfrage):
     verfall_ok: bool = False
 
 
-class FachHinzufuegenAnfrage(_BuchplanungAnfrage):
-    """``POST /api/buchplanung/fach/neu`` - ein Fach ohne Buchreihe anlegen.
+class FachangabeEingabe(BaseModel):
+    """Eine Zeile auf ``Fächer``: ``status`` Jahrgang → Status, leer für nicht unterrichtet.
 
-    ``fach`` darf hier leer ankommen: dass ein Name fehlt, sagt der Kern
-    (``fuege_fach_hinzu``) als Satz im Menü. ``vorhandene`` sind die Fächer aus
-    IServ, die die Übersicht zeigt - auch sie gibt es schon. Ohne ``mtime``:
-    das Menü ändert keinen bestehenden Eintrag.
+    ``bisher`` ist in „Fächer bearbeiten“ der Name, unter dem das Fach beim
+    Öffnen dastand (leer bei einer neuen Zeile). Weicht ``fach`` davon ab, ist
+    das Fach umbenannt - das geht nur bei einem Fach ohne Bücher.
     """
 
     fach: str = ""
-    vorhandene: list[str] = []
-
-
-class FachangabeEingabe(BaseModel):
-    """Eine Zeile auf ``Fächer``: ``status`` Jahrgang → Status, leer für nicht unterrichtet."""
-
-    fach: str = ""
+    bisher: str = ""
     kuerzel: str = ""
     aufgabenfeld: str = ""
     fkl_kuerzel: str = ""
@@ -369,7 +362,8 @@ class FaecherAnfrage(_BuchplanungAnfrage):
     """``POST /api/buchplanung/faecher`` - „Fächer bearbeiten“: alle Fächer und Regeln.
 
     ``vorhandene`` sind die Fächer aus IServ, die die Übersicht zeigt: ein
-    neues Fach darf keines davon anders geschrieben sein. ``jahrgaenge`` sind
+    neues Fach darf keines davon anders geschrieben sein, und keines davon
+    lässt sich umbenennen oder löschen. ``jahrgaenge`` sind
     die Spalten, wie das Menü sie zeigt - bearbeitet, gelöscht, hinzugefügt;
     ohne bleiben sie, wie sie sind.
     """

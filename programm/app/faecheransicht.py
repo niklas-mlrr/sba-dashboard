@@ -110,14 +110,25 @@ def vorschlag_aus_iserv(listen: Iterable[Liste], faecher_von: FaecherVon = _faec
     }
 
 
-def _zeile(angabe: Fachangabe, mit_buch: bool) -> dict[str, Any]:
+def _zeile(angabe: Fachangabe, gesperrt: bool) -> dict[str, Any]:
     return {
         "fach": angabe.fach, "kuerzel": angabe.kuerzel, "aufgabenfeld": angabe.aufgabenfeld,
         "fkl_kuerzel": angabe.fkl_kuerzel,
         "status": dict(angabe.status), "bemerkung": angabe.bemerkung,
-        # Ein Fach mit Buchreihe lässt sich nicht entfernen, nur leeren.
-        "mit_buch": mit_buch,
+        # Ein Fach mit Büchern (in der Datei oder in IServ) lässt sich weder
+        # umbenennen noch entfernen, nur leeren.
+        "gesperrt": gesperrt,
     }
+
+
+def ordne_zeilen(zeilen: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Wie die Fächer-Tabelle beim Öffnen steht: nach Aufgabenfeld, darin nach
+    Fach; ein Fach ohne Aufgabenfeld hinter allen anderen.
+
+    Nur die Anzeige - auf dem Blatt ``Fächer`` stehen sie nach Fach.
+    """
+    return sorted(zeilen, key=lambda z: (not z["aufgabenfeld"], z["aufgabenfeld"].casefold(),
+                                         z["fach"].casefold()))
 
 
 def statusauswahl() -> list[dict[str, str]]:
@@ -141,11 +152,15 @@ def statusauswahl() -> list[dict[str, str]]:
          "text": text(STATUS_KURZ[status], status)} for status in STATUSWERTE]
 
 
-def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = ()) -> dict[str, Any]:
+def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = (),
+                   iserv_faecher: Iterable[str] = ()) -> dict[str, Any]:
     """Alles für die beiden Menüs; ohne Datei nur der Vorschlag.
 
-    ``zeilen`` sind die Fächer auf ``Fächer`` in ihrer Reihenfolge, dahinter
-    jedes Fach der Datei, das dort noch fehlt - leer, zum Ausfüllen.
+    ``zeilen`` sind die Fächer auf ``Fächer`` und jedes Fach der Datei, das
+    dort noch fehlt - leer, zum Ausfüllen -, geordnet wie :func:`ordne_zeilen`.
+    Gesperrt ist ein Fach mit Büchern: mit einer Zeile auf ``Fächer &
+    Jahrgang`` oder einer Rücklage, abgelehnt oder nicht, oder eines aus
+    ``iserv_faecher`` (den Fächern der IServ-Bücherlisten dieses Schuljahrs).
     """
     kontext: dict[str, Any] = {
         "jahrgaenge": list(stand.jahrgangsspalten if stand else STANDARD_JAHRGAENGE),
@@ -156,13 +171,14 @@ def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = ()) -> d
     }
     if stand is None:
         return kontext
-    leer = {z.fach.casefold() for z in stand.leere_faecher}
+    leer = {z.fach.casefold() for z in stand.leere_faecher} - {
+        f.casefold() for f in iserv_faecher}
     eingetragen = {a.fach.casefold() for a in stand.fachangaben}
     zeilen = [_zeile(a, a.fach.casefold() not in leer) for a in stand.fachangaben]
     zeilen += [_zeile(Fachangabe(fach), True) for fach in stand.faecher
                if fach != OHNE_FACH and fach.casefold() not in eingetragen]
     kontext.update({
-        "zeilen": zeilen,
+        "zeilen": ordne_zeilen(zeilen),
         "regeln": [_regel(stand, r) for r in stand.wahlregeln],
         "hinweise": hinweise(stand.fachangaben, stand.wahlregeln,
                              jahrgaenge=stand.jahrgangsspalten),

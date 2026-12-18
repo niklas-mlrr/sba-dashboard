@@ -46,7 +46,13 @@ from buecherlisten.planung import (
 from buecherlisten.planung.faecher import isbn_schluessel, jahrgangsbereich
 
 from .buecherlisten import Bereich, Buch, Liste
-from .faecheransicht import FaecherVon, _faecher_der_option, statusauswahl, vorschlag_aus_iserv
+from .faecheransicht import (
+    FaecherVon,
+    _faecher_der_option,
+    ordne_zeilen,
+    statusauswahl,
+    vorschlag_aus_iserv,
+)
 
 # Ein Teil einer Option: ("fach", Name) oder ("isbn", ISBN).
 Teil = tuple[str, str]
@@ -192,7 +198,7 @@ def anlegekontext(listen: Sequence[Liste], stand: Buchplanung,
             "fkl_kuerzel": vorher.fkl_kuerzel if vorher else "",
             "status": {j: s for j, s in je_fach.get(fach.casefold(), {}).items()
                        if j in jahrgaenge},
-            "bemerkung": "", "mit_buch": True,
+            "bemerkung": "", "gesperrt": True,
         })
     kuerzel = {z["fach"].casefold(): z["kuerzel"] for z in zeilen if z["kuerzel"]}
     vorschlaege, offen = regeln_aus_iserv(listen, faecher_von)
@@ -208,7 +214,7 @@ def anlegekontext(listen: Sequence[Liste], stand: Buchplanung,
     } for r in vorschlaege]
     return {
         "jahrgaenge": jahrgaenge, "statuswerte": list(STATUSWERTE),
-        "statusauswahl": statusauswahl(), "zeilen": zeilen, "regeln": regeln,
+        "statusauswahl": statusauswahl(), "zeilen": ordne_zeilen(zeilen), "regeln": regeln,
         "offen": offen, "hinweise": [], "fehler": [],
     }
 

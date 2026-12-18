@@ -53,7 +53,11 @@ je eine eigene (``Einführung Bemerkung``, ``Ausmusterung Bemerkung``). Eine
 ältere Datei wird gelesen, als stünde ihre Bemerkung bei der Einführung - hat
 die Zeile nur eine Ausmusterung, bei der (``_alte_bemerkung``).
 
-Ein Fach ohne Buchreihe („Fach hinzufügen“) steht nur auf ``Fächer``. Bis
+Jedes Blatt außer ``Info`` ist eine Excel-Tabelle mit Filter in jeder Spalte
+(seit 2026-12-18, :func:`_als_tabelle`), genau so groß wie das, was dasteht.
+``Fächer`` steht nach Fach sortiert.
+
+Ein Fach ohne Buchreihe steht nur auf ``Fächer``. Bis
 2026-12-15 stand es auf ``Fächer & Jahrgang`` als Zeile mit Fach, aber ohne
 ISBN und ohne Jahrgang; eine solche Zeile wird weiter gelesen
 (``Fachzeile``).
@@ -90,6 +94,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.worksheet.table import Table, TableStyleInfo
 from openpyxl.worksheet.worksheet import Worksheet
 
 from bestand.core import atomic_save_workbook
@@ -706,6 +711,9 @@ def _leeren(ws: Worksheet) -> None:
     ws.auto_filter.ref = None
     ws.freeze_panes = None
     ws.data_validations.dataValidation.clear()
+    # Die Tabelle entsteht neu, so groß wie das, was jetzt dasteht (_als_tabelle).
+    for name in list(ws.tables):
+        del ws.tables[name]
 
 
 Spalten = tuple[tuple[str, float, bool], ...]
@@ -721,7 +729,6 @@ def _schreibe_kopf(ws: Worksheet, spalten: Spalten) -> None:
         zelle.alignment = _MITTE
         ws.column_dimensions[get_column_letter(nummer)].width = breite
     ws.freeze_panes = "A2"
-    ws.auto_filter.ref = f"A1:{get_column_letter(len(spalten))}1"
 
 
 def _schreibe_zeile(ws: Worksheet, spalten: Spalten, nummer: int,
@@ -742,6 +749,47 @@ def _schreibe_zeile(ws: Worksheet, spalten: Spalten, nummer: int,
             zelle.number_format = _EUROFORMAT
 
 
+# Der Name der Excel-Tabelle je Blatt: ohne Leerzeichen und Sonderzeichen,
+# in der Mappe eindeutig.
+_TABELLENNAMEN = {
+    BLATT_BUECHER: "Buchreihen",
+    BLATT_FACH_JAHRGANG: "FaecherJahrgang",
+    BLATT_RUECKLAGE: "Ruecklage",
+    BLATT_FAECHER: "Faecher",
+    BLATT_WAHLREGELN: "Wahlregeln",
+}
+
+
+def _tabellenname(ws: Worksheet, blatt: str) -> str:
+    """Der Name der Tabelle - mit Zahl dahinter, wenn ein anderes Blatt ihn schon trägt."""
+    vergeben = {name.casefold() for andere in ws.parent.worksheets if andere is not ws
+                for name in andere.tables}
+    name = basis = _TABELLENNAMEN[blatt]
+    nummer = 1
+    while name.casefold() in vergeben:
+        nummer += 1
+        name = f"{basis}{nummer}"
+    return name
+
+
+def _als_tabelle(ws: Worksheet, blatt: str, spalten: Spalten, anzahl: int) -> None:
+    """Macht Kopf und Zeilen zu einer Excel-Tabelle mit Filter in jeder Spalte.
+
+    Sie umfasst genau die geschriebenen Zeilen; was vorher darunter stand, hat
+    :func:`_leeren` gelöscht, also bleibt beim Schrumpfen nichts ohne Tabelle
+    stehen. Excel verlangt mindestens eine Datenzeile: ohne Einträge ist sie
+    leer. Ohne Streifen - die Farben der Zellen (eintragbar oder nicht) gelten.
+    """
+    letzte = 1 + max(anzahl, 1)
+    if anzahl == 0:
+        _schreibe_zeile(ws, spalten, 2, {})
+    tabelle = Table(displayName=_tabellenname(ws, blatt),
+                    ref=f"A1:{get_column_letter(len(spalten))}{letzte}")
+    tabelle.tableStyleInfo = TableStyleInfo(name="TableStyleLight1", showRowStripes=False,
+                                            showColumnStripes=False)
+    ws.add_table(tabelle)
+
+
 def _schreibe_blatt(ws: Worksheet, blatt: str, zeilen: list[dict[str, object]],
                     spalten: Spalten | None = None) -> None:
     spalten = _SPALTEN[blatt] if spalten is None else spalten
@@ -749,6 +797,7 @@ def _schreibe_blatt(ws: Worksheet, blatt: str, zeilen: list[dict[str, object]],
     _schreibe_kopf(ws, spalten)
     for versatz, werte in enumerate(zeilen):
         _schreibe_zeile(ws, spalten, 2 + versatz, werte)
+    _als_tabelle(ws, blatt, spalten, len(zeilen))
 
 
 def _nach_titel(stand: Buchplanung) -> list[Buch]:
@@ -834,11 +883,10 @@ def _ruecklagenzeilen(stand: Buchplanung) -> list[dict[str, object]]:
 
 
 def _fachzeilen(stand: Buchplanung) -> list[dict[str, object]]:
-    """Die Fächer in der Reihenfolge, in der sie eingetragen sind, je mit ihrer
-    Fachlistenbestätigung.
+    """Die Fächer nach Fach sortiert, je mit ihrer Fachlistenbestätigung.
 
     Ein bestätigtes oder wartendes Fach, zu dem sonst nichts eingetragen ist,
-    kommt alphabetisch dahinter: die Bestätigung braucht eine Zeile.
+    bekommt auch eine Zeile: die Bestätigung braucht eine.
     """
     eingetragen = {angabe.fach.casefold() for angabe in stand.fachangaben}
     angaben = list(stand.fachangaben) + [
@@ -847,7 +895,7 @@ def _fachzeilen(stand: Buchplanung) -> list[dict[str, object]]:
         and bestaetigung_der_liste(stand, fach)[0]
     ]
     zeilen: list[dict[str, object]] = []
-    for angabe in angaben:
+    for angabe in sorted(angaben, key=lambda a: (a.fach.casefold(), a.fach)):
         kuerzel, datum = bestaetigung_der_liste(stand, angabe.fach)
         zeilen.append({
             "Kürzel": angabe.kuerzel,

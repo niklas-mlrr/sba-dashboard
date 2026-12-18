@@ -148,38 +148,6 @@
 {% endmacro %}
 
 {#
-  „Fach hinzufügen“ in der Fach-Übersicht (Vorgabe vom 2026-12-05): nur der
-  Name. Das Fach steht danach ohne Buchreihe in der Planungsdatei
-  (``Fachzeile``); die Seite geht zu ihm, dort kommen die Buchreihen dazu.
-  ``vorhandene`` sind die Fächer aus IServ - die gibt es schon, auch wenn die
-  Datei sie nicht führt. Ob der Name taugt, sagt der Server.
-#}
-{% macro fachmenue(vorhandene) %}
-<dialog id="fach-neu-menue" class="iserv-modal" aria-labelledby="fach-neu-titel"
-  data-vorhandene='{{ vorhandene | list | tojson }}'>
-  <div class="modal-header">
-    <h3 class="modal-title" id="fach-neu-titel">Fach hinzufügen</h3>
-  </div>
-  <div class="modal-body">
-    <div class="form-group">
-      <label class="control-label spalte-beschriftung" for="fach-neu-name">Name:</label>
-      <div class="spalte-inhalt">
-        <input type="text" class="form-control" id="fach-neu-name" data-planung-feld="fach"
-          maxlength="100" autocomplete="off">
-        <p class="small help-block">Das Fach steht danach ohne Buchreihen in der
-          Planungsdatei; die Buchreihen kommen auf seiner Seite dazu.</p>
-      </div>
-    </div>
-  </div>
-  <div class="modal-footer">
-    <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>
-    <button type="button" class="btn btn-default" data-planung="abbrechen">Abbrechen</button>
-    <button type="button" class="btn btn-primary" data-planung="fach-anlegen">Hinzufügen</button>
-  </div>
-</dialog>
-{% endmacro %}
-
-{#
   „Planungsdatei anlegen“ (Vorgabe vom 2026-12-04): solange es für das
   ausgewählte Schuljahr keine Datei gibt, auf einem von drei Wegen - Kopie der
   Vorjahresdatei, die Bücherlisten dieses Schuljahrs oder die des Vorjahrs aus

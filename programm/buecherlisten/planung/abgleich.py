@@ -1014,9 +1014,52 @@ def _pruefe_faecher(stand: Buchplanung, angaben: Sequence[Fachangabe],
         raise UngueltigeEingabe(" ".join(texte))
 
 
+def _umbenennungen(stand: Buchplanung, umbenannt: Iterable[tuple[str, str]],
+                   vorhandene: Iterable[str]) -> dict[str, str]:
+    """Alter Name (wie in der Datei) → neuer, je umbenanntes Fach.
+
+    Umbenennen lässt sich nur ein Fach ohne Bücher: keine Zeile auf ``Fächer &
+    Jahrgang``, keine Rücklage (also ein :class:`Fachzeile`-Fach) und kein
+    Fach aus IServ (``vorhandene``). Der neue Name darf kein anderes Fach der
+    Datei sein. Ein leerer neuer Name bleibt :func:`fehler` überlassen
+    („Ein Fach hat keinen Namen“).
+    """
+    iserv = {f.casefold() for f in vorhandene}
+    heraus: dict[str, str] = {}
+    for alt, neu in umbenannt:
+        alt, neu = " ".join(alt.split()), " ".join(neu.split())
+        if not neu or alt == neu:
+            continue
+        name = next((f for f in stand.faecher if f.casefold() == alt.casefold()), None)
+        if name is None:
+            raise UngueltigeEingabe(f"„{alt}“ kommt in dieser Datei als Fach nicht vor.")
+        if stand.leeres_fach(name) is None or name.casefold() in iserv:
+            raise UngueltigeEingabe(
+                f"Das Fach {name} hat Bücher in der Planungsdatei oder in IServ und lässt "
+                "sich nicht umbenennen.")
+        heraus[name] = neu
+    weg = {alt.casefold() for alt in heraus}
+    uebrige = {f.casefold(): f for f in stand.faecher if f.casefold() not in weg}
+    for neu in heraus.values():
+        if neu.casefold() in uebrige:
+            raise UngueltigeEingabe(f"Das Fach {uebrige[neu.casefold()]} gibt es schon.")
+    return heraus
+
+
+def _pruefe_geloeschte(leere: Iterable[Fachzeile], bleiben: set[str],
+                       vorhandene: Iterable[str]) -> None:
+    """Ein Fach aus IServ lässt sich nicht löschen, auch wenn die Datei keine Bücher führt."""
+    iserv = {f.casefold() for f in vorhandene}
+    for zeile in leere:
+        if zeile.fach.casefold() in iserv and zeile.fach.casefold() not in bleiben:
+            raise UngueltigeEingabe(
+                f"Das Fach {zeile.fach} hat Bücher in IServ und lässt sich nicht löschen.")
+
+
 def setze_faecher(
     stand: Buchplanung, *, angaben: Sequence[Fachangabe], regeln: Sequence[Wahlregel],
     vorhandene: Iterable[str] = (), jahrgaenge: Sequence[int] | None = None,
+    umbenannt: Iterable[tuple[str, str]] = (),
 ) -> Buchplanung:
     """„Fächer bearbeiten“: die Blätter ``Fächer`` und ``Wahlregeln`` als Ganzes.
 
@@ -1027,32 +1070,45 @@ def setze_faecher(
     nur anders geschrieben ist - in der Datei oder unter ``vorhandene`` (die
     Fächer aus IServ). Ändert sich ein Kürzel, ändert es sich in den Regeln mit.
 
+    Gesperrt ist ein Fach mit Büchern - mit einer Zeile auf ``Fächer &
+    Jahrgang`` oder einer Rücklage, egal ob abgelehnt oder nicht - und jedes
+    aus ``vorhandene``: es lässt sich weder umbenennen noch löschen.
+    ``umbenannt`` sind (alter Name, neuer Name) aus dem Menü
+    (:func:`_umbenennungen`); die Bestätigung der leeren Liste zieht mit um.
+
     ``jahrgaenge`` sind die Spalten des Blatts, wie das Menü sie zeigt
     (``None``: unverändert). Der Status eines Jahrgangs, den es nicht mehr
     gibt, fällt weg.
     """
+    vorhandene = tuple(vorhandene)
     spalten = tuple(stand.jahrgangsspalten if jahrgaenge is None else jahrgaenge)
     angaben = [_saubere_angabe(a).nur_in(spalten) for a in angaben]
-    bekannt = {f.casefold(): f for f in (*stand.faecher, *vorhandene)}
+    namen = _umbenennungen(stand, umbenannt, vorhandene)
+    weg = {alt.casefold() for alt in namen}
+    bekannt = {f.casefold(): f for f in (*stand.faecher, *vorhandene) if f.casefold() not in weg}
     for angabe in angaben:
         gleich = bekannt.get(angabe.fach.casefold())
         if gleich is not None and gleich != angabe.fach:
             raise UngueltigeEingabe(f"Das Fach {gleich} gibt es schon - bitte so schreiben.")
         if angabe.fach.casefold() == OHNE_FACH.casefold():
             raise UngueltigeEingabe(f"„{OHNE_FACH}“ ist kein Name für ein Fach.")
-    umbenannt = _umbenannte_kuerzel(stand.fachangaben, angaben)
-    regeln = [replace(r, optionen=benenne_kuerzel_um(r.optionen, umbenannt))
+    # Die Kürzel vergleicht es Fach für Fach - ein umbenanntes unter seinem neuen Namen.
+    vorher = [replace(a, fach=namen.get(a.fach, a.fach)) for a in stand.fachangaben]
+    kuerzel = _umbenannte_kuerzel(vorher, angaben)
+    regeln = [replace(r, optionen=benenne_kuerzel_um(r.optionen, kuerzel))
               for r in map(_saubere_regel, regeln)]
     _pruefe_faecher(stand, angaben, regeln, spalten)
     mit_buch = {f.casefold() for f in stand.faecher} - {
         z.fach.casefold() for z in stand.leere_faecher}
     bleiben = {a.fach.casefold() for a in angaben}
+    leere = tuple(replace(z, fach=namen.get(z.fach, z.fach)) for z in stand.leere_faecher)
+    _pruefe_geloeschte(leere, bleiben, vorhandene)
     return _ersetzt(
         stand,
         # Eine leere Zeile eines Fachs mit Buchreihe sagt nichts.
         fachangaben=tuple(a for a in angaben if not (a.leer and a.fach.casefold() in mit_buch)),
         wahlregeln=tuple(regeln),
-        leere_faecher=tuple(z for z in stand.leere_faecher if z.fach.casefold() in bleiben),
+        leere_faecher=tuple(z for z in leere if z.fach.casefold() in bleiben),
         jahrgangsspalten=tuple(sorted(spalten)),
     )
 

@@ -5,7 +5,7 @@ from datetime import date
 
 from app.buecherlisten import Bereich, Buch, Liste, Option
 from app.faecheransicht import fachkontext, faecherkontext, vorschlag_aus_iserv
-from buecherlisten.planung import Buchplanung, Fachangabe, Wahlregel
+from buecherlisten.planung import Buchplanung, Fachangabe, Planungszeile, Ruecklage, Wahlregel
 
 
 def _buch(isbn: str, *faecher: str) -> Buch:
@@ -63,6 +63,34 @@ def test_der_kontext_zeigt_auch_faecher_ohne_zeile():
     fach = fachkontext(stand, "kunst")
     assert fach["zeile"]["kuerzel"] == "Ku"
     assert [r["name"] for r in fach["regeln"]] == ["Kunst"]
+
+
+def _mit_buechern() -> Buchplanung:
+    """Deutsch und Englisch mit Buch (Englisch erst künftig eingeführt), Musik
+    mit Rücklage, Kunst, Sport und Chemie ohne."""
+    return Buchplanung(
+        schuljahr="2026/2027", stand=date(2026, 9, 1),
+        planung=(Planungszeile("9783060000005", "Deutsch", 5),
+                 Planungszeile("9783060000012", "Englisch", 6, eingefuehrt_ab="2027/2028")),
+        ruecklagen=(Ruecklage("9783060000029", "Musik", 3),),
+        fachangaben=(Fachangabe("Sport", aufgabenfeld="C"), Fachangabe("Kunst"),
+                     Fachangabe("Deutsch", aufgabenfeld="A"), Fachangabe("chemie", aufgabenfeld="C"),
+                     Fachangabe("Englisch", aufgabenfeld="A")),
+    )
+
+
+def test_die_faecher_stehen_nach_aufgabenfeld_und_fach_ohne_aufgabenfeld_zuletzt():
+    zeilen = faecherkontext(_mit_buechern())["zeilen"]
+    assert [(z["aufgabenfeld"], z["fach"]) for z in zeilen] == [
+        ("A", "Deutsch"), ("A", "Englisch"), ("C", "chemie"), ("C", "Sport"),
+        ("", "Kunst"), ("", "Musik")]
+
+
+def test_gesperrt_ist_ein_fach_mit_buch_rucklage_oder_aus_iserv():
+    zeilen = faecherkontext(_mit_buechern(), iserv_faecher=["SPORT"])["zeilen"]
+    assert {z["fach"]: z["gesperrt"] for z in zeilen} == {
+        "Deutsch": True, "Englisch": True, "Musik": True, "Sport": True,
+        "chemie": False, "Kunst": False}
 
 
 # ── Der Druck: Fachkonferenzleitung und Aufgabenfeld aus der Datei ───────────

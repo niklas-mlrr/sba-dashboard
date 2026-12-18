@@ -2052,6 +2052,23 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
   font-size: 13px;
 }
 .faecher-tabelle input[readonly] { background: #f5f5f5; }
+/* Ein Fach mit Büchern: Name und Löschzelle grau, nicht anklickbar. */
+.faecher-tabelle td.faecher-gesperrt { background: #eee; cursor: not-allowed; }
+.faecher-tabelle td.faecher-gesperrt input { background: #eee; pointer-events: none; }
+/* Sortierbar wie .iserv-tabelle: Platz fürs Dreieck, nach oben aufsteigend. */
+.faecher-tabelle th[data-faecher-sort] { cursor: pointer; user-select: none; }
+.faecher-tabelle th[data-faecher-sort]::after {
+  content: "";
+  display: inline-block;
+  width: 0;
+  height: 0;
+  margin-left: 4px;
+  vertical-align: middle;
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
+}
+.faecher-tabelle th[aria-sort="ascending"]::after { border-bottom: 4px solid; }
+.faecher-tabelle th[aria-sort="descending"]::after { border-top: 4px solid; }
 /* Die Bemerkung wie im Buchmenü (`.planung-bemerkung`), nur in der Schrift
    der Tabelle: Feld und Vorschau darüber mit demselben Innenabstand. */
 .faecher-modal .planung-bemerkung { padding: 3px 5px; font-size: 13px; line-height: 1.4; }

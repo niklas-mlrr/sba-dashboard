@@ -42,8 +42,7 @@ Mappe liest oder schreibt, die Anmeldung und antwortet sonst 401.
 | `POST /api/buchplanung/anlegen` | Planungsdatei eines Schuljahrs anlegen: als Kopie (sofort), aus IServ oder aus dem IServ-Vorjahr; dort kommt ein `token` mit der Frage nach Fach und Jahrgang zurück, dann Fächer und Wahlregeln zum Ausfüllen (`faecher` als HTML, `vorschlag` als Daten); geschrieben wird erst mit `faecher` und `regeln` | `AnlegenAnfrage` |
 | `POST /api/buchplanung/abgleich` | Beide Schuljahre aus IServ holen und zusammenführen | `AbgleichAnfrage` |
 | `POST /api/buchplanung/fach` | Freigabe der Fachkonferenzleitung | `FachbestaetigungAnfrage` |
-| `POST /api/buchplanung/fach/neu` | „Fach hinzufügen“: ein Fach ohne Buchreihe | `FachHinzufuegenAnfrage` |
-| `POST /api/buchplanung/faecher` | „Fächer bearbeiten“: die Blätter `Fächer` und `Wahlregeln` als Ganzes | `FaecherAnfrage` |
+| `POST /api/buchplanung/faecher` | „Fächer bearbeiten“: die Blätter `Fächer` und `Wahlregeln` als Ganzes; dort kommen neue Fächer dazu, ein Fach ohne Bücher lässt sich umbenennen (`bisher`) und löschen | `FaecherAnfrage` |
 | `POST /api/buchplanung/fach/angaben` | „Fach bearbeiten“: ein Fach und die Wahlregeln, die es nennen | `FachangabeAnfrage` |
 | `POST /api/buchplanung/buch` | Das Planungsmenü eines Buchs in einem Fach, ganzer Stand in einem Zug | `BuchplanungsAnfrage` |
 | `POST /api/buchplanung/buchreihe` | Das Buchmenü der Verlags-Ansicht: Buchreihe, Erscheinen und Auslaufen beim Verlag (Signatur aus der IServ-Anmeldung, sobald sich die Verfügbarkeit ändert) | `VerlagsmenueAnfrage` |

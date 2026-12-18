@@ -54,7 +54,6 @@ from buecherlisten.planung import (
     fach_status,
     frueheste_kennungen,
     fuege_buch_hinzu,
-    fuege_fach_hinzu,
     halte_bestaetigung,
     jahresstand,
     kandidaten,
@@ -618,34 +617,21 @@ def schreibe_neues_buch(
     ), eintrag=eintrag, verfall_fach=fach, verfall_ok=verfall_ok)
 
 
-def schreibe_neues_fach(
-    einstellungen: Einstellungen, *, schuljahr: str, fach: str, vorhandene: Sequence[str] = (),
-) -> Stand:
-    """Legt ein Fach ohne Buchreihe an - „Fach hinzufügen“ in der Fach-Übersicht.
-
-    Ohne ``mtime`` wie „Buchreihe hinzufügen“: das Menü ändert keinen
-    bestehenden Eintrag. Gibt es das Fach inzwischen, sagt
-    :func:`fuege_fach_hinzu` das - geprüft unter dem Schloss, gegen die Datei
-    und gegen ``vorhandene``, die Fächer aus IServ, die die Seite zeigt.
-    """
-    return _aendere(einstellungen, schuljahr, None, lambda stand: fuege_fach_hinzu(
-        stand, fach=fach, vorhandene=vorhandene,
-    ), eintrag=Eintrag(vorher=None, stand_von=lambda stand: None))
-
-
 def schreibe_faecher(
     einstellungen: Einstellungen, *, schuljahr: str, angaben: Sequence[Fachangabe],
     regeln: Sequence[Wahlregel], vorhandene: Sequence[str] = (),
-    jahrgaenge: Sequence[int] | None = None, mtime: float | None,
+    jahrgaenge: Sequence[int] | None = None, umbenannt: Sequence[tuple[str, str]] = (),
+    mtime: float | None,
 ) -> Stand:
     """„Fächer bearbeiten“ in der Fach-Übersicht: beide Blätter als Ganzes.
 
     Geprüft wird die ganze Datei (``mtime``): das Menü zeigt jedes Fach und
     jede Regel, und was inzwischen jemand anderes eingetragen hat, wäre sonst
-    überschrieben.
+    überschrieben. ``umbenannt``: (alter Name, neuer Name) je umbenanntes Fach.
     """
     return _aendere(einstellungen, schuljahr, mtime, lambda stand: setze_faecher(
-        stand, angaben=angaben, regeln=regeln, vorhandene=vorhandene, jahrgaenge=jahrgaenge))
+        stand, angaben=angaben, regeln=regeln, vorhandene=vorhandene, jahrgaenge=jahrgaenge,
+        umbenannt=umbenannt))
 
 
 def schreibe_fachangabe(

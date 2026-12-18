@@ -7,16 +7,14 @@
 {% block kopfklasse %} listenkopf{% endblock %}
 {% block ueberschrift %}Bücherliste nach {{ ansicht_name }}{% endblock %}
 {#
-  „Fach hinzufügen“ (Vorgabe vom 2026-12-05) grün wie „Liste hinzufügen“ bei
-  IServ, links neben dem Drucker. Ohne Planungsdatei gesperrt: das neue Fach
-  steht nur dort (``bp.fachmenue``). Davor „Fächer bearbeiten“ (Vorgabe vom
-  2026-12-15): alle Fächer und Wahlregeln (``_faechermenue.html``).
+  „Fächer bearbeiten“ (Vorgabe vom 2026-12-15): alle Fächer und Wahlregeln
+  (``_faechermenue.html``); dort kommen auch neue Fächer dazu (Vorgabe vom
+  2026-12-18, bis dahin ein eigener Knopf „Fach hinzufügen“). Ohne
+  Planungsdatei gesperrt: die Fächer stehen nur dort.
 #}
 {% block kopfaktionen %}{{ bp.kopfknoepfe(planung, ansicht, none) }}{% if ansicht == "fach" %}
 <button type="button" class="btn btn-default" data-planung="menue-oeffnen" data-menue="faecher-menue"
   {%- if planung.mtime is none %} disabled title="Fächer bearbeiten braucht die Planungsdatei dieses Schuljahrs"{% endif %}>Fächer bearbeiten</button>
-<button type="button" class="btn btn-success" data-planung="menue-oeffnen" data-menue="fach-neu-menue"
-  {%- if planung.mtime is none %} disabled title="Ein Fach hinzufügen braucht die Planungsdatei dieses Schuljahrs"{% endif %}>Fach hinzufügen</button>
 {% endif %}{% if druckbar %}
 <button type="button" class="btn btn-default" id="druck-oeffnen"
   {%- if druck_sperre %} disabled title="{{ druck_sperre }}" aria-label="Drucken ({{ druck_sperre }})"
@@ -30,7 +28,6 @@
   data-ansicht="{{ ansicht }}"></div>
 {{ bp.fehlermenue(planung) }}
 {% if planung.mtime is none and anlegen %}{{ bp.anlegemenue(anlegen) }}{% endif %}
-{% if ansicht == "fach" and planung.mtime is not none %}{{ bp.fachmenue(iserv_faecher) }}{% endif %}
 {% endblock %}
 
 {#

@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 import pytest
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 from buecherlisten.planung import (
     FREIWILLIG,
@@ -244,7 +245,8 @@ def test_beide_blaetter_kommen_zurueck_wie_eingetragen(tmp_path, stand):
     schreibe_datei(pfad, Buchplanung(**{**stand.__dict__, "fachangaben": tuple(angaben),
                                         "wahlregeln": tuple(regeln)}))
     gelesen = lies_datei(pfad)
-    assert gelesen.fachangaben == tuple(angaben)
+    # Auf dem Blatt stehen die Fächer nach Fach, nicht in der Reihenfolge der Eingabe.
+    assert gelesen.fachangaben == tuple(reversed(angaben))
     assert gelesen.wahlregeln == tuple(regeln)
 
     wb = load_workbook(pfad)
@@ -374,6 +376,67 @@ def test_ein_anders_geschriebenes_fach_wird_abgelehnt(stand):
         setze_faecher(stand, angaben=[Fachangabe("religion")], regeln=[])
     with pytest.raises(UngueltigeEingabe, match="Das Fach Musik gibt es schon"):
         setze_faecher(stand, angaben=[Fachangabe("MUSIK")], regeln=[], vorhandene=["Musik"])
+
+
+# ── Umbenennen und Löschen: nur ein Fach ohne Bücher ─────────────────────────
+
+
+def test_ein_fach_ohne_buch_laesst_sich_umbenennen_samt_bestaetigung(stand):
+    leer, _ = bestaetige_fach(fuege_fach_hinzu(stand, fach="Kunst"), fach="Kunst",
+                              kuerzel="ABC", datum=date(2026, 9, 3))
+    leer = setze_faecher(leer, angaben=[Fachangabe("Kunst", kuerzel="Ku")], regeln=[])
+    status = _status(j5=WAHLPFLICHT)
+    regel = Wahlregel("Kunst/Musik", "5", "Ku, Mu", 1, 1)
+    neu = setze_faecher(leer, angaben=[
+        Fachangabe(" Kunst  und Design ", kuerzel="Ku", status=status),
+        Fachangabe("Musik", kuerzel="Mu", status=status)], regeln=[regel],
+        umbenannt=[("Kunst", "Kunst und Design")])
+    assert [a.fach for a in neu.fachangaben] == ["Kunst und Design", "Musik"]
+    assert neu.leere_faecher[0] == Fachzeile("Kunst und Design", "ABC", date(2026, 9, 3))
+    assert "Kunst" not in neu.faecher
+    # Die Regel nennt das Kürzel - sie bleibt, wie sie ist.
+    assert neu.wahlregeln == (regel,)
+
+
+def test_umbenennen_nur_gross_klein_geht_auch(stand):
+    leer = fuege_fach_hinzu(stand, fach="kunst")
+    neu = setze_faecher(leer, angaben=[Fachangabe("Kunst")], regeln=[],
+                        umbenannt=[("kunst", "Kunst")])
+    assert [z.fach for z in neu.leere_faecher] == ["Kunst"]
+
+
+def test_ein_fach_mit_buch_laesst_sich_nicht_umbenennen(stand):
+    with pytest.raises(UngueltigeEingabe, match="Religion hat Bücher .* nicht umbenennen"):
+        setze_faecher(stand, angaben=[Fachangabe("Ethik")], regeln=[],
+                      umbenannt=[("Religion", "Ethik")])
+
+
+def test_ein_fach_aus_iserv_laesst_sich_weder_umbenennen_noch_loeschen(stand):
+    leer = fuege_fach_hinzu(stand, fach="Kunst")
+    with pytest.raises(UngueltigeEingabe, match="Kunst hat Bücher .* nicht umbenennen"):
+        setze_faecher(leer, angaben=[Fachangabe("Design")], regeln=[],
+                      vorhandene=["Kunst"], umbenannt=[("Kunst", "Design")])
+    with pytest.raises(UngueltigeEingabe, match="Kunst hat Bücher in IServ .* nicht löschen"):
+        setze_faecher(leer, angaben=[], regeln=[], vorhandene=["Kunst"])
+    # Ohne IServ ist es weg.
+    assert setze_faecher(leer, angaben=[], regeln=[]).leere_faecher == ()
+
+
+def test_umbenennen_auf_ein_anderes_fach_wird_abgelehnt(stand):
+    leer = fuege_fach_hinzu(stand, fach="Kunst")
+    with pytest.raises(UngueltigeEingabe, match="Das Fach Religion gibt es schon"):
+        setze_faecher(leer, angaben=[Fachangabe("religion")], regeln=[],
+                      umbenannt=[("Kunst", "religion")])
+    with pytest.raises(UngueltigeEingabe, match="kommt in dieser Datei als Fach nicht vor"):
+        setze_faecher(leer, angaben=[Fachangabe("Musik")], regeln=[],
+                      umbenannt=[("Sport", "Musik")])
+
+
+def test_auf_einen_leeren_namen_umbenannt_sagt_der_fehler(stand):
+    leer = fuege_fach_hinzu(stand, fach="Kunst")
+    with pytest.raises(UngueltigeEingabe, match="Ein Fach hat keinen Namen"):
+        setze_faecher(leer, angaben=[Fachangabe("", kuerzel="Ku")], regeln=[],
+                      umbenannt=[("Kunst", "")])
 
 
 def test_mit_einem_fehler_wird_nichts_gespeichert(stand):
@@ -549,3 +612,81 @@ def test_eine_regel_mit_geloeschtem_jahrgang_haelt_auf(stand):
             "Oberstufe", "13", "Re", 1)], jahrgaenge=range(5, 13))
     with pytest.raises(UngueltigeEingabe, match="Jahrgang 14 gibt es nicht"):
         setze_faecher(stand, angaben=[], regeln=[], jahrgaenge=[5, 14])
+
+
+# ── Excel-Tabellen (Vorgabe vom 2026-12-18) ─────────────────────────────────
+
+
+_TABELLEN = {"Buchreihen": "Buchreihen", "Fächer & Jahrgang": "FaecherJahrgang",
+             "Rücklage": "Ruecklage", "Fächer": "Faecher", "Wahlregeln": "Wahlregeln"}
+
+
+def _tabellen(pfad) -> dict[str, dict[str, str]]:
+    wb = load_workbook(pfad)
+    return {ws.title: {name: str(ref) for name, ref in ws.tables.items()} for ws in wb}
+
+
+def test_jedes_blatt_ausser_info_ist_eine_tabelle_so_gross_wie_sein_inhalt(tmp_path, stand):
+    pfad = tmp_path / "planung.xlsx"
+    schreibe_datei(pfad, _wie_aus_excel(stand, _faecher(), [_RELI_REGEL]))
+    wb = load_workbook(pfad)
+    for blatt, name in _TABELLEN.items():
+        ws = wb[blatt]
+        assert list(ws.tables) == [name], blatt
+        tabelle = ws.tables[name]
+        # Genau Kopf und Zeilen; ohne Zeilen eine leere (Excel verlangt eine).
+        assert tabelle.ref == f"A1:{get_column_letter(ws.max_column)}{ws.max_row}", blatt
+        assert ws.max_row >= 2
+        assert not tabelle.tableStyleInfo.showRowStripes
+        # Die Filter hat die Tabelle, nicht das Blatt.
+        assert ws.auto_filter.ref is None
+    assert wb["Info"].tables == {}
+    assert wb["Fächer"].tables["Faecher"].ref.endswith("4")       # drei Fächer
+    assert wb["Rücklage"].tables["Ruecklage"].ref.endswith("2")    # keine Rücklage
+    assert all(zelle.value is None for zelle in wb["Rücklage"][2])
+
+
+def test_die_tabelle_schrumpft_und_was_wegfaellt_ist_geloescht(tmp_path, stand):
+    pfad = tmp_path / "planung.xlsx"
+    schreibe_datei(pfad, _wie_aus_excel(stand, _faecher(), [_RELI_REGEL]))
+    # In Excel unter die Tabelle geschrieben, auch eine Formel.
+    wb = load_workbook(pfad)
+    wb["Fächer"]["B6"] = "=B2"
+    wb["Fächer"]["Q4"] = "=SUMME(B2:B4)"
+    wb.save(pfad)
+    schreibe_datei(pfad, _wie_aus_excel(stand, _faecher()[:1], []))
+    wb = load_workbook(pfad)
+    ws = wb["Fächer"]
+    assert dict(ws.tables.items()) == {"Faecher": f"A1:{get_column_letter(ws.max_column)}2"}
+    assert [z.value for z in ws["B"][1:]] == ["Religion"]
+    assert ws.max_row == 2
+    assert all(zelle.value is None for zeile in ws.iter_rows(min_row=3) for zelle in zeile)
+    # Keine Regel mehr: eine leere Zeile.
+    assert str(wb["Wahlregeln"].tables["Wahlregeln"].ref).endswith("2")
+    # Wiederholt geschrieben bleibt es eine Tabelle je Blatt, mit demselben Namen.
+    assert {blatt: list(namen) for blatt, namen in _tabellen(pfad).items()} == {
+        **{blatt: [name] for blatt, name in _TABELLEN.items()}, "Info": []}
+
+
+def test_ein_vergebener_tabellenname_bekommt_eine_zahl(tmp_path, stand):
+    from openpyxl.worksheet.table import Table
+
+    pfad = tmp_path / "planung.xlsx"
+    schreibe_datei(pfad, stand)
+    wb = load_workbook(pfad)
+    eigenes = wb.create_sheet("Eigenes")
+    eigenes["A1"], eigenes["A2"] = "Kopf", "x"
+    del wb["Fächer"].tables["Faecher"]
+    eigenes.add_table(Table(displayName="Faecher", ref="A1:A2"))
+    wb.save(pfad)
+    schreibe_datei(pfad, stand)
+    tabellen = _tabellen(pfad)
+    assert list(tabellen["Fächer"]) == ["Faecher2"]
+    assert list(tabellen["Eigenes"]) == ["Faecher"]
+
+
+def test_faecher_stehen_auf_dem_blatt_nach_fach(tmp_path, stand):
+    pfad = tmp_path / "planung.xlsx"
+    schreibe_datei(pfad, _wie_aus_excel(stand, _faecher(), []))
+    ws = load_workbook(pfad)["Fächer"]
+    assert [z.value for z in ws["B"][1:]] == ["Informatik", "Religion", "Werte und Normen"]

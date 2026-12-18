@@ -53,13 +53,17 @@
   aria-label="Bemerkung">{{ wert }}</textarea></span>
 {%- endmacro %}
 
+{#- ``gesperrt``: ein Fach mit Büchern (Planungsdatei oder IServ) - Name und
+    „ד sind grau und lassen sich nicht anklicken. Sonst lässt es sich
+    umbenennen (``data-bisher`` ist der Name beim Öffnen) und löschen. -#}
 {% macro fachzeile(kontext, zeile) %}
-<tr data-faecher-zeile>
+<tr data-faecher-zeile data-bisher="{{ zeile.fach }}">
   <td><input type="text" class="form-control" data-feld="kuerzel" value="{{ zeile.kuerzel }}"
     maxlength="10" autocomplete="off" aria-label="Fachkürzel"></td>
-  <td>{% if zeile.fach %}<input type="text" class="form-control" data-feld="fach" value="{{ zeile.fach }}"
-    readonly title="Der Name kommt aus den Bücherlisten" aria-label="Fach">
-    {%- else %}<input type="text" class="form-control" data-feld="fach" value="" maxlength="100"
+  <td{% if zeile.gesperrt %} class="faecher-gesperrt" title="Ein Fach mit Büchern lässt sich nicht umbenennen"{% endif %}>
+    {%- if zeile.gesperrt %}<input type="text" class="form-control" data-feld="fach" value="{{ zeile.fach }}"
+    readonly tabindex="-1" aria-label="Fach">
+    {%- else %}<input type="text" class="form-control" data-feld="fach" value="{{ zeile.fach }}" maxlength="100"
     autocomplete="off" aria-label="Fach">{% endif %}</td>
   <td><input type="text" class="form-control" data-feld="aufgabenfeld" value="{{ zeile.aufgabenfeld }}"
     maxlength="20" autocomplete="off" aria-label="Aufgabenfeld"></td>
@@ -69,18 +73,28 @@
   <td class="faecher-jahrgang">{{ statusauswahl(kontext, zeile.status.get(jahrgang, ""), jahrgang) }}</td>
   {%- endfor %}
   <td class="faecher-spalte-bemerkung">{{ bemerkungsfeld(zeile.bemerkung) }}</td>
-  <td>{% if not zeile.mit_buch %}<button type="button" class="btn btn-default btn-xs"
-    data-planung="zeile-entfernen" title="Fach entfernen" aria-label="Fach entfernen">&times;</button>{% endif %}</td>
+  {% if zeile.gesperrt -%}
+  <td class="faecher-gesperrt" title="Ein Fach mit Büchern lässt sich nicht löschen"></td>
+  {%- else -%}
+  <td><button type="button" class="btn btn-default btn-xs"
+    data-planung="zeile-entfernen" title="Fach entfernen" aria-label="Fach entfernen">&times;</button></td>
+  {%- endif %}
 </tr>
 {% endmacro %}
 
 {#- Die Fächer als Tabelle. ``jahrgaenge_bearbeitbar``: „Bearbeiten“ über den
-    Jahrgängen (in „Fächer bearbeiten“; beim Anlegen sind es die aus IServ). -#}
+    Jahrgängen (in „Fächer bearbeiten“; beim Anlegen sind es die aus IServ).
+    Sortierbar wie die übrigen Tabellen: ``data-faecher-sort`` nennt das Feld,
+    nach dem eine Überschrift ordnet (buchplanung.js, ``sortiereFaecher``).
+    Beim Öffnen stehen die Zeilen nach Aufgabenfeld und Fach
+    (``ordne_zeilen`` in app/faecheransicht.py). -#}
 {% macro faechertabelle(kontext, jahrgaenge_bearbeitbar=true) %}
 <table class="faecher-tabelle faecher-faecher">
   <thead>
-    <tr><th rowspan="2">Fachkürzel</th><th rowspan="2">Fach</th>
-      <th rowspan="2">Aufgabenfeld</th><th rowspan="2">Fachkonferenzleitung (Kürzel)</th>
+    <tr><th rowspan="2" data-faecher-sort="kuerzel">Fachkürzel</th>
+      <th rowspan="2" data-faecher-sort="fach">Fach</th>
+      <th rowspan="2" data-faecher-sort="aufgabenfeld">Aufgabenfeld</th>
+      <th rowspan="2" data-faecher-sort="fkl_kuerzel">Fachkonferenzleitung (Kürzel)</th>
       <th colspan="{{ [kontext.jahrgaenge | length, 1] | max }}" class="faecher-jahrgaenge-kopf"
         data-jahrgaenge-kopf>Jahrgänge
         {%- if jahrgaenge_bearbeitbar %}
@@ -90,7 +104,8 @@
           data-planung="jahrgaenge-abbrechen">Abbrechen</button>
         <button type="button" class="btn btn-default btn-xs jahrgaenge-an"
           data-planung="jahrgaenge-fertig">Fertig</button>{% endif %}</th>
-      <th rowspan="2" class="faecher-spalte-bemerkung">Bemerkungen</th><th rowspan="2"></th></tr>
+      <th rowspan="2" class="faecher-spalte-bemerkung" data-faecher-sort="bemerkung">Bemerkungen</th>
+      <th rowspan="2"></th></tr>
     <tr>{% for jahrgang in kontext.jahrgaenge %}
       {%- if jahrgaenge_bearbeitbar %}{{ jahrgangskopf(jahrgang) }}
       {%- else %}<th class="faecher-jahrgang">{{ jahrgang }}</th>{% endif %}{% endfor %}</tr>
@@ -188,7 +203,7 @@
       {{- statusauswahl(kontext, "", "") }}</td></template>
     <template id="faecher-neue-zeile">{{ fachzeile(kontext, {"fach": "", "kuerzel": "",
       "aufgabenfeld": "", "fkl_kuerzel": "", "status": {}, "bemerkung": "",
-      "mit_buch": false}) }}</template>
+      "gesperrt": false}) }}</template>
     <h4>Wahlregeln</h4>
     {{ regeltabelle(kontext.regeln, "faecher-neue-regel") }}
     {{ meldungen(kontext) }}

@@ -8,6 +8,30 @@ mit dem, was sich dabei geändert hat). Offen bleiben damit nur noch die beiden
 **Funktionslücken**, die niemand außer Niklas erledigen kann — allen voran der
 Testlauf auf dem Schul-Laptop. Er blockiert die Inbetriebnahme.
 
+## Fächer bearbeiten, Excel-Tabellen (2026-12-18) — gebaut
+
+Vorgabe Niklas, in drei Runden entschieden:
+
+- Der grüne Knopf **„Fach hinzufügen“** in der Fach-Übersicht ist weg (samt
+  `POST /api/buchplanung/fach/neu`); ein Fach kommt als neue Zeile in
+  „Fächer bearbeiten“ dazu.
+- Die **Fächer-Tabelle** dort ist sortierbar wie die übrigen und steht beim
+  Öffnen nach Aufgabenfeld und Fach, ohne Aufgabenfeld zuletzt. Auf dem Blatt
+  `Fächer` stehen die Fächer nach Fach.
+- **Umbenennen und Löschen** nur bei einem Fach ohne Bücher. Bücher hat ein
+  Fach mit einer Zeile auf `Fächer & Jahrgang` oder einer Rücklage in der
+  Planungsdatei dieses Schuljahrs, abgelehnt oder nicht (`Buchreihen` zählt
+  nicht), oder mit einer Buchreihe in den IServ-Listen dieses Schuljahrs.
+  Vor- und Folgejahr zählen ausdrücklich nicht. Sonst sind Name und
+  Löschzelle grau und nicht anklickbar.
+- **Jedes Blatt der Planungsdatei außer `Info`** ist eine Excel-Tabelle mit
+  Filtern, bei jedem Speichern genau so groß wie ihr Inhalt; was beim
+  Schrumpfen wegfällt, ist gelöscht. Die beiden anderen Mappen bleiben, wie
+  sie sind.
+
+Offen: einmal in Excel unter Windows öffnen und prüfen, dass Excel die
+Tabellen ohne Reparaturmeldung annimmt (hier nur mit openpyxl geprüft).
+
 ## Striche der IServ-Markierung (2026-12-18) — gebaut
 
 Vorgabe: Der Strich oben betrifft immer die Buchreihe, der unten die

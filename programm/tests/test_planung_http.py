@@ -2870,44 +2870,44 @@ def _mtime(einstellungen: Einstellungen) -> float:
     return _datei(einstellungen).stat().st_mtime
 
 
-# ── Fach hinzufügen (Vorgabe vom 2026-12-05) ─────────────────────────────────
+# ── Ein neues Fach: in „Fächer bearbeiten“ (Vorgabe vom 2026-12-18) ─────────
+
+_ISERV_FAECHER = ["Deutsch", "Erdkunde", "Latein", "Politik"]
 
 
-def _fach_neu(seiten: TestClient, fach: str, vorhandene: list[str] | None = None) -> object:
-    return seiten.post("/api/buchplanung/fach/neu", json={
-        "schuljahr": "2026/2027", "fach": fach, "vorhandene": vorhandene or [],
+def _seiten_mtime(seiten: TestClient) -> float:
+    return float(re.search(r'data-mtime="([^"]+)"', seiten.get("/buecherliste/fach").text)[1])
+
+
+def _fach_neu(seiten: TestClient, fach: str, bisher: str = "") -> object:
+    """Ein Fach ohne Buchreihe, wie „Fächer bearbeiten“ es als neue Zeile schickt."""
+    return seiten.post("/api/buchplanung/faecher", json={
+        "schuljahr": "2026/2027", "mtime": _seiten_mtime(seiten),
+        "faecher": [{"fach": fach, "bisher": bisher}], "regeln": [],
+        "vorhandene": _ISERV_FAECHER,
     })
 
 
-def test_die_fachuebersicht_hat_den_gruenen_knopf_fach_hinzufuegen(
+def _fachzeile(seite: str, fach: str) -> str:
+    """Die Zeile des Fachs in „Fächer bearbeiten“."""
+    menue = seite.split('id="faecher-menue"')[1].split("</tbody>")[0]
+    return menue.split(f'data-bisher="{fach}"')[1].split("</tr>")[0]
+
+
+def test_ein_fach_kommt_nur_noch_ueber_faecher_bearbeiten_dazu(
     seiten: TestClient, abgeglichen: dict,
 ) -> None:
     text = seiten.get("/buecherliste/fach").text
     kopf = text.split('class="kopfaktionen')[1].split("</div>")[0]
-    knopf = kopf.split('data-menue="fach-neu-menue"')[0].rsplit("<button", 1)[1]
-    assert 'class="btn btn-success"' in knopf
-    assert "disabled" not in kopf.split('data-menue="fach-neu-menue"')[1].split(">")[0]
-    # Ohne Plus, links neben dem Drucker.
-    assert ">Fach hinzufügen</button>" in kopf
-    assert kopf.index("Fach hinzufügen") < kopf.index('id="druck-oeffnen"')
-    # Das Menü kennt die Fächer aus IServ - die gibt es schon.
-    menue = text.split('id="fach-neu-menue"')[1].split("</dialog>")[0]
-    vorhandene = json.loads(menue.split("data-vorhandene='")[1].split("'")[0])
-    assert vorhandene == ["Deutsch", "Erdkunde", "Latein", "Politik"]
-    assert 'id="fach-neu-name"' in menue and 'data-planung="fach-anlegen"' in menue
-    # Nur in der Fach-Ansicht.
-    assert "Fach hinzufügen" not in seiten.get("/buecherliste/verlag").text
-
-
-def test_ohne_datei_ist_fach_hinzufuegen_gesperrt(seiten: TestClient) -> None:
-    _anmelden(seiten)
-    text = seiten.get("/buecherliste/fach").text
-    knopf = text.split('data-menue="fach-neu-menue"')[1].split(">")[0]
-    assert "disabled" in knopf and "Planungsdatei" in knopf
-    assert 'id="fach-neu-menue"' not in text
-    antwort = _fach_neu(seiten, "Kunst")
-    assert antwort.status_code == 503
-    assert "Planungsdatei anlegen" in antwort.json()["fehler"]
+    assert "Fach hinzufügen" not in kopf and "fach-neu-menue" not in text
+    assert 'data-menue="faecher-menue"' in kopf
+    # Im Menü: eine neue Zeile; es kennt die Fächer aus IServ - die gibt es schon.
+    menue = text.split('id="faecher-menue"')[1].split("</dialog>")[0]
+    assert 'data-vorlage="faecher-neue-zeile"' in menue and ">Fach hinzufügen</button>" in menue
+    assert json.loads(text.split('id="faecher-menue"')[1].split("data-vorhandene='")[1]
+                      .split("'")[0]) == _ISERV_FAECHER
+    assert seiten.post("/api/buchplanung/fach/neu", json={
+        "schuljahr": "2026/2027", "fach": "Kunst"}).status_code in (404, 405)
 
 
 def test_ein_neues_fach_steht_in_datei_uebersicht_und_eigener_seite(
@@ -2915,9 +2915,7 @@ def test_ein_neues_fach_steht_in_datei_uebersicht_und_eigener_seite(
 ) -> None:
     antwort = _fach_neu(seiten, " Darstellendes  Spiel ")
     assert antwort.status_code == 200, antwort.text
-    daten = antwort.json()
-    assert daten["fach"] == "Darstellendes Spiel"
-    assert _fach_stand(daten, "Darstellendes Spiel")["status"] == "offen"
+    assert _fach_stand(antwort.json(), "Darstellendes Spiel")["status"] == "offen"
 
     # In Excel: eine Zeile auf „Fächer“, auf „Fächer & Jahrgang“ keine.
     wb = openpyxl.load_workbook(_datei(einstellungen))
@@ -2939,18 +2937,39 @@ def test_ein_neues_fach_steht_in_datei_uebersicht_und_eigener_seite(
     assert "Darstellendes Spiel" in offene
 
 
-def test_ein_vorhandenes_fach_wird_abgelehnt(seiten: TestClient, abgeglichen: dict) -> None:
-    # In der Datei (auch klein geschrieben) …
-    antwort = _fach_neu(seiten, "deutsch")
+def test_ein_fach_mit_buechern_ist_im_menue_gesperrt_eines_ohne_nicht(
+    seiten: TestClient, abgeglichen: dict,
+) -> None:
+    assert _fach_neu(seiten, "Kunst").status_code == 200
+    seite = seiten.get("/buecherliste/fach").text
+    deutsch = _fachzeile(seite, "Deutsch")
+    assert 'class="faecher-gesperrt"' in deutsch
+    assert "readonly" in deutsch and 'data-planung="zeile-entfernen"' not in deutsch
+    kunst = _fachzeile(seite, "Kunst")
+    assert "faecher-gesperrt" not in kunst and "readonly" not in kunst
+    assert 'data-planung="zeile-entfernen"' in kunst
+    # Die Tabelle ist sortierbar.
+    menue = seite.split('id="faecher-menue"')[1]
+    assert 'data-faecher-sort="aufgabenfeld"' in menue and 'data-faecher-sort="fach"' in menue
+
+
+def test_ein_fach_ohne_buecher_wird_umbenannt_eines_mit_nicht(
+    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+) -> None:
+    assert _fach_neu(seiten, "Kunst").status_code == 200
+    antwort = _fach_neu(seiten, "Kunst und Design", bisher="Kunst")
+    assert antwort.status_code == 200, antwort.text
+    stand = lies_datei(_datei(einstellungen))
+    assert [z.fach for z in stand.leere_faecher] == ["Kunst und Design"]
+    assert "Kunst" not in stand.faecher
+
+    antwort = _fach_neu(seiten, "Deutsch 2", bisher="Deutsch")
     assert antwort.status_code == 400
-    assert antwort.json()["fehler"] == "Das Fach Deutsch gibt es schon."
-    # … oder nur in IServ.
-    antwort = _fach_neu(seiten, "Kunst", vorhandene=["Kunst"])
+    assert "Deutsch hat Bücher" in antwort.json()["fehler"]
+    # Auf ein Fach, das es schon gibt, auch anders geschrieben.
+    antwort = _fach_neu(seiten, "latein", bisher="Kunst und Design")
     assert antwort.status_code == 400
-    assert "Kunst gibt es schon" in antwort.json()["fehler"]
-    antwort = _fach_neu(seiten, "")
-    assert antwort.status_code == 400
-    assert "Bitte den Namen des Fachs eintragen" in antwort.json()["fehler"]
+    assert "Das Fach Latein gibt es schon" in antwort.json()["fehler"]
 
 
 def test_ein_leeres_fach_bekommt_seine_erste_buchreihe(

@@ -115,7 +115,9 @@ def test_der_kontext_nimmt_die_kuerzel_des_vorjahrs_und_die_faecher_der_datei():
     kontext = anlegekontext(listen, stand, vorjahr)
     assert kontext["jahrgaenge"] == [5, 6]
     zeilen = {z["fach"]: z for z in kontext["zeilen"]}
-    assert list(zeilen) == ["Deutsch", "Erdkunde", "Religion", "Werte und Normen"]
+    # Wie in „Fächer bearbeiten“: nach Aufgabenfeld, ohne Aufgabenfeld dahinter.
+    assert list(zeilen) == ["Religion", "Deutsch", "Erdkunde", "Werte und Normen"]
+    assert all(z["gesperrt"] for z in zeilen.values())
     assert zeilen["Deutsch"]["status"] == {5: "Pflicht"}
     assert zeilen["Erdkunde"]["status"] == {6: "Freiwillig"}
     assert (zeilen["Religion"]["kuerzel"], zeilen["Religion"]["aufgabenfeld"],

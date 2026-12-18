@@ -1139,13 +1139,14 @@ aus IServ.
 
 ## Ein Fach hinzufügen
 
-Vorgabe vom 2026-12-05. In der Fach-Übersicht steht links neben dem Drucker
-„Fach hinzufügen“, grün wie „Liste hinzufügen“ bei IServ. Das Menü fragt nur
-nach dem Namen; abgelehnt wird ein leerer, „(ohne Fach)“ und einer, den es
-schon gibt - in der Datei oder in IServ (die Übersicht schickt die Fächer aus
-IServ mit), Groß- und Kleinschreibung zählt nicht (`fuege_fach_hinzu`).
-Danach geht die Seite zum neuen Fach, und dort kommen mit „Buchreihe
-hinzufügen“ die Bücher dazu. Ohne Planungsdatei ist der Knopf gesperrt.
+Ein neues Fach kommt in „Fächer bearbeiten“ als neue Zeile dazu (siehe
+„Fächer und Wahlregeln“); dort lässt sich ein Fach ohne Bücher auch
+umbenennen und löschen. Abgelehnt wird ein leerer Name, „(ohne Fach)“ und
+einer, den es schon gibt - in der Datei oder in IServ, Groß- und
+Kleinschreibung zählt nicht (`setze_faecher`; für Skripte und Tests auch
+`fuege_fach_hinzu`). Die Bücher kommen danach auf der Seite des Fachs mit
+„Buchreihe hinzufügen“ dazu. Bis 2026-12-18 hatte die Fach-Übersicht dafür
+einen eigenen grünen Knopf „Fach hinzufügen“, der nur nach dem Namen fragte.
 
 Ein Fach gibt es sonst nur über seine Bücher. Das neue steht deshalb auf
 `Fächer` (siehe „Fächer und Wahlregeln“), mit der Bestätigung seiner leeren
@@ -1265,8 +1266,8 @@ eingetragen oder seine Liste bestätigt ist.
 
 **Bearbeiten** im Dashboard:
 
-- **„Fächer bearbeiten“** in der Fach-Übersicht, links neben „Fach
-  hinzufügen“: alle Fächer (die der Datei, auch ohne Zeile auf `Fächer`) und
+- **„Fächer bearbeiten“** in der Fach-Übersicht, links neben dem Drucker:
+  alle Fächer (die der Datei, auch ohne Zeile auf `Fächer`) und
   alle Regeln in zwei Tabellen. Spalten der Fächer: Fachkürzel, Fach,
   Aufgabenfeld, Fachkonferenzleitung (Kürzel; der Name steht in „Fach
   bearbeiten“), Jahrgänge 5 bis 13, Bemerkungen. Der Status zeigt nur P, WP
@@ -1279,10 +1280,25 @@ eingetragen oder seine Liste bestätigt ist.
   Jahrgangsspalte, in deren Kopf eine Zahl muss. „Fertig“ behält das,
   „Abbrechen“ stellt die Tabelle wieder her. Eine umbenannte Spalte nimmt
   ihre Einträge mit, eine gelöschte ihre Einträge weg - erst mit
-  „Speichern“. Neue Fächer und Regeln kommen dazu, ein Fach ohne Buchreihe
-  und jede Regel lassen sich entfernen. Der Name eines bestehenden Fachs ist
-  fest. Ein neues Fach darf keines aus Datei oder IServ
-  anders geschrieben sein (`setze_faecher`).
+  „Speichern“. Neue Fächer und Regeln kommen dazu, jede Regel lässt sich
+  entfernen. Ein neues Fach darf keines aus Datei oder IServ anders
+  geschrieben sein (`setze_faecher`).
+
+  Die Fächer-Tabelle ist sortierbar wie die übrigen Tabellen (Klick auf
+  Fachkürzel, Fach, Aufgabenfeld, Fachkonferenzleitung oder Bemerkungen;
+  erster Klick aufsteigend, jeder weitere umgekehrt, Leeres am Ende). Beim
+  Öffnen steht sie nach Aufgabenfeld und darin nach Fach, ein Fach ohne
+  Aufgabenfeld hinter allen anderen (`ordne_zeilen`). Das ist nur die
+  Anzeige: auf dem Blatt `Fächer` stehen die Fächer nach Fach.
+
+  **Gesperrt** ist ein Fach mit Büchern: mit einer Zeile auf `Fächer &
+  Jahrgang` oder einer Rücklage in der Planungsdatei dieses Schuljahrs,
+  abgelehnt oder nicht, oder mit einer Buchreihe in den IServ-Bücherlisten
+  dieses Schuljahrs (Vorgabe vom 2026-12-18; `Buchreihen` zählt nicht).
+  Name und Löschzelle sind dann grau und nicht anklickbar. Jedes andere Fach
+  lässt sich umbenennen und löschen; die Bestätigung seiner leeren Liste
+  zieht beim Umbenennen mit, und die Regeln bleiben, weil sie das Kürzel
+  nennen. Der Server prüft dasselbe (`setze_faecher`, `umbenannt`).
 - **„Fach bearbeiten“** auf der Fach-Seite, vor „Liste bestätigen“: die
   Angaben dieses Fachs und die Regeln, die sein Kürzel oder eines seiner
   Bücher nennen (`regeln_des_fachs`). Andere Regeln

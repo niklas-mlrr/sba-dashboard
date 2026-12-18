@@ -19,9 +19,8 @@
 //      (POST /api/buchplanung/buch). Abbrechen verwirft.
 //   4. „Buchreihe hinzufügen“ unter der Fach-Liste: dasselbe Menü mit freier
 //      ISBN, deren Vorschläge die Bücher anderer Fächer sind
-//      (POST /api/buchplanung/buch/neu). „Fach hinzufügen“ in der
-//      Fach-Übersicht: nur ein Name (POST /api/buchplanung/fach/neu), danach
-//      geht die Seite zum neuen Fach.
+//      (POST /api/buchplanung/buch/neu). Neue Fächer kommen in „Fächer
+//      bearbeiten“ dazu (POST /api/buchplanung/faecher).
 //   5. Die Änderungsliste: ein Klick auf eine Jahrgangszeile öffnet ihr Buchmenü
 //      (<template id="antrag-N">); darin Genehmigen, Ablehnen, Zurücksetzen
 //      und die Begründung (POST /api/buchplanung/antrag). Kürzel und Datum
@@ -1996,7 +1995,6 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       return;
     }
     if (art === "unterschiede-speichern") { speichereUnterschiede(); return; }
-    if (art === "fach-anlegen") { legeFachAn(knopf.closest("dialog")); return; }
     if (art === "zeile-neu") { neueZeile(knopf); return; }
     if (art === "jahrgaenge-bearbeiten") {
       schalteJahrgangsbearbeitung(knopf.closest("dialog"), true);
@@ -2170,6 +2168,43 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (feld.classList.contains("jahrgang-eingabe")) feld.classList.remove("fehlerhaft");
     const tabelle = feld.closest(".faecher-tabelle");
     if (tabelle && feld.tagName === "INPUT") passeSpaltenAn(tabelle);
+  });
+
+  // ── Die Tabelle „Fächer“ sortieren ────────────────────────────────────────
+  //
+  // Wie die übrigen Tabellen (sortieren.js, Klickverlauf): erster Klick auf
+  // eine Überschrift aufsteigend, jeder weitere kehrt um; bei gleichem Wert
+  // bleibt die vorige Reihenfolge (die Sortierung ist stabil), ein leerer
+  // Wert steht in beiden Richtungen am Ende. Sortiert wird nach dem, was in
+  // den Feldern steht (``data-faecher-sort`` nennt das ``data-feld``). Wie die
+  // Fächer auf dem Blatt stehen, ändert das nicht - dort nach Fach.
+  const faecherVergleich = new Intl.Collator("de", { numeric: true, sensitivity: "accent" }).compare;
+  function sortiereFaecher(kopf) {
+    const tabelle = kopf.closest("table");
+    const koerper = tabelle.tBodies[0];
+    const feld = kopf.dataset.faecherSort;
+    const absteigend = kopf.getAttribute("aria-sort") === "ascending";
+    for (const andere of tabelle.querySelectorAll("th[data-faecher-sort]")) {
+      andere.removeAttribute("aria-sort");
+    }
+    kopf.setAttribute("aria-sort", absteigend ? "descending" : "ascending");
+    const wert = (zeile) => {
+      const eingabe = zeile.querySelector('[data-feld="' + feld + '"]');
+      return eingabe ? eingabe.value.trim() : "";
+    };
+    const zeilen = Array.from(koerper.rows);
+    zeilen.sort((a, b) => {
+      const links = wert(a);
+      const rechts = wert(b);
+      if (!links || !rechts) return Number(!links) - Number(!rechts);
+      const ergebnis = faecherVergleich(links, rechts);
+      return absteigend ? -ergebnis : ergebnis;
+    });
+    for (const zeile of zeilen) koerper.appendChild(zeile);
+  }
+  document.addEventListener("click", (ereignis) => {
+    const kopf = ereignis.target.closest && ereignis.target.closest("th[data-faecher-sort]");
+    if (kopf) sortiereFaecher(kopf);
   });
 
   // ── Die Jahrgangsspalten von „Fächer bearbeiten“ ──────────────────────────
@@ -2383,6 +2418,9 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       const leer = !Object.values(angabe).some((wert) =>
         typeof wert === "object" ? Object.keys(wert).length > 0 : Boolean(wert));
       if (leer) continue;
+      // Unter welchem Namen das Fach beim Öffnen dastand: so erkennt der
+      // Server eine Umbenennung (leer bei einer neuen Zeile).
+      angabe.bisher = zeile.dataset.bisher || "";
       faecher.push(angabe);
     }
     sende("/api/buchplanung/faecher", {
@@ -2450,24 +2488,6 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
       info.hidden = false;
     }
   }
-
-  // „Fach hinzufügen“: ob der Name taugt, sagt der Server; leer schickt das
-  // Menü gar nicht erst. Danach geht es zur Seite des neuen Fachs.
-  function legeFachAn(dialog) {
-    const name = felder(dialog).fach || "";
-    if (!name) {
-      meldeImMenue(dialog, "Bitte den Namen des Fachs eintragen.");
-      return;
-    }
-    sende("/api/buchplanung/fach/neu", {
-      fach: name, vorhandene: JSON.parse(dialog.dataset.vorhandene || "[]"),
-    }, dialog, null, (daten) => "/buecherliste/fach/" + encodeURIComponent(daten.fach));
-  }
-  document.addEventListener("keydown", (ereignis) => {
-    if (ereignis.key !== "Enter" || ereignis.target.id !== "fach-neu-name") return;
-    ereignis.preventDefault();
-    legeFachAn(ereignis.target.closest("dialog"));
-  });
 
   // Die Bemerkung wächst beim Bearbeiten und klappt danach wieder ein.
   // "focusin"/"focusout" statt focus/blur: die steigen auf und kommen deshalb
