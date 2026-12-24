@@ -2061,7 +2061,8 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 /* Ein Fach mit Büchern: Name grau, nicht anklickbar. */
 .faecher-tabelle td.faecher-gesperrt { background: #eee; cursor: not-allowed; }
 /* Fach löschen wie in den IServ-Bücherlisten: ein blaues Kreuz ohne Knopf. */
-.faecher-tabelle .faecher-loeschen { padding: 0 4px; color: #337ab7; background: none; border: 0; cursor: pointer; }
+.faecher-tabelle td:has(> .faecher-loeschen) { text-align: center; vertical-align: middle; }
+.faecher-tabelle .faecher-loeschen { display: block; margin: 0 auto; padding: 0 4px; color: #337ab7; background: none; border: 0; cursor: pointer; }
 .faecher-tabelle .faecher-loeschen:hover, .faecher-tabelle .faecher-loeschen:focus-visible { color: #23527c; }
 .faecher-tabelle td.faecher-gesperrt input { background: #eee; pointer-events: none; }
 /* Von der Fach-Seite aus: die Zeile des Fachs und seine Regeln, samt Feldern
