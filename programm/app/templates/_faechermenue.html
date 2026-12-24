@@ -136,8 +136,9 @@
   <td><input type="number" class="form-control" data-feld="hoechstens" min="1" step="1"
     value="{{ regel.hoechstens if regel.hoechstens is not none else '' }}" aria-label="höchstens"></td>
   <td class="faecher-spalte-bemerkung">{{ bemerkungsfeld(regel.bemerkung) }}</td>
-  <td><button type="button" class="btn btn-default btn-xs" data-planung="zeile-entfernen"
-    title="Regel entfernen" aria-label="Regel entfernen">&times;</button></td>
+  <td><button type="button" class="faecher-loeschen" data-planung="zeile-entfernen"
+    title="Regel entfernen" aria-label="Regel entfernen"><span
+    class="glyphicon glyphicon-remove" aria-hidden="true"></span></button></td>
 </tr>
 {% endmacro %}
 
