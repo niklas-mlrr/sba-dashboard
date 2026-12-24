@@ -282,8 +282,18 @@ body {
    hinter jedem Muster derselbe Abstand - auch hinter den zwei roten. */
 .farblegende-iserv .muster { min-width: 0; text-align: left; margin-right: .6rem; }
 /* Jahrgang: der Strich vorn (wie tr.strich in der Tabelle) steht bündig am
-   linken Rand der Gruppe, die Zahl folgt dahinter. */
-.farblegende-jahrgang .muster { text-align: left; padding-left: 6px; border-left: 4px solid var(--strich-farbe); }
+   linken Rand der Gruppe, die Zahl folgt dahinter. Er bleibt in seiner Zeile
+   und lässt zum nächsten eine Lücke. */
+.farblegende-jahrgang .muster { position: relative; text-align: left; padding-left: 10px; vertical-align: top; }
+.farblegende-jahrgang .muster[class*="strich-"]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 4px;
+  background: var(--strich-farbe);
+}
 .farblegende-jahrgang .strich-einfuehrung { --strich-farbe: var(--einfuehrung-strich); }
 .farblegende-jahrgang .strich-ausmusterung { --strich-farbe: var(--ausmusterung-strich); }
 .farblegende-jahrgang .strich-grau { --strich-farbe: var(--grau-strich); }

@@ -748,7 +748,7 @@ def test_fachseite_hat_oben_die_farblegende(seiten: TestClient, abgeglichen: dic
     # Buchreihe: der Text steht im Kästchen.
     for klasse, text in (("einfuehrung", "Einführung"), ("ausmusterung", "Ausmusterung")):
         assert (f'<span class="flaeche ganz-{klasse}">{text}</span> '
-                f'<span class="flaeche ganz-{klasse}-spaeter">später</span>') in legende
+                f'<span class="flaeche ganz-{klasse}-spaeter">zukünftig</span>') in legende
     assert '<div class="flaeche ganz-grau">Einführung abgelehnt</div>' in legende
     # Rot in einer Zeile, erst normal, dann durchgestrichen.
     assert ('<span class="schrift-ausmusterung">7</span> <span class="schrift-ausmusterung durch">'
@@ -900,18 +900,24 @@ def test_die_jahrgangsliste_faerbt_die_ganze_zeile_wie_sonst_den_jahrgang(
     # Die Legende: die Schrift für die Zeile, die Hinterlegung der Planung
     # und die Striche wie in Fach und Verlag, dazu das gelbe Häkchen.
     legende = text.split('class="kopfmitte farblegende"')[1].split("</header>")[0]
-    assert '<span class="schrift-einfuehrung">Mathe</span>' in legende
+    assert '<span class="schrift-einfuehrung">Sport</span>' in legende
     assert '<span class="flaeche ganz-ausmusterung">Ausmusterung</span>' in legende
     assert "aufgabe-" not in legende
-    assert ('<span class="markierung markierung-einfuehrung">Mathe</span></span> in Bücherliste '
-            'eintragen') in legende
+    assert ('<span class="markierung markierung-einfuehrung">Buchreihe in Bücherliste '
+            'eintragen</span>') in legende
     assert ('<span class="markierung markierung-aenderung"><input type="checkbox" '
             'class="nur-lesen"') in legende and "„leihbar“ umstellen" in legende
-    assert "Fach in Buchreihe ergänzen" in legende and "Fach aus Buchreihe entfernen" in legende
-    assert "Jahrgang in Buchreihe ergänzen" in legende
+    # Die Einträge stehen Spalte für Spalte in dieser Reihenfolge.
+    stellen = [legende.index(k) for k in (
+        "Buchreihe anlegen</span> oder", "Jahrgang in Buchreihe ergänzen",
+        "Fach in Buchreihe ergänzen", "Buchreihe in Bücherliste eintragen",
+        "Wert lautet in IServ anders", "„leihbar“ umstellen", "nur in IServ",
+        "Fach aus Buchreihe entfernen", "Buchreihe aus Bücherliste entfernen", "(vorübergehend)")]
+    assert stellen == sorted(stellen)
+    assert "Buchreihe ausgemustert" not in legende and "Mathe" not in legende
     # Abgelehnt ist grau und durchgestrichen, ein Fach anderer Jahrgänge grau.
-    assert '<span class="schrift-grau durch">Mathe</span></span> Einführung abgelehnt' in legende
-    assert '<span class="fach-anderswo">Mathe</span></span> nur in anderen Jahrgängen' in legende
+    assert '<span class="schrift-grau durch">Sport</span></span> Einführung abgelehnt' in legende
+    assert '<span class="fach-anderswo">Sport</span></span> nur in anderen Jahrgängen' in legende
     assert "gilt nicht in" not in legende
     assert '<table class="iserv-tabelle sortierbar fach-tabelle">' in text
 

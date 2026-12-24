@@ -986,9 +986,10 @@ gelb), und nur das Fach war markiert.
   den entschiedenen Stand, wie überall.
 - Zu bearbeiten ist hier nichts: geplant wird im Fach.
 
-Die Legende hat „Mathe“ als Muster und dieselben drei Gruppen wie Fach und
-Verlag. Die Schrift heißt „Zeile“ und hat dazu das graue Fach „nur in
-anderen Jahrgängen“; im IServ-Vergleich steht dazu das gelb markierte Häkchen („leihbar“
+Die Legende hat „Sport“ als Muster und dieselben drei Gruppen wie Fach und
+Verlag; ihr IServ-Vergleich nennt die Aufgaben an der ganzen Zeile mit
+eigenen Einträgen. Die Schrift heißt „Zeile“ und hat dazu das graue Fach „nur
+in anderen Jahrgängen“; im IServ-Vergleich steht dazu das gelb markierte Häkchen („leihbar“
 umstellen).
 
 ## Die Farblegende und ihre Haken (Vorgabe vom 2026-12-18)
