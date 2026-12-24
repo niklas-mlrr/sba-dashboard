@@ -1123,52 +1123,6 @@ def setze_faecher(
     )
 
 
-def setze_fachangabe(
-    stand: Buchplanung, *, fach: str, angabe: Fachangabe, regeln: Sequence[Wahlregel],
-    vorhandene: Iterable[str] = (),
-) -> Buchplanung:
-    """„Fach bearbeiten“: die Zeile eines Fachs und die Regeln, die es nennen.
-
-    ``regeln`` treten an die Stelle der Regeln, die das bisherige Kürzel des
-    Fachs nennen; die übrigen bleiben. Geprüft wird nur, was das Menü zeigt:
-    ein Fehler an einer anderen Regel hält dieses Fach nicht auf.
-
-    Das Fach steht in der Datei oder unter ``vorhandene`` (den Fächern aus
-    IServ): ein Fach, das IServ erst nach dem Anlegen bekommen hat, kommt so
-    auf ``Fächer``. Kürzel und Kürzel der Fachkonferenzleitung sind Pflicht -
-    ohne sie geschieht mit dem Fach nichts (``ohne_pflichtangaben``).
-    """
-    bekannt = {f.casefold() for f in (*stand.faecher, *vorhandene)}
-    if fach.casefold() not in bekannt:
-        raise UngueltigeEingabe(f"„{fach}“ kommt in dieser Datei als Fach nicht vor.")
-    fehlt = fehlende_pflichtangaben([replace(angabe, fach=fach)])
-    if fehlt:
-        raise UngueltigeEingabe(" ".join(fehlt))
-    alt = stand.fachangabe(fach)
-    neu = _saubere_angabe(angabe, fach=fach).nur_in(stand.jahrgangsspalten)
-    umbenannt = _umbenannte_kuerzel(stand.fachangaben, [neu])
-    betroffen = regeln_des_fachs(stand, fach)
-    eigene = [replace(r, optionen=benenne_kuerzel_um(r.optionen, umbenannt))
-              for r in map(_saubere_regel, regeln)]
-    stelle = stand.wahlregeln.index(betroffen[0]) if betroffen else len(stand.wahlregeln)
-    uebrige = [r for r in stand.wahlregeln if r not in betroffen]
-    stelle -= sum(1 for r in stand.wahlregeln[:stelle] if r in betroffen)
-    alle_regeln = uebrige[:stelle] + eigene + uebrige[stelle:]
-    angaben = [neu if a.fach.casefold() == fach.casefold() else a for a in stand.fachangaben]
-    if alt is None:
-        angaben.append(neu)
-    namen = {r.name.casefold() for r in eigene}
-    _pruefe_faecher(stand, angaben, alle_regeln, stand.jahrgangsspalten, lambda bezug: (
-        bezug[1].casefold() == fach.casefold() if bezug[0] == "fach"
-        else bezug[1].casefold() in namen))
-    leer_mit_buch = neu.leer and stand.leeres_fach(fach) is None
-    return _ersetzt(
-        stand,
-        fachangaben=tuple(a for a in angaben if not (leer_mit_buch and a is neu)),
-        wahlregeln=tuple(alle_regeln),
-    )
-
-
 def bestaetige_fach(
     stand: Buchplanung, *, fach: str, kuerzel: str, datum: date | None,
 ) -> tuple[Buchplanung, int]:

@@ -86,7 +86,6 @@ from ..buecherlisten import (
 )
 from ..druckauftrag import AUSWAHLFELD, Druckauftrag, Hinweis, waehle_druckgruppen
 from ..faecheransicht import (
-    fachkontext,
     faecherkontext,
     unvollstaendige_faecher,
     zuordnungen_aus,
@@ -638,8 +637,7 @@ async def _pdf(request: Request, ansicht: Ansicht,
     stand = datei if isinstance(datei, Buchplanung) else None
     unvollstaendig = unvollstaendige_faecher(stand, gruppen)
     if unvollstaendig:
-        # Die Seiten öffnen dann erst „Fach bearbeiten“ bzw. „Fächer
-        # bearbeiten“; das hier fängt alte Links ab.
+        # Die Seiten öffnen dann erst „Fächer bearbeiten“; das hier fängt alte Links ab.
         return _hinweis(request, "Angaben fehlen",
                         f"Für {', '.join(unvollstaendig)} fehlen Fachkürzel oder Kürzel der "
                         "Fachkonferenzleitung. Bitte zuerst unter „Fächer bearbeiten“ "
@@ -901,16 +899,15 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
         werte["vorschlaege"] = [buch for buch in planung["buecher"]
                                 if buch["isbn"] not in vorhanden and name not in buch["faecher"]]
         werte["druck_offen"] = _offene_antraege(stand, (gefunden.name,))
-        fachangaben = fachkontext(stand, gefunden.name, _iserv_listen(daten))
-        # Ein Fach, das IServ erst nach dem Anlegen bekommen hat, darf in der
-        # Datei noch fehlen: „Fach bearbeiten“ trägt es auf „Fächer“ ein.
-        fachangaben["vorhandene"] = [g.name for g in iserv_gruppen
-                                     if g.name.casefold() == gefunden.name.casefold()]
-        # Ohne Kürzel oder Leitung zeigt die Seite nur „Fach bearbeiten“.
-        fachangaben["sperre"] = bool(unvollstaendige_faecher(stand, [gefunden.name]))
-        if fachangaben["sperre"]:
+        # „Fach bearbeiten“ öffnet „Fächer bearbeiten“, das Fach darin markiert.
+        iserv_faecher = [g.name for g in iserv_gruppen]
+        werte["iserv_faecher"] = iserv_faecher
+        werte["faecher"] = faecherkontext(stand, _iserv_listen(daten), iserv_faecher,
+                                          markiert=gefunden.name)
+        # Ohne Kürzel oder Leitung zeigt die Seite nur dieses Menü.
+        werte["faecher_sperre"] = bool(unvollstaendige_faecher(stand, [gefunden.name]))
+        if werte["faecher_sperre"]:
             werte["druck_sperre"] = ("Drucken braucht Fachkürzel und Kürzel der "
                                      "Fachkonferenzleitung")
-        werte["fachangaben"] = fachangaben
     return _seite(request, "buecherliste_gruppe.html",
                   {**werte, "titel": gefunden.name, "gruppe": gefunden})

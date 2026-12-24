@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 
 from app.buecherlisten import Bereich, Buch, Liste, Option
-from app.faecheransicht import fachkontext, faecherkontext, vorschlag_aus_iserv
+from app.faecheransicht import faecherkontext, vorschlag_aus_iserv
 from buecherlisten.planung import Buchplanung, Fachangabe, Planungszeile, Ruecklage, Wahlregel
 
 
@@ -60,9 +60,18 @@ def test_der_kontext_zeigt_auch_faecher_ohne_zeile():
     kontext = faecherkontext(stand)
     assert [z["fach"] for z in kontext["zeilen"]] == ["Kunst"]
     assert kontext["fehler"] == ["Wahlregel „Kunst“: Das Kürzel Mu steht bei keinem Fach."]
-    fach = fachkontext(stand, "kunst")
-    assert fach["zeile"]["kuerzel"] == "Ku"
-    assert [r["name"] for r in fach["regeln"]] == ["Kunst"]
+
+
+def test_der_kontext_markiert_das_fach_und_seine_regeln():
+    stand = Buchplanung(
+        schuljahr="2026/2027", stand=date(2026, 9, 1),
+        fachangaben=(Fachangabe("Kunst", kuerzel="Ku"), Fachangabe("Musik", kuerzel="Mu")),
+        wahlregeln=(Wahlregel("Kunst", "5", "Ku", 1), Wahlregel("Musik", "5", "Mu", 1)),
+    )
+    kontext = faecherkontext(stand, markiert="kunst")
+    assert {z["fach"]: z["markiert"] for z in kontext["zeilen"]} == {"Kunst": True, "Musik": False}
+    assert [(r["name"], r["markiert"]) for r in kontext["regeln"]] == [
+        ("Kunst", True), ("Musik", False)]
 
 
 def _mit_buechern() -> Buchplanung:

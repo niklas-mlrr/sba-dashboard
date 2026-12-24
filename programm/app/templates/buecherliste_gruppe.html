@@ -700,7 +700,7 @@
 {% if ansicht in ("fach", "verlag") and planung.mtime is not none %}
 {{ bp.planungsmenue(verlage, vorschlaege | default([])) }}{% endif %}
 {#- Am Ende der Seite: das Menü hat eigene Tabellen, und die Bücherliste ist die erste. #}
-{% if ansicht == "fach" and gruppe and planung.mtime is not none %}{{ fm.fachangabenmenue(fachangaben, gruppe.name) }}{% endif %}
+{% if ansicht == "fach" and gruppe and planung.mtime is not none %}{{ fm.faechermenue(faecher, iserv_faecher, gruppe.name, faecher_sperre) }}{% endif %}
 {% if druckbar %}
 {% with druck_ansicht = ansicht, druck_gruppen = none,
         druck_gruppe = ("Jahrgang " ~ liste.jahrgang) if liste else gruppe.name %}

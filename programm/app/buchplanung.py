@@ -67,7 +67,6 @@ from buecherlisten.planung import (
     sende_faecher,
     setze_buchplanung,
     setze_buchreihe,
-    setze_fachangabe,
     setze_faecher,
     setze_planung,
     setze_ruecklage,
@@ -662,18 +661,6 @@ def schreibe_faecher(
     return _aendere(einstellungen, schuljahr, mtime, lambda stand: setze_faecher(
         stand, angaben=angaben, regeln=regeln, vorhandene=vorhandene, jahrgaenge=jahrgaenge,
         umbenannt=umbenannt, pflicht=pflicht))
-
-
-def schreibe_fachangabe(
-    einstellungen: Einstellungen, *, schuljahr: str, fach: str, angabe: Fachangabe,
-    regeln: Sequence[Wahlregel], vorhandene: Sequence[str] = (), mtime: float | None,
-) -> Stand:
-    """„Fach bearbeiten“ auf der Fach-Seite: die Zeile des Fachs und seine Regeln.
-
-    ``vorhandene``: die Fächer aus IServ - eines davon darf in der Datei noch fehlen.
-    """
-    return _aendere(einstellungen, schuljahr, mtime, lambda stand: setze_fachangabe(
-        stand, fach=fach, angabe=angabe, regeln=regeln, vorhandene=vorhandene))
 
 
 def schreibe_antrag(

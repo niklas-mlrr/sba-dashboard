@@ -1,6 +1,6 @@
 {#
-  „Fächer bearbeiten“ (Fach-Übersicht) und „Fach bearbeiten“ (Fach-Seite),
-  Vorgabe vom 2026-12-15. Beide schreiben die Blätter ``Fächer`` und
+  „Fächer bearbeiten“ (Fach-Übersicht; auf der Fach-Seite „Fach bearbeiten“),
+  Vorgabe vom 2026-12-15. Es schreibt die Blätter ``Fächer`` und
   ``Wahlregeln`` der Planungsdatei; die Regeln stehen in
   buecherlisten/planung/faecher.py, den Kontext baut app/faecheransicht.py.
 
@@ -57,7 +57,8 @@
     „ד sind grau und lassen sich nicht anklicken. Sonst lässt es sich
     umbenennen (``data-bisher`` ist der Name beim Öffnen) und löschen. -#}
 {% macro fachzeile(kontext, zeile) %}
-<tr data-faecher-zeile data-bisher="{{ zeile.fach }}">
+<tr data-faecher-zeile data-bisher="{{ zeile.fach }}"
+  {%- if zeile.markiert %} class="faecher-markiert" data-markiert{% endif %}>
   <td><input type="text" class="form-control" data-feld="kuerzel" value="{{ zeile.kuerzel }}"
     maxlength="10" autocomplete="off" aria-label="Fachkürzel"></td>
   <td{% if zeile.gesperrt %} class="faecher-gesperrt" title="Ein Fach mit Büchern lässt sich nicht umbenennen"{% endif %}>
@@ -117,7 +118,7 @@
 {% endmacro %}
 
 {% macro regelzeile(regel) %}
-<tr data-regel-zeile>
+<tr data-regel-zeile{% if regel.markiert %} class="faecher-markiert"{% endif %}>
   <td><input type="text" class="form-control" data-feld="name" value="{{ regel.name }}"
     maxlength="100" autocomplete="off" aria-label="Regel"></td>
   <td><input type="text" class="form-control" data-feld="jahrgaenge" value="{{ regel.jahrgaenge }}"
@@ -197,14 +198,29 @@
 {#- ``vorhandene``: die Fächer aus IServ - ein neues darf keines davon anders geschrieben sein.
     Vor dem Drucken öffnet das Menü sich mit ``data-druck-hinweis`` (buchplanung.js,
     ``oeffneVorDemDruck``): dann nennt es die Fächer, denen Kürzel oder Leitung
-    fehlen, und „Abbrechen“ heißt „Drucken abbrechen“. -#}
-{% macro faechermenue(kontext, vorhandene) %}
+    fehlen, und „Abbrechen“ heißt „Drucken abbrechen“.
+
+    ``fach``: die Seite, von der aus es sich öffnet. Seine Zeile und seine
+    Regeln sind markiert (``markiert`` im Kontext), und gespeichert wird nur mit
+    seinem Kürzel und dem der Leitung. ``sperre``: die fehlen noch - dann öffnet
+    sich das Menü mit der Seite, und „Abbrechen“ führt zur Übersicht
+    (``data-zurueck``). -#}
+{% macro faechermenue(kontext, vorhandene, fach=none, sperre=false) %}
 <dialog id="faecher-menue" class="iserv-modal faecher-modal" aria-labelledby="faecher-titel"
-  data-vorhandene='{{ vorhandene | list | tojson }}' data-vorschlag='{{ kontext.vorschlag | tojson }}'>
+  data-vorhandene='{{ vorhandene | list | tojson }}' data-vorschlag='{{ kontext.vorschlag | tojson }}'
+  {%- if fach is not none %} data-fach="{{ fach }}"{% endif %}
+  {%- if sperre %} data-sperre data-zurueck="/buecherliste/fach"{% endif %}>
   <div class="modal-header">
     <h3 class="modal-title" id="faecher-titel">Fächer bearbeiten</h3>
   </div>
   <div class="modal-body">
+    {% if sperre %}
+    <div class="faecher-meldungen fehlerhaft">
+      <p><strong>Für {{ fach }} fehlen noch Angaben.</strong> Bevor sich die Bücherliste
+        bearbeiten oder drucken lässt, braucht das Fach sein Fachkürzel und das Kürzel der
+        Fachkonferenzleitung.</p>
+    </div>
+    {% endif %}
     <div class="faecher-meldungen fehlerhaft" data-druck-hinweis hidden>
       <p><strong>Vor dem Drucken</strong> fehlen Fachkürzel oder Kürzel der Fachkonferenzleitung
         bei <span data-druck-faecher></span>. Bitte zuerst eintragen; danach geht es mit dem
@@ -271,70 +287,4 @@
 {% endif %}
 {{ regeltabelle(kontext.regeln, "anlegen-neue-regel") }}
 {{ meldungen(kontext) }}
-{% endmacro %}
-
-{#- ``kontext.sperre``: dem Fach fehlen Kürzel oder Leitung. Dann öffnet sich
-    das Menü mit der Seite und bleibt offen: „Abbrechen“ führt zurück zur
-    Übersicht (``data-zurueck``), „Speichern“ geht erst mit beidem.
-    ``kontext.vorhandene`` nennt das Fach, wenn IServ es kennt: dann darf es
-    in der Datei noch fehlen. -#}
-{% macro fachangabenmenue(kontext, fach) %}
-{% set zeile = kontext.zeile %}
-<dialog id="fachangaben-menue" class="iserv-modal faecher-modal faecher-modal-fach"
-  aria-labelledby="fachangaben-titel" data-fach="{{ fach }}"
-  data-vorschlag='{{ kontext.vorschlag | tojson }}'
-  data-vorhandene='{{ (kontext.vorhandene or []) | tojson }}'
-  {%- if kontext.sperre %} data-sperre data-zurueck="/buecherliste/fach"{% endif %}>
-  <div class="modal-header">
-    <h3 class="modal-title" id="fachangaben-titel">Fach {{ fach }} bearbeiten</h3>
-  </div>
-  <div class="modal-body" data-faecher-zeile>
-    {% if kontext.sperre %}
-    <div class="faecher-meldungen fehlerhaft">
-      <p><strong>Für {{ fach }} fehlen noch Angaben.</strong> Bevor sich die Bücherliste
-        bearbeiten oder drucken lässt, braucht das Fach sein Fachkürzel und das Kürzel der
-        Fachkonferenzleitung.</p>
-    </div>
-    {% endif %}
-    {{ meldungen(kontext) }}
-    <input type="hidden" data-feld="fach" value="{{ fach }}">
-    {% for feld, beschriftung, laenge in (("kuerzel", "Fachkürzel", 10), ("aufgabenfeld", "Aufgabenfeld", 20),
-        ("fkl_kuerzel", "Fachkonferenzleitung (Kürzel)", 10)) %}
-    <div class="form-group">
-      <label class="control-label spalte-beschriftung" for="fachangaben-{{ feld }}">{{ beschriftung }}:</label>
-      <div class="spalte-inhalt">
-        <input type="text" class="form-control" id="fachangaben-{{ feld }}" data-feld="{{ feld }}"
-          value="{{ zeile[feld] }}" maxlength="{{ laenge }}" autocomplete="off">
-      </div>
-    </div>
-    {% endfor %}
-    <div class="form-group">
-      <span class="control-label spalte-beschriftung">Jahrgänge:</span>
-      <div class="spalte-inhalt">
-        <table class="faecher-tabelle faecher-jahrgaenge">
-          <thead><tr>{% for jahrgang in kontext.jahrgaenge %}<th class="faecher-jahrgang">{{ jahrgang }}</th>{% endfor %}</tr></thead>
-          <tbody><tr>{% for jahrgang in kontext.jahrgaenge %}<td class="faecher-jahrgang">{{ statusauswahl(kontext, zeile.status.get(jahrgang, ""), jahrgang) }}</td>{% endfor %}</tr></tbody>
-        </table>
-        <p class="small help-block">P – Pflicht, WP – Wahlpflicht (braucht eine Wahlregel),
-          F – Freiwillig (ohne Regel); leer heißt: in diesem Schuljahr nicht unterrichtet.
-          {%- if kontext.vorschlag %} <button type="button" class="btn btn-default btn-xs"
-          data-planung="aus-iserv">Aus IServ vorbelegen</button>{% endif %}</p>
-      </div>
-    </div>
-    <div class="form-group">
-      <label class="control-label spalte-beschriftung" for="fachangaben-bemerkung">Bemerkungen:</label>
-      <div class="spalte-inhalt">
-        {{ bemerkungsfeld(zeile.bemerkung, "fachangaben-bemerkung") }}
-      </div>
-    </div>
-    <h4>Wahlregeln mit {{ fach }} (über sein Kürzel oder eines seiner Bücher)</h4>
-    {{ regeltabelle(kontext.regeln, "fachangaben-neue-regel") }}
-  </div>
-  <div class="modal-footer">
-    <p class="hinweis faecher-info" data-faecher-info hidden></p>
-    <p class="hinweis meldung planung-menue-meldung" data-planung-meldung role="alert" hidden></p>
-    <button type="button" class="btn btn-default" data-planung="abbrechen">Abbrechen</button>
-    <button type="button" class="btn btn-primary" data-planung="fachangaben-speichern">Speichern</button>
-  </div>
-</dialog>
 {% endmacro %}

@@ -2070,7 +2070,8 @@ def test_markierte_zeilen_haben_alle_zellen(
     text = seiten.get(f"/buecherliste/{ansicht}").text
     assert "<tdclass" not in text
     zellen = _Zellen()
-    zellen.feed(text)
+    # Ohne „Fächer bearbeiten“: dessen Tabellen haben zweizeilige Köpfe.
+    zellen.feed(re.sub(r'<dialog id="faecher-menue".*?</dialog>', "", text, flags=re.DOTALL))
     for (koepfe,), zeilen in zellen.tabellen:
         for isbn, anzahl in zeilen:
             assert anzahl in (0, koepfe), f"{isbn}: {anzahl} Zellen, {koepfe} Spalten"
@@ -3306,7 +3307,7 @@ def test_ohne_datei_hat_die_uebersicht_keinen_filter(seiten: TestClient) -> None
     assert "uebersichtsfilter.js" not in text
 
 
-# ── Fächer bearbeiten, Fach bearbeiten (Vorgabe vom 2026-12-15) ──────────────
+# ── Fächer bearbeiten (Vorgabe vom 2026-12-15) ──────────────
 
 
 def _jg(status: str, von: int, bis: int) -> dict[int, str]:
@@ -3371,8 +3372,8 @@ def test_faecher_bearbeiten_mit_alter_mtime_ist_409(seiten: TestClient,
     assert _faecher_speichern(seiten, abgeglichen["mtime"] - 100, [], []).status_code == 409
 
 
-def test_fach_bearbeiten_aendert_ein_fach_und_seine_regeln(
-    seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
+def test_fach_bearbeiten_oeffnet_die_uebersicht_mit_markiertem_fach(
+    seiten: TestClient, abgeglichen: dict,
 ) -> None:
     antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
         {"fach": "Deutsch", "kuerzel": "De", "status": _jg("Wahlpflicht", 5, 10)},
@@ -3382,52 +3383,35 @@ def test_fach_bearbeiten_aendert_ein_fach_und_seine_regeln(
     assert antwort.status_code == 200, antwort.text
 
     seite = seiten.get("/buecherliste/fach/Religion").text
-    assert 'data-menue="fachangaben-menue"' in seite
-    menue = seite.split('id="fachangaben-menue"')[1].split("</dialog>")[0]
-    # Nur die Regeln, die Religion nennen.
-    assert 'value="Religion/WuN"' in menue and 'value="Deutsch"' not in menue
-
-    koerper = {
-        "schuljahr": "2026/2027", "mtime": antwort.json()["mtime"], "fach": "Religion",
-        "angabe": {"kuerzel": "Rel", "aufgabenfeld": "B", "status": _jg("Wahlpflicht", 5, 11)},
-        "regeln": [{**_RELI_REGEL, "jahrgaenge": "5-11"}],
-    }
-    # „Fach bearbeiten“ speichert nur mit Kürzel und Kürzel der Leitung.
-    ohne = seiten.post("/api/buchplanung/fach/angaben", json=koerper)
-    assert ohne.status_code == 400
-    assert ohne.json()["fehler"] == "Es fehlt das Kürzel der Fachkonferenzleitung bei Religion."
-    koerper["angabe"]["fkl_kuerzel"] = "Bsp"
-    antwort = seiten.post("/api/buchplanung/fach/angaben", json=koerper)
-    assert antwort.status_code == 200, antwort.text
-    stand = lies_datei(_datei(einstellungen))
-    assert stand.fachangabe("Religion").kuerzel == "Rel"
-    assert [(r.name, r.jahrgaenge, r.optionen) for r in stand.wahlregeln] == [
-        ("Religion/WuN", "5-11", "Rel, WN"), ("Deutsch", "5-10", "De")]
+    assert 'data-menue="faecher-menue"' in seite
+    menue = seite.split('<dialog id="faecher-menue"')[1].split("</dialog>")[0]
+    assert 'data-fach="Religion"' in menue
+    # Alle Fächer und Regeln, markiert nur die von Religion.
+    assert 'data-bisher="Deutsch"' in menue and 'value="Deutsch"' in menue
+    zeilen = re.findall(r'<tr data-(?:faecher|regel)-zeile[^>]*class="faecher-markiert".*?</tr>',
+                        menue, re.DOTALL)
+    assert len(zeilen) == 2
+    assert 'value="Religion"' in zeilen[0] and 'value="Religion/WuN"' in zeilen[1]
+    # Ohne Fach-Seite ist nichts markiert.
+    assert "faecher-markiert" not in seiten.get("/buecherliste/fach").text
 
 
-def test_ohne_kuerzel_zeigt_die_fachseite_nur_fach_bearbeiten(
+def test_ohne_kuerzel_zeigt_die_fachseite_nur_faecher_bearbeiten(
     seiten: TestClient, abgeglichen: dict, einstellungen: Einstellungen,
 ) -> None:
     """Ein Fach ohne Kürzel oder Leitung - etwa eines, das IServ erst nach dem
-    Anlegen bekommen hat: seine Seite öffnet gleich „Fach bearbeiten“, Abbrechen
+    Anlegen bekommen hat: seine Seite öffnet gleich „Fächer bearbeiten“, Abbrechen
     führt zurück zur Übersicht, gedruckt wird nicht (Vorgabe vom 2026-12-18)."""
     seite = seiten.get("/buecherliste/fach/Latein").text
-    menue = seite.split('<dialog id="fachangaben-menue"')[1].split(">")[0]
+    menue = seite.split('<dialog id="faecher-menue"')[1].split(">")[0]
     assert "data-sperre" in menue and 'data-zurueck="/buecherliste/fach"' in menue
-    assert """data-vorhandene='["Latein"]'""" in menue
     assert "Für Latein fehlen noch Angaben." in seite
     knopf = seite.split('id="druck-oeffnen"')[1].split(">")[0]
     assert "disabled" in knopf
 
-    antwort = seiten.post("/api/buchplanung/fach/angaben", json={
-        "schuljahr": "2026/2027", "mtime": _seiten_mtime(seiten), "fach": "Latein",
-        "angabe": {"kuerzel": "La", "fkl_kuerzel": "Bsp"}, "regeln": [],
-        "vorhandene": ["Latein"],
-    })
-    assert antwort.status_code == 200, antwort.text
-    assert lies_datei(_datei(einstellungen)).fachangabe("Latein").fkl_kuerzel == "Bsp"
+    _mit_kuerzeln(seiten, "Latein")
     seite = seiten.get("/buecherliste/fach/Latein").text
-    assert "data-sperre" not in seite.split('<dialog id="fachangaben-menue"')[1].split(">")[0]
+    assert "data-sperre" not in seite.split('<dialog id="faecher-menue"')[1].split(">")[0]
 
 
 def test_vor_dem_druck_aller_faecher_erst_faecher_bearbeiten(
@@ -3480,7 +3464,7 @@ def test_eine_regel_ueber_isbns_und_ihre_titel_im_menue(
         {"fach": "Deutsch", "kuerzel": "De", "status": {5: "Wahlpflicht"}}], [regel])
     assert antwort.status_code == 200, antwort.text
     menue = seiten.get("/buecherliste/fach/Deutsch").text.split(
-        'id="fachangaben-menue"')[1].split("</dialog>")[0]
+        'id="faecher-menue"')[1].split("</dialog>")[0]
     assert "978-3-06-000000-5: Deutschbuch 5" in menue
 
     # Ein Buch, das in Jahrgang 6 nicht steht, hält das Speichern auf.

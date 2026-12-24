@@ -43,7 +43,6 @@ Mappe liest oder schreibt, die Anmeldung und antwortet sonst 401.
 | `POST /api/buchplanung/abgleich` | Beide Schuljahre aus IServ holen und zusammenführen | `AbgleichAnfrage` |
 | `POST /api/buchplanung/fach` | Freigabe der Fachkonferenzleitung | `FachbestaetigungAnfrage` |
 | `POST /api/buchplanung/faecher` | „Fächer bearbeiten“: die Blätter `Fächer` und `Wahlregeln` als Ganzes; dort kommen neue Fächer dazu, ein Fach ohne Bücher lässt sich umbenennen (`bisher`) und löschen; vor dem Drucken müssen die Fächer aus `pflicht` Kürzel und Kürzel der Fachkonferenzleitung haben | `FaecherAnfrage` |
-| `POST /api/buchplanung/fach/angaben` | „Fach bearbeiten“: ein Fach und die Wahlregeln, die es nennen; nur mit Kürzel und Kürzel der Fachkonferenzleitung, ein Fach aus IServ (`vorhandene`) darf in der Datei noch fehlen | `FachangabeAnfrage` |
 | `POST /api/buchplanung/buch` | Das Planungsmenü eines Buchs in einem Fach, ganzer Stand in einem Zug | `BuchplanungsAnfrage` |
 | `POST /api/buchplanung/buchreihe` | Das Buchmenü der Verlags-Ansicht: Buchreihe, Erscheinen und Auslaufen beim Verlag (Signatur aus der IServ-Anmeldung, sobald sich die Verfügbarkeit ändert) | `VerlagsmenueAnfrage` |
 | `POST /api/buchplanung/buch/neu` | „Buchreihe hinzufügen“ auf der Fach-Seite | `BuchHinzufuegenAnfrage` |

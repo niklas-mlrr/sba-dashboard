@@ -1990,13 +1990,12 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 @media (prefers-reduced-motion: reduce) { .popover.fade { transition: none; } }
 @media print { .popover { display: none !important; } }
 
-/* ── Fächer bearbeiten, Fach bearbeiten ───────────────────────
+/* ── Fächer bearbeiten ───────────────────────
    Die Blätter „Fächer“ und „Wahlregeln“ als Tabellen (templates/
    _faechermenue.html). Breiter als die übrigen Menüs: eine Fachzeile hat
    neun Jahrgänge. Wie beim Planungsmenü bleiben Kopf und Fuß stehen, und nur
    die Mitte rollt. */
 .faecher-modal { width: 1280px; }
-.faecher-modal-fach { width: 900px; }
 .faecher-modal[open] {
   display: flex;
   flex-direction: column;
@@ -2023,7 +2022,6 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 .faecher-tabelle { width: 100%; border-collapse: collapse; font-size: 13px; }
 .faecher-tabelle th, .faecher-tabelle td { width: 1px; white-space: nowrap; }
 .faecher-tabelle .faecher-spalte-bemerkung { width: auto; min-width: 12em; white-space: normal; }
-.faecher-jahrgaenge { width: auto; }
 .faecher-tabelle th {
   box-sizing: border-box;
   height: 24px;
@@ -2062,6 +2060,12 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 /* Ein Fach mit Büchern: Name und Löschzelle grau, nicht anklickbar. */
 .faecher-tabelle td.faecher-gesperrt { background: #eee; cursor: not-allowed; }
 .faecher-tabelle td.faecher-gesperrt input { background: #eee; pointer-events: none; }
+/* Von der Fach-Seite aus: die Zeile des Fachs und seine Regeln, samt Feldern
+   und grauen Zellen. */
+.faecher-tabelle tr.faecher-markiert > td,
+.faecher-tabelle tr.faecher-markiert > td input,
+.faecher-modal .faecher-tabelle tr.faecher-markiert .planung-bemerkung,
+.faecher-modal .faecher-tabelle tr.faecher-markiert .faecher-status { background-color: #fcefb4; }
 /* Sortierbar wie .iserv-tabelle: Platz fürs Dreieck, nach oben aufsteigend. */
 .faecher-tabelle th[data-faecher-sort] { cursor: pointer; user-select: none; }
 .faecher-tabelle th[data-faecher-sort]::after {

@@ -43,7 +43,6 @@ from ..modelle import (
     AntragAnfrage,
     BuchHinzufuegenAnfrage,
     BuchplanungsAnfrage,
-    FachangabeAnfrage,
     FachangabeEingabe,
     FachbestaetigungAnfrage,
     FaecherAnfrage,
@@ -438,17 +437,6 @@ def api_faecher(request: Request, anfrage: FaecherAnfrage) -> JSONResponse:
         vorhandene=anfrage.vorhandene, jahrgaenge=anfrage.jahrgaenge,
         umbenannt=[(f.bisher, f.fach) for f in anfrage.faecher if f.bisher],
         pflicht=anfrage.pflicht, mtime=anfrage.mtime,
-    )
-    return _antwort(stand)
-
-
-@router.post("/api/buchplanung/fach/angaben")
-def api_fachangabe(request: Request, anfrage: FachangabeAnfrage) -> JSONResponse:
-    """„Fach bearbeiten“ auf der Fach-Seite: ein Fach und die Regeln, die es nennen."""
-    stand = domaene.schreibe_fachangabe(
-        aktuelle_einstellungen(request), schuljahr=anfrage.schuljahr, fach=anfrage.fach,
-        angabe=_fachangabe(anfrage.angabe), regeln=_wahlregeln(anfrage.regeln),
-        vorhandene=anfrage.vorhandene, mtime=anfrage.mtime,
     )
     return _antwort(stand)
 

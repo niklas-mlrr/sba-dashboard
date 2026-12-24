@@ -104,6 +104,10 @@ Jg. 11 mindestens 3 aus Ch, Bi, Inf, Ph“. Entschieden in drei Runden:
   bearbeiten“ („Drucken abbrechen“ bricht ab). Erzwungen wird der Eintrag
   erst, bevor etwas mit dem Fach geschieht (Planungs-README, „Ein Fach ohne
   Kürzel oder Fachkonferenzleitung“).
+- Nachtrag 2026-12-24: „Fach bearbeiten“ hat kein eigenes Menü mehr, sondern
+  öffnet „Fächer bearbeiten“ mit farbig hinterlegtem Fach und hinterlegten
+  Regeln. Gespeichert wird damit wie in der Übersicht: ein Fehler an anderer
+  Stelle hält auf.
 - Status je Jahrgang: Pflicht, Wahlpflicht (braucht eine Regel; ohne eine
   speichert das Menü nicht), Freiwillig (ohne Regel; heißt individuelle
   Ausleihe - so ist heute die Oberstufe). Eine Auswahl Paket/Individuell je

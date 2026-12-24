@@ -380,20 +380,6 @@ class FaecherAnfrage(_BuchplanungAnfrage):
     pflicht: list[str] = []
 
 
-class FachangabeAnfrage(_BuchplanungAnfrage):
-    """``POST /api/buchplanung/fach/angaben`` - „Fach bearbeiten“: ein Fach und seine Regeln.
-
-    Kürzel und Kürzel der Fachkonferenzleitung sind hier Pflicht.
-    ``vorhandene`` sind die Fächer aus IServ: eines davon darf in der Datei
-    noch fehlen und kommt so auf ``Fächer``.
-    """
-
-    fach: NichtLeer
-    angabe: FachangabeEingabe
-    regeln: list[WahlregelEingabe] = []
-    vorhandene: list[str] = []
-
-
 class RuecklageAnfrage(_BuchplanungAnfrage):
     """``POST /api/buchplanung/ruecklage`` - der Wunsch einer Fachschaft."""
 

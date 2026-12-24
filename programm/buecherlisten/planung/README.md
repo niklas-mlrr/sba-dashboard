@@ -1217,10 +1217,10 @@ der Datei bekommt: die Datei kennt es noch nicht, die Fach-Übersicht zeigt es
 aus IServ (`unvollstaendige_faecher` in `app/faecheransicht.py`,
 `ohne_pflichtangaben` in `faecher.py`).
 
-* **Seite des Fachs:** sie öffnet gleich „Fach bearbeiten“, und das Menü
-  bleibt offen. Weder Buchreihen noch Bestätigung noch Drucken sind
-  erreichbar. „Speichern“ geht nur mit beiden Kürzeln und ohne Fehler an
-  Fach und Regeln; „Abbrechen“ führt zurück zur Übersicht. Ein Fach nur aus
+* **Seite des Fachs:** sie öffnet gleich „Fächer bearbeiten“ mit dem
+  markierten Fach, und das Menü bleibt offen. Weder Buchreihen noch Bestätigung noch Drucken sind
+  erreichbar. „Speichern“ geht nur mit beiden Kürzeln und ohne Fehler in
+  beiden Blättern; „Abbrechen“ führt zurück zur Übersicht. Ein Fach nur aus
   IServ kommt dabei auf `Fächer`.
 * **Drucken auf der Fach-Übersicht:** fehlen einem Fach der Auswahl Kürzel
   oder Leitung, öffnet der Druckknopf erst „Fächer bearbeiten“. Ein Hinweis
@@ -1347,10 +1347,7 @@ eine Angabe unbrauchbar oder widersprüchlich, und das Menü speichert nicht:
   `höchstens`;
 - ein Fach auf Wahlpflicht, das keine Regel im Jahrgang nennt (über Kürzel
   oder Buch), und ein Fach, das eine Regel nennt, dort aber nicht
-  Wahlpflicht ist. Dieser Fehler gehört dem **Fach**: „Fach bearbeiten“ hält
-  nur an, was das eigene Fach betrifft - sonst ließe sich Religion nicht auf
-  Wahlpflicht setzen, bevor Werte und Normen es auch ist. „Fächer
-  bearbeiten“ hält bei jedem an.
+  Wahlpflicht ist.
 
 Ein **Hinweis** hält nichts auf: ein Fach in zwei Regeln desselben Jahrgangs
 - das kann gewollt sein.
@@ -1395,17 +1392,18 @@ eingetragen oder seine Liste bestätigt ist.
   lässt sich umbenennen und löschen; die Bestätigung seiner leeren Liste
   zieht beim Umbenennen mit, und die Regeln bleiben, weil sie das Kürzel
   nennen. Der Server prüft dasselbe (`setze_faecher`, `umbenannt`).
-- **„Fach bearbeiten“** auf der Fach-Seite, vor „Liste bestätigen“: die
-  Angaben dieses Fachs und die Regeln, die sein Kürzel oder eines seiner
-  Bücher nennen (`regeln_des_fachs`). Andere Regeln
-  bleiben, und ein Fehler an ihnen hält das Fach nicht auf
-  (`setze_fachangabe`).
+- **„Fach bearbeiten“** auf der Fach-Seite, vor „Liste bestätigen“, öffnet
+  dasselbe Menü mit allen Fächern und Regeln. Die Zeile des Fachs und die
+  Regeln, die sein Kürzel oder eines seiner Bücher nennen
+  (`regeln_des_fachs`), sind farbig hinterlegt. Gespeichert wird nur mit
+  Kürzel und Kürzel der Fachkonferenzleitung dieses Fachs; ein Fehler an
+  anderer Stelle der beiden Blätter hält wie in der Übersicht auf.
 - Ändert sich ein Kürzel, ändert es sich in den Regeln mit.
-- Beide prüfen die `mtime` der ganzen Datei; Fehler und Hinweise des
+- Das Menü prüft die `mtime` der ganzen Datei; Fehler und Hinweise des
   gespeicherten Stands stehen oben im Menü.
 
 **Aus IServ vorbelegen** (Vorgabe vom 2026-12-15, `app/faecheransicht.py`):
-ein Knopf in beiden Menüs füllt **nur leere** Status und legt fehlende Fächer
+ein Knopf im Menü füllt **nur leere** Status und legt fehlende Fächer
 als neue Zeilen an; gespeichert wird erst mit „Speichern“. Je Jahrgangsliste:
 in einer individuellen Liste ist jedes Fach `Freiwillig`; in einer Paketliste
 ist ein Fach mit Buch im Grundpaket `Pflicht`, eines mit Buch in einem

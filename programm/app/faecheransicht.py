@@ -1,4 +1,4 @@
-"""Was die Menüs „Fächer bearbeiten“ und „Fach bearbeiten“ zeigen.
+"""Was das Menü „Fächer bearbeiten“ zeigt.
 
 Die Regeln stehen in ``buecherlisten/planung/faecher.py``; hier wird nur
 zusammengestellt, was die Vorlage braucht: die Zeilen beider Blätter, die
@@ -159,8 +159,13 @@ def statusauswahl() -> list[dict[str, str]]:
 
 
 def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = (),
-                   iserv_faecher: Iterable[str] = ()) -> dict[str, Any]:
-    """Alles für die beiden Menüs; ohne Datei nur der Vorschlag.
+                   iserv_faecher: Iterable[str] = (),
+                   markiert: str | None = None) -> dict[str, Any]:
+    """Alles für „Fächer bearbeiten“; ohne Datei nur der Vorschlag.
+
+    ``markiert`` ist das Fach, von dessen Seite aus das Menü geöffnet wird:
+    seine Zeile und die Regeln, die sein Kürzel oder eines seiner Bücher
+    nennen (``regeln_des_fachs``), tragen ``markiert``.
 
     ``zeilen`` sind die Fächer auf ``Fächer`` und jedes Fach der Datei oder
     aus ``iserv_faecher``, das dort noch fehlt - leer, zum Ausfüllen -,
@@ -185,9 +190,14 @@ def faecherkontext(stand: Buchplanung | None, listen: Sequence[Liste] = (),
     fehlend = {fach.casefold(): fach for fach in (*stand.faecher, *iserv_faecher)
                if fach != OHNE_FACH and fach.casefold() not in eingetragen}
     zeilen += [_zeile(Fachangabe(fach), True) for fach in fehlend.values()]
+    eigene: list[Wahlregel] = []
+    if markiert is not None:
+        for zeile in zeilen:
+            zeile["markiert"] = zeile["fach"].casefold() == markiert.casefold()
+        eigene = regeln_des_fachs(stand, markiert)
     kontext.update({
         "zeilen": ordne_zeilen(zeilen),
-        "regeln": [_regel(stand, r) for r in stand.wahlregeln],
+        "regeln": [{**_regel(stand, r), "markiert": r in eigene} for r in stand.wahlregeln],
         "hinweise": hinweise(stand.fachangaben, stand.wahlregeln,
                              jahrgaenge=stand.jahrgangsspalten),
         "fehler": list(dict.fromkeys(text for _, text in fehler(
@@ -213,46 +223,11 @@ def _regel(stand: Buchplanung, regel: Wahlregel) -> dict[str, Any]:
     }
 
 
-def fachkontext(stand: Buchplanung | None, fach: str,
-                listen: Sequence[Liste] = ()) -> dict[str, Any]:
-    """Für „Fach bearbeiten“: die Zeile des Fachs, seine Regeln, seine Fehler und Hinweise.
-
-    Seine Regeln sind die, die sein Kürzel oder eines seiner Bücher nennen
-    (``regeln_des_fachs``); Fehler zeigt das Menü nur an ihnen und am Fach -
-    nur die halten das Speichern auf. ``vorschlag`` ist der Status je Jahrgang
-    aus IServ (oder ``None``).
-    """
-    kontext = faecherkontext(stand, listen)
-    zeile = next((z for z in kontext["zeilen"] if z["fach"].casefold() == fach.casefold()),
-                 _zeile(Fachangabe(fach), True))
-    kontext.update({
-        "zeile": zeile,
-        "vorschlag": next((s for name, s in kontext["vorschlag"].items()
-                           if name.casefold() == fach.casefold()), None),
-    })
-    if stand is None:
-        return kontext
-    eigene = regeln_des_fachs(stand, fach)
-    namen = {r.name.casefold() for r in eigene}
-    kontext.update({
-        "regeln": [_regel(stand, r) for r in eigene],
-        "hinweise": hinweise(stand.fachangaben, stand.wahlregeln, fach,
-                             stand.jahrgangsspalten),
-        "fehler": list(dict.fromkeys(
-            text for (art, name), text
-            in fehler(stand.fachangaben, stand.wahlregeln, buecher_der_regeln(stand),
-                      stand.jahrgangsspalten)
-            if (name.casefold() == fach.casefold() if art == "fach"
-                else name.casefold() in namen))),
-    })
-    return kontext
-
-
 def unvollstaendige_faecher(stand: Buchplanung | None, faecher: Iterable[str]) -> list[str]:
     """Die Fächer aus ``faecher`` ohne Fachkürzel oder Kürzel der Fachkonferenzleitung.
 
     Mit einem solchen Fach geschieht nichts, bis beides eingetragen ist: seine
-    Seite zeigt nur „Fach bearbeiten“, und gedruckt wird es nicht. Ohne
+    Seite zeigt nur „Fächer bearbeiten“, und gedruckt wird es nicht. Ohne
     Planungsdatei gibt es nichts einzutragen, und „(ohne Fach)“ ist kein Fach.
     """
     if stand is None:
