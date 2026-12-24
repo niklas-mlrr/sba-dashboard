@@ -53,11 +53,10 @@
   aria-label="Bemerkung">{{ wert }}</textarea></span>
 {%- endmacro %}
 
-{#- ``gesperrt``: ein Fach mit Büchern (Planungsdatei oder IServ) - Name und
-    „ד sind grau und lassen sich nicht anklicken. Sonst lässt es sich
-    umbenennen (``data-bisher`` ist der Name beim Öffnen) und löschen. Gelöscht
-    wird mit dem blauen „×“ der IServ-Bücherlisten; gesperrt bleibt die Zelle
-    leer. -#}
+{#- ``gesperrt``: ein Fach mit Büchern (Planungsdatei oder IServ) - der Name
+    ist grau und lässt sich nicht anklicken, das Löschkreuz fehlt. Sonst lässt
+    es sich umbenennen (``data-bisher`` ist der Name beim Öffnen) und mit dem
+    blauen Kreuz der IServ-Bücherlisten löschen. -#}
 {% macro fachzeile(kontext, zeile) %}
 <tr data-faecher-zeile data-bisher="{{ zeile.fach }}"
   {%- if zeile.markiert %} class="faecher-markiert" data-markiert{% endif %}>
