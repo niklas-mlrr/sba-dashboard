@@ -370,8 +370,8 @@
   grau und durchgestrichen, wenn es das Buch hier nur wegen abgelehnter
   Einführungen gäbe; ``w.schrift_klassen``), markiert nach IServ. Eine blaue
   Markierung hat den Strich unten (Bücherliste), ``markierung-oben`` den oben
-  (Buchreihe), ``markierung-oben-unten`` beide; ``markierung-dazu-…`` einen
-  zweiten Strich oben darüber (ein Fach der Jahrgangs-Ansicht). Der Tooltip
+  (Buchreihe), ``markierung-oben-unten`` beide; ``markierung-dazu-aenderung`` einen
+  zweiten Strich oben darüber. Der Tooltip
   (``w.hinweis``, eine Zeile je Aussage) hängt an der Zahl, nicht am Zusatz:
   dessen Jahreszahlen haben ihren eigenen.
 #}
@@ -382,7 +382,7 @@
 {%- endset -%}
 {%- set titel %}{% if w.hinweis %} title="{{ w.hinweis }}"{% endif %}{% endset -%}
 {%- if w.markierung -%}
-<span class="markierung markierung-{{ w.markierung }}{{ ' markierung-' ~ w.striche if w.striche }}{{ ' markierung-dazu-' ~ w.dazu if w.dazu }}"{{ titel }}>{{ kern }}</span>
+<span class="markierung markierung-{{ w.markierung }}{{ ' markierung-' ~ w.striche if w.striche }}"{{ titel }}>{{ kern }}</span>
 {%- elif w.hinweis %}<span{{ titel }}>{{ kern }}</span>{% else %}{{ kern }}{% endif -%}
 {{- zusatz(w) -}}
 {%- endmacro %}
@@ -570,13 +570,13 @@
   Eine Zeile der Jahrgangs-Ansicht mit Datei (``farben.Jahrgangszeile``):
   Spalten wie bei IServ (Titel, Fach, Verlag, ISBN, Preise, Leihbar), eine
   Zeile je Buchreihe. Im Fach stehen alle Fächer der Buchreihe; die, die sie
-  nur in anderen Jahrgängen führen, grau (``fach-anderswo``). Schrift,
-  Hinterlegung und Markierung sind die des Jahrgangs in der Fach-Ansicht,
-  nur an der ganzen Zeile: die Schrift, wenn jedes Fach dieses Jahrgangs
-  dieselbe hat (``f.zeilenschrift``), die Hinterlegung an der Zeile
-  (``ganz-…``), die Markierung an jedem Feld (``jahrgangfeld``) und jedem Fach,
-  Leihbar und Rücklagen nicht. Ist nur „leihbar“ umzustellen, ist das Häkchen
-  gelb markiert (``jahrgangleihbar``). Die Jahreszahlen stehen hinter dem
+  nur in anderen Jahrgängen führen, grau (``fach-anderswo``). Die Schrift der
+  Zeile (``f.zeilenschrift``, nicht an der Fach-Zelle) sagt, ob das Buch in
+  diese Bücherliste kommt oder sie verlässt; die Hinterlegung (``ganz-…``)
+  gilt der ganzen Buchreihe. Die Markierung der Zeile steht an jedem Feld
+  (``jahrgangfeld``), nicht an Fach, Leihbar und Rücklagen; ein Fach trägt nur
+  seine eigene. Ist nur „leihbar“ umzustellen, ist das Häkchen gelb markiert
+  (``jahrgangleihbar``). Die Jahreszahlen stehen hinter dem
   Titel, oder hinter dem Häkchen, wenn „leihbar“ über die Jahre wechselt -
   nur dann hat Leihbar Teilzeilen.
 #}
@@ -592,7 +592,7 @@
       <td{% if f.hat_antrag %} class="mit-antrag"{% endif %}>{{ jahrgangfeld(f, buch.titel, bisher.titel) }}
         {%- if buch.isbn not in planung.isbns %} <span class="klein grau">nur in IServ</span>{% endif %}
         {{- jahreszahlen(f.zusaetze) }}</td>
-      <td data-wert="{{ f.faecher | map(attribute='text') | join('|') }}">
+      <td class="fachzelle" data-wert="{{ f.faecher | map(attribute='text') | join('|') }}">
         {%- for w in f.faecher %}{{ wert(w) }}{{ ", " if not loop.last }}{% endfor %}</td>
       <td>{{ jahrgangfeld(f, buch.verlag, bisher.verlag) }}</td>
       {% set isbn %}<samp>{{ buch.isbn_anzeige }}</samp>{% endset %}

@@ -15,6 +15,7 @@ from buecherlisten.planung.farben import (
     FEHLT,
     ISERV,
     JAHRGANG,
+    SPAETER,
     STEHT_NOCH,
     verlag_markierung,
 )
@@ -113,15 +114,15 @@ def test_ein_fach_nach_dem_vorjahr_ausgemustert_ist_durchgestrichen():
     assert (physik.plan, physik.durch) == ("", False)
 
 
-def test_der_hintergrund_gilt_je_teilzeile_nicht_je_buchreihe():
+def test_der_hintergrund_gilt_der_buchreihe_nicht_dem_fach():
     m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Mathe", 10, ab="2027/2028"),
            _zeile("Physik", 9, nach="2027/2028"))
-    # Die Buchreihe als Ganzes ist weder neu noch ganz weg; ihre Teilzeilen sind es.
+    # Die Buchreihe ist weder neu noch ganz weg - auch nicht in einem Fach.
     assert m.ganz == ""
-    assert [t.ganz for t in m.teilzeilen] == [EINFUEHRUNG, AUSMUSTERUNG]
+    assert [t.ganz for t in m.teilzeilen] == ["", ""]
     # Ist die ganze Zeile ganz neu, hinterlegt sie allein.
     m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Physik", 9, ab="2027/2028"))
-    assert m.ganz == EINFUEHRUNG and [t.ganz for t in m.teilzeilen] == ["", ""]
+    assert m.ganz == EINFUEHRUNG + SPAETER and [t.ganz for t in m.teilzeilen] == ["", ""]
 
 
 def test_ein_fach_das_iserv_nicht_nennt_ist_blau_mit_strich_oben():
@@ -195,7 +196,7 @@ def test_ohne_planung_und_ohne_abweichung_zaehlt_die_zeile_fuer_keinen_filter():
 
 def test_eine_ganz_neue_buchreihe_ist_nur_buchreihe():
     m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Physik", 9, ab="2027/2028"))
-    assert m.ganz == EINFUEHRUNG
+    assert m.ganz == EINFUEHRUNG + SPAETER
     assert m.aenderungsarten == (BUCHREIHE,)
 
 

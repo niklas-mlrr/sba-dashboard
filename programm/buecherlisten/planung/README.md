@@ -612,18 +612,22 @@ das richtet später das Mit-Ablehnen zusammengehöriger Anträge
 
 ### Hintergrund: ganz neu, ganz weg
 
-Geprüft einmal für die ganze Buchreihe und einmal für jede Teilzeile (leihbar,
-nicht leihbar), je über alle Fächer und die gezeigten Jahrgänge:
+Der Hintergrund gilt der **ganzen Buchreihe**, über alle Jahrgänge und Fächer
+(Vorgabe vom 2026-12-24) - in jeder Bücherliste derselbe. Geprüft einmal für
+die Buchreihe und einmal für jede Teilzeile (leihbar, nicht leihbar):
 
-| Hintergrund | wenn alle Jahrgangszahlen … |
-|-------------|-----------------------------|
-| rot | Ausmusterung als nächstes und letztes Ereignis haben (danach keine offene oder genehmigte Einführung im selben Fach und Jahrgang; für die Teilzeile nur eine mit ihrem „leihbar“) |
-| blau | Einführung als nächstes Ereignis haben |
+| Hintergrund | wenn alle Einträge … |
+|-------------|----------------------|
+| blau | als Nächstes eine Einführung haben |
+| rot | als Nächstes und Letztes eine Ausmusterung haben (danach keine offene oder genehmigte Einführung im selben Fach und Jahrgang; für die Teilzeile nur eine mit ihrem „leihbar“) |
 | grau | nur abgelehnte Einführungen haben und das Buch nicht läuft |
 
-Kurz: der Hintergrund ist die Schriftfarbe, wenn sie nur nach dem einen
-nächsten Ereignis ginge und einheitlich wäre - wie weit IServ ist, zählt
-nicht (Entscheidung 2026-11-06, `_Plan.naechste`). Eingeführt zu diesem
+**Wirkt es erst später, ist die Farbe mit Grau gemischt** (`-spaeter`): blau,
+wenn auch die erste Einführung nach dem ausgewählten Schuljahr liegt; rot,
+wenn die letzte Ausmusterung nach diesem Schuljahr oder später liegt
+(„nach dem Vorjahr“ wirkt jetzt). Offene Anträge zählen mit; ein Eintrag, den
+es nur wegen abgelehnter Einführungen gäbe, zählt neben anderen nicht. Wie
+weit IServ ist, zählt nicht (`_ganz`, `_Plan.naechste`). Eingeführt zu diesem
 Schuljahr und später ausgemustert ist also blau hinterlegt, auch wenn die
 Schrift schon rot ist. Beim Wechsel ist die Leihbuch-Teilzeile rot, die
 Kaufbuch-Teilzeile blau, die Zeile ohne Hintergrund.
@@ -827,12 +831,10 @@ färbt die Schrift, markiert aber nicht - wie beim Jahrgang.
 
 ### Hintergrund
 
-Wie in der Fach-Ansicht für die ganze Zeile; **die Unterzeile** (Fach, leihbar)
-ist ganz blau, rot oder grau, wenn jeder ihrer Jahrgänge dasselbe nächste
-Ereignis hat (`markierung(…, ganz_je_im=True)`); die Zelle des Fachs nur, wenn
-beide Unterzeilen denselben Hintergrund haben. Die Zeile hinterlegt dann
-allein. Mathe ganz neu und Physik ganz weg: die Zeile ist es nicht, die zwei
-Teilzeilen sind es.
+Wie in der Fach-Ansicht: die Zeile nach der ganzen Buchreihe, **die
+Unterzeile** (Fach, leihbar) nach allen Einträgen mit ihrem „leihbar“, über
+alle Fächer. Mathe ganz neu und Physik ganz weg: nichts ist hinterlegt, das
+zeigt die Schrift.
 
 ### Strich vorn
 
@@ -918,27 +920,25 @@ gelb), und nur das Fach war markiert.
 - **Fach:** alle Fächer der Buchreihe, auch die, die sie nur in anderen
   Jahrgängen führen. Die stehen grau da (`fach-anderswo`: keine Planung, also
   nicht durchgestrichen und auch ohne den Haken der Schrift grau), mit dem
-  Tooltip, in welchen Jahrgängen sie es tun.
-- **Schrift:** die Planung dieses Jahrgangs an der ganzen Zeile, wie sonst
-  die Jahrgänge in Fach und Verlag:
-  - blau: eine Einführung
-  - rot: eine Ausmusterung
-  - rot und durchgestrichen: nach dem Vorjahr ausgemustert
+  Tooltip, in welchen Jahrgängen sie es tun. Jedes Fach hat seine eigene
+  Schrift, nicht die der Zeile.
+- **Schrift** (ganze Zeile außer der Fach-Zelle): was mit dem Buch in **dieser
+  Bücherliste** geschieht, über alle Fächer und beide „leihbar“
+  (`_wert_der_liste`, Vorgabe vom 2026-12-24):
+  - blau: es kommt neu in die Liste
+  - rot: es verlässt die Liste, kein Fach behält es
+  - rot und durchgestrichen: nach dem Vorjahr aus der Liste genommen
   - grau und durchgestrichen: nur abgelehnte Einführungen
 
-  Gefärbt wird die Zeile, wenn jedes Fach dieses Jahrgangs dieselbe Schrift
-  hat (`zeilenschrift`); sonst zeigt sie jedes Fach für sich. Wechselt nur
-  „leihbar“ (eine Zeile endet, die nächste beginnt im Jahr danach), ist das
-  für das Fach weder Einführung noch Ausmusterung (`_verkettet`).
-- **Hintergrund** wie in der Fach-Ansicht („Hintergrund: ganz neu, ganz
-  weg“), über die Fächer dieses Jahrgangs: blau, rot oder grau, wenn jedes
-  dasselbe nächste Ereignis hat (`_ganz` über `_plan_des_fachs`, ein Wechsel
-  von „leihbar“ ist darin keiner). Ist die Zeile es nicht und hat Leihbar
-  zwei Teilzeilen, sind die hinterlegt wie die Teilzeilen der Fach-Ansicht:
-  beim Wechsel das Leihbuch rot, das Kaufbuch blau.
+  Führt ein Fach das Buch durchgehend weiter, oder übernimmt eines lückenlos,
+  ist die Zeile ungefärbt (`_vereinigt`); die Änderung zeigt dann das Fach.
+- **Hintergrund** wie überall („Hintergrund: ganz neu, ganz weg“): der der
+  ganzen Buchreihe, nicht nur dieses Jahrgangs. Ist die Zeile nicht
+  hinterlegt und hat Leihbar zwei Teilzeilen, sind die hinterlegt wie die
+  Teilzeilen der Fach-Ansicht.
 - **Markierung** (`_zeilenmarkierung`): was die Fach-Ansicht am Jahrgang und
-  an den Feldern der Zeile zeigt, an **jedem Feld** der Zeile (Titel, jedes
-  Fach, Verlag, ISBN, Preise; nie Leihbar und Rücklagen), **die Striche
+  an den Feldern der Zeile zeigt, an **jedem Feld** der Zeile (Titel,
+  Verlag, ISBN, Preise; nicht Fach, Leihbar und Rücklagen), **die Striche
   zusammengezählt**. Unten steht, was an dieser Bücherliste zu tun ist, oben,
   was an der Buchreihe:
 
@@ -960,14 +960,10 @@ gelb), und nur das Fach war markiert.
   Zeile markiert, behält das Feld ihre Farbe, und der Strich oben ist gelb -
   steht dort schon einer, ein zweiter darüber (`markierung-dazu-aenderung`).
   Der Tooltip nennt dazu „Bisher: <IServ-Wert>“.
-- **Fächer:** jedes Fach hat eine Markierung, die der Zeile und seine eigene
-  (wie in der Verlags-Ansicht: blau, wenn IServ der Buchreihe das Fach nicht
-  nennt, rot, wenn es eines nennt, das die Datei nicht mehr führt; immer
-  oben) zusammen (`_mit_zeile`): bei gleicher Farbe kommt der Strich oben
-  dazu, bei verschiedenen behält das Fach die Farbe der Zeile, und sein
-  eigener Strich steht als zweiter oben darüber. Steht die Buchreihe in
-  keiner IServ-Liste, hat kein Fach eine eigene: dann kennt IServ ihre Fächer
-  nicht.
+- **Fächer:** ein Fach ist nur mit dem markiert, was an ihm selbst zu tun ist,
+  wie in der Verlags-Ansicht: blau, wenn IServ der Buchreihe das Fach nicht
+  nennt, rot, wenn es eines nennt, das die Datei nicht mehr führt; immer mit
+  Strich oben (Vorgabe vom 2026-12-24).
 - **„leihbar“ umstellen:** führt IServ die Buchreihe in der Liste mit dem
   anderen Häkchen, ist nur das Häkchen gelb markiert, das dieses Schuljahr
   gilt, mit dem Strich unten (es gehört der Bücherliste). Gezeigt wird der
@@ -983,16 +979,16 @@ gelb), und nur das Fach war markiert.
   ihr Fach. Zur Übersicht ist **grau**, was im ausgewählten Schuljahr nicht
   gilt: eine Planungszeile, die es nicht betrifft, und eine Leihbar-Teilzeile
   samt Häkchen. Ein abgelehntes Jahr ist dazu durchgestrichen.
-- **Strich vorn:** die Schriftfarben der Fächer dieses Jahrgangs, Grau für
-  einen abgelehnten Antrag; gelb daneben, wenn ein Feld oder das Häkchen
-  abweicht.
+- **Strich vorn:** die Schriftfarben der Zeile und der Fächer dieses
+  Jahrgangs, Grau für einen abgelehnten Antrag; gelb daneben, wenn ein Feld
+  oder das Häkchen abweicht.
 - Mit IServ verglichen wird nur, was im ausgewählten Schuljahr gilt, gegen
   den entschiedenen Stand, wie überall.
 - Zu bearbeiten ist hier nichts: geplant wird im Fach.
 
 Die Legende hat „Mathe“ als Muster und dieselben drei Gruppen wie Fach und
-Verlag. Die Schrift heißt „Zeile“ und hat dazu „gilt nicht in <Schuljahr>“
-(grau); im IServ-Vergleich steht dazu das gelb markierte Häkchen („leihbar“
+Verlag. Die Schrift heißt „Zeile“ und hat dazu das graue Fach „nur in
+anderen Jahrgängen“; im IServ-Vergleich steht dazu das gelb markierte Häkchen („leihbar“
 umstellen).
 
 ## Die Farblegende und ihre Haken (Vorgabe vom 2026-12-18)

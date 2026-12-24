@@ -10,8 +10,8 @@
   (Jahrgang), in der Jahrgangs-Ansicht „Mathe“ (Fach, ``probe``).
 
   Die Jahrgangs-Ansicht (``farben.Jahrgangszeile``) färbt die ganze Zeile
-  so, wie die anderen den Jahrgang: die Schrift heißt dort „Zeile“, dazu
-  „gilt nicht in <Schuljahr>“ (grau), und im IServ-Vergleich steht dazu das
+  so, wie die anderen den Jahrgang: die Schrift heißt dort „Zeile“, dazu das
+  graue Fach „nur in anderen Jahrgängen“, und im IServ-Vergleich steht dazu das
   gelb markierte Häkchen („leihbar“ umstellen).
 
   Jede Gruppe hat vor ihrer Überschrift einen Haken (``kopf``), der ihre
@@ -39,12 +39,12 @@
     {#- Eine Zeile für beide Rot: erst normal, dann durchgestrichen (nach Vorjahr). -#}
     <div><span class="muster strich-ausmusterung"><span class="schrift-ausmusterung">{{ probe }}</span> <span class="schrift-ausmusterung durch">{{ probe }}</span></span> Ausmusterung (nach Vorjahr)</div>
     <div><span class="muster strich-grau"><span class="schrift-grau durch">{{ probe }}</span></span> Einführung abgelehnt</div>
-    {% if ansicht == "jahrgang" %}<div><span class="muster"><span class="schrift-grau">{{ probe }}</span></span> gilt nicht in {{ planung.planungsjahr }}</div>{% endif %}
+    {% if ansicht == "jahrgang" %}<div class="farblegende-anderswo"><span class="muster"><span class="fach-anderswo">{{ probe }}</span></span> nur in anderen Jahrgängen</div>{% endif %}
   </div>
   <div class="farblegende-gruppe farblegende-buchreihe">
     {{ kopf("zeigt-buchreihe", "Buchreihe") }}
-    <div class="flaeche ganz-einfuehrung">Einführung</div>
-    <div class="flaeche ganz-ausmusterung">Ausmusterung</div>
+    <div><span class="flaeche ganz-einfuehrung">Einführung</span> <span class="flaeche ganz-einfuehrung-spaeter">später</span></div>
+    <div><span class="flaeche ganz-ausmusterung">Ausmusterung</span> <span class="flaeche ganz-ausmusterung-spaeter">später</span></div>
     <div class="flaeche ganz-grau">Einführung abgelehnt</div>
   </div>
   {#- Zwei Spalten: links die Überschrift und blau, rechts ab Höhe der

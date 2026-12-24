@@ -260,6 +260,19 @@ Jahrgangs-Ansicht“). Die PDF der Verlage ist seit 2026-12-12 neu (oben,
 „Verlags-PDF mit und ohne IServ-Stand“); sie hat Jahreszahlen, aber keine
 Markierungen gegen IServ.
 
+## Einheitliche Farbregeln (2026-12-24) — gebaut
+
+Jahrgang und Fach sehen in Fach, Verlag, Jahrgang und Übersicht gleich aus:
+
+- Die Hinterlegung gilt überall der ganzen Buchreihe, über alle Jahrgänge und
+  Fächer; wirkt sie erst später, ist sie mit Grau gemischt. Die Unterzeile
+  eines Fachs in der Verlags-Ansicht wird nicht mehr für sich hinterlegt.
+- Die Schrift der Zeile in der Jahrgangsliste sagt, ob das Buch in die Liste
+  kommt oder sie verlässt (bis dahin: nur wenn alle Fächer dieselbe hatten).
+- Ein Fach trägt dort nur noch seine eigene Markierung, nicht die der Zeile.
+- In der Legende ersetzt das graue Fach „nur in anderen Jahrgängen“ den
+  Eintrag „gilt nicht in <Schuljahr>“.
+
 ## Fach hinzufügen (2026-12-05) — gebaut
 
 „Fach hinzufügen“ in der Fach-Übersicht legt ein Fach ohne Buchreihe in der

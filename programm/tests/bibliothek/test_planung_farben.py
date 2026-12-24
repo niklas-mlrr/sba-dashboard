@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from buecherlisten.planung import Abweichung, Buch, Buchplanung, Planungszeile
 from buecherlisten.planung.farben import (
     AUSMUSTERUNG,
@@ -17,6 +19,7 @@ from buecherlisten.planung.farben import (
     FACH,
     FEHLT,
     ISERV,
+    SPAETER,
     STEHT_NOCH,
     Wert,
     entschiedener_stand,
@@ -88,7 +91,7 @@ def test_eine_einfuehrung_ist_blau_geschrieben_auch_eine_kuenftige():
 
 def test_ein_ganz_neues_buch_hinterlegt_die_zeile():
     m = _markierung(_zeile(7, ab="2027/2028"), _zeile(8, ab="2028/2029"))
-    assert m.ganz == EINFUEHRUNG
+    assert m.ganz == EINFUEHRUNG + SPAETER
     # Läuft es in einem anderen Fach schon, ist es nicht ganz neu.
     assert _markierung(_zeile(7, ab="2027/2028"), _zeile(5, fach="Latein")).ganz == ""
 
@@ -112,7 +115,7 @@ def test_ein_auslaufender_jahrgang_ist_rot_aber_nicht_durchgestrichen():
 
 def test_ein_buch_das_danach_nirgends_mehr_steht_hinterlegt_die_zeile_rot():
     assert _markierung(_zeile(5, nach="2027/2028"), _zeile(6, nach="2028/2029")).ganz \
-        == AUSMUSTERUNG
+        == AUSMUSTERUNG + SPAETER
     assert _markierung(_zeile(5, nach="2027/2028"), _zeile(5, fach="Latein")).ganz == ""
 
 
@@ -799,4 +802,21 @@ def test_eine_einfuehrung_zu_diesem_schuljahr_nach_dem_vorjahr_haelt_rot_auf():
     # Läuft er schon länger und wird ausgemustert, ist er rot hinterlegt.
     m = _markierung(_entschieden(_zeile(6, nach="2028/2029"), ausmusterung="genehmigt"),
                     abweichung=Abweichung(ISBN, BEIDE))
-    assert (m.werte[0].plan, m.ganz) == (AUSMUSTERUNG, AUSMUSTERUNG)
+    assert (m.werte[0].plan, m.ganz) == (AUSMUSTERUNG, AUSMUSTERUNG + SPAETER)
+
+
+@pytest.mark.parametrize(("zeilen", "ganz"), [
+    # Die erste Einführung zählt: zu diesem Schuljahr gilt sie schon.
+    ((_zeile(5, ab="2026/2027"), _zeile(6, ab="2028/2029")), EINFUEHRUNG),
+    ((_zeile(5, ab="2027/2028"), _zeile(6, ab="2028/2029")), EINFUEHRUNG + SPAETER),
+    # Die letzte Ausmusterung zählt: nach dem Vorjahr gilt sie, ab diesem Schuljahr später.
+    ((_zeile(5, nach="2025/2026"), _zeile(6, nach="2025/2026")), AUSMUSTERUNG),
+    ((_zeile(5, nach="2025/2026"), _zeile(6, nach="2026/2027")), AUSMUSTERUNG + SPAETER),
+])
+def test_der_hintergrund_ist_mit_grau_gemischt_wenn_er_erst_spaeter_wirkt(zeilen, ganz):
+    assert _markierung(*zeilen).ganz == ganz
+
+
+def test_der_hintergrund_uebergeht_eine_abgelehnte_einfuehrung_neben_anderen():
+    abgelehnt = _abgelehnt(_zeile(6, ab="2026/2027"), einfuehrung=True)
+    assert _markierung(_zeile(5, ab="2026/2027"), abgelehnt).ganz == EINFUEHRUNG

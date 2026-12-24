@@ -45,6 +45,9 @@
   --grau-schrift: #8a8d93;
   --grau-strich: #8a8d93;
   --grau-reihe: #eeeff1;
+  /* Hinterlegung, die erst später wirkt: die Farbe mit Grau gemischt. */
+  --einfuehrung-reihe-spaeter: #dee4ec;
+  --ausmusterung-reihe-spaeter: #ebe0e0;
   /* Änderungsliste: die Kästen der Anträge, kräftiger für ein Buch, das ganz
    * neu kommt bzw. ganz weggeht. */
   --einfuehrung-kasten: #edf4fc;
@@ -298,13 +301,18 @@ body {
 .farblegende .flaeche.ganz-einfuehrung { background: var(--einfuehrung-reihe); }
 .farblegende .flaeche.ganz-ausmusterung { background: var(--ausmusterung-reihe); }
 .farblegende .flaeche.ganz-grau { background: var(--grau-reihe); }
+.farblegende .flaeche.ganz-einfuehrung-spaeter { background: var(--einfuehrung-reihe-spaeter); }
+.farblegende .flaeche.ganz-ausmusterung-spaeter { background: var(--ausmusterung-reihe-spaeter); }
+/* „Einführung“ und „später“ nebeneinander, alle Zeilen der Gruppe gleich breit. */
+.farblegende-buchreihe .flaeche { display: inline-block; vertical-align: top; }
+.farblegende-buchreihe > div.flaeche { display: block; }
 /* Der Haken vor jeder Gruppe (``body.farbschalter``, _farblegende.html):
    ist er aus, stehen die Muster der Gruppe blass da. */
 .farblegende-schalter { display: block; margin: 0; cursor: pointer; }
 .farblegende-schalter input { margin: 0 4px 0 0; vertical-align: -2px; cursor: pointer; }
 .farblegende .muster > .markierung > input[type="checkbox"] { margin: 0; vertical-align: -2px; }
 body.farbschalter:not(.iserv-vergleich) .farblegende-iserv .farblegende-spalten > div > div,
-body.farbschalter:not(.zeigt-planung) .farblegende-jahrgang > div:not(.farblegende-kopf),
+body.farbschalter:not(.zeigt-planung) .farblegende-jahrgang > div:not(.farblegende-kopf, .farblegende-anderswo),
 body.farbschalter:not(.zeigt-buchreihe) .farblegende-buchreihe > div:not(.farblegende-kopf) { opacity: .4; }
 .meta { margin: 0; color: var(--text-leise); font-size: .875rem; }
 
@@ -732,9 +740,7 @@ td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
 /* Ein zweiter Strich oben (Jahrgangsliste): in seiner Farbe ganz oben, ein
    Strich oben darunter rückt nach innen. */
 .markierung-dazu-aenderung { --m-oben2: inset 0 2px 0 var(--aenderung-strich); }
-.markierung-dazu-einfuehrung { --m-oben2: inset 0 2px 0 var(--einfuehrung-strich); }
-.markierung-dazu-ausmusterung { --m-oben2: inset 0 2px 0 var(--ausmusterung-strich); }
-:is(.markierung-oben, .markierung-oben-unten):is(.markierung-dazu-aenderung, .markierung-dazu-einfuehrung, .markierung-dazu-ausmusterung) {
+:is(.markierung-oben, .markierung-oben-unten).markierung-dazu-aenderung {
   --m-oben: inset 0 4px 0 var(--m-strich);
 }
 .markierung:is([title], [data-tooltip]), span:is([title], [data-tooltip]) > .markierung { cursor: help; }
@@ -749,17 +755,24 @@ td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
 .iserv-tabelle > tbody > tr.ganz-grau > td,
 .iserv-tabelle > tbody > tr > td.ganz-grau,
 .iserv-tabelle .teilzeile.ganz-grau { background: var(--grau-reihe); }
+.iserv-tabelle > tbody > tr.ganz-einfuehrung-spaeter > td,
+.iserv-tabelle > tbody > tr > td.ganz-einfuehrung-spaeter,
+.iserv-tabelle .teilzeile.ganz-einfuehrung-spaeter { background: var(--einfuehrung-reihe-spaeter); }
+.iserv-tabelle > tbody > tr.ganz-ausmusterung-spaeter > td,
+.iserv-tabelle > tbody > tr > td.ganz-ausmusterung-spaeter,
+.iserv-tabelle .teilzeile.ganz-ausmusterung-spaeter { background: var(--ausmusterung-reihe-spaeter); }
 /* Was im ausgewählten Schuljahr nicht gilt, ist zur Übersicht grau: das
    Häkchen „leihbar“ einer Teilzeile, die erst später oder nicht mehr gilt. */
 .iserv-tabelle .gilt-nicht { color: var(--grau-schrift); }
 .iserv-tabelle .gilt-nicht > input[type="checkbox"] { opacity: 0.45; }
-/* Die Schrift der Planung an der ganzen Zeile, wie ``.schrift-…`` am Wert. */
-.iserv-tabelle > tbody > tr.zeilenschrift-einfuehrung > td { color: var(--einfuehrung); font-weight: 600; }
-.iserv-tabelle > tbody > tr.zeilenschrift-ausmusterung > td { color: var(--ausmusterung); font-weight: 600; }
-.iserv-tabelle > tbody > tr.zeilenschrift-grau > td { color: var(--grau-schrift); }
-.iserv-tabelle > tbody > tr.zeilen-durch > td { text-decoration: line-through; }
+/* Die Schrift der Planung an der ganzen Zeile, wie ``.schrift-…`` am Wert -
+   außer in der Fach-Zelle: dort hat jedes Fach seine eigene. */
+.iserv-tabelle > tbody > tr.zeilenschrift-einfuehrung > td:not(.fachzelle) { color: var(--einfuehrung); font-weight: 600; }
+.iserv-tabelle > tbody > tr.zeilenschrift-ausmusterung > td:not(.fachzelle) { color: var(--ausmusterung); font-weight: 600; }
+.iserv-tabelle > tbody > tr.zeilenschrift-grau > td:not(.fachzelle) { color: var(--grau-schrift); }
+.iserv-tabelle > tbody > tr.zeilen-durch > td:not(.fachzelle) { text-decoration: line-through; }
 /* Eine Markierung ist ein inline-block und erbt das Durchstreichen nicht. */
-.iserv-tabelle > tbody > tr.zeilen-durch > td .markierung { text-decoration: line-through; }
+.iserv-tabelle > tbody > tr.zeilen-durch > td:not(.fachzelle) .markierung { text-decoration: line-through; }
 /* Der Strich vorn (buecherlisten/planung/farben.py): ``strich`` trägt die
    Planung - ``--strich`` setzt die Vorlage je Zeile (ein gleich hoher
    Abschnitt je vorkommender Schriftfarbe in Lesefolge, auch Grau).
@@ -793,20 +806,20 @@ body.farbschalter:not(.zeigt-planung) .fach-tabelle :is(.schrift-einfuehrung, .s
   color: inherit;
   font-weight: inherit;
 }
-body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr:is(.zeilenschrift-einfuehrung, .zeilenschrift-ausmusterung, .zeilenschrift-grau) > td {
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr:is(.zeilenschrift-einfuehrung, .zeilenschrift-ausmusterung, .zeilenschrift-grau) > td:not(.fachzelle) {
   color: inherit;
   font-weight: inherit;
 }
-body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td,
-body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td .markierung,
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td:not(.fachzelle),
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td:not(.fachzelle) .markierung,
 body.farbschalter:not(.zeigt-planung) .fach-tabelle .durch { text-decoration: none; }
 body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle .gilt-nicht > input[type="checkbox"] { opacity: 1; }
 body.farbschalter:not(.zeigt-planung) .fach-tabelle tr.strich > td:first-child::before { content: none; }
 body.farbschalter:not(.zeigt-planung) .fach-tabelle tr.strich.strich-gelb > td:first-child::after { left: 0; }
 body.farbschalter:not(.zeigt-planung).iserv-vergleich .iserv-tabelle.fach-tabelle > tbody > tr.strich.strich-gelb > td:first-child { padding-left: 8px; }
-body.farbschalter:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle > tbody > tr:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau) > td,
-body.farbschalter:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle > tbody > tr > td:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau),
-body.farbschalter:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle .teilzeile:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau) { background: transparent; }
+body.farbschalter:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle > tbody > tr:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau, .ganz-einfuehrung-spaeter, .ganz-ausmusterung-spaeter) > td,
+body.farbschalter:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle > tbody > tr > td:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau, .ganz-einfuehrung-spaeter, .ganz-ausmusterung-spaeter),
+body.farbschalter:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle .teilzeile:is(.ganz-einfuehrung, .ganz-ausmusterung, .ganz-grau, .ganz-einfuehrung-spaeter, .ganz-ausmusterung-spaeter) { background: transparent; }
 /* Der Antrag an einer Jahreszahl im Zusatz hinter dem Jahrgang: ein Rahmen
    um die Jahreszahl in der Farbe des Status (grau offen, rot abgelehnt), unten
    ein Kasten mit dem Status, oben einer mit der Art (Einführung/Ausmusterung).
