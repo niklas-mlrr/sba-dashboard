@@ -592,9 +592,11 @@ genehmigten Ereignissen, je Eintrag (also je leihbar bzw. nicht leihbar):
 | Einführung zu diesem Schuljahr | blau |
 | Einführung zu einem späteren Schuljahr | blau, mit Grau gemischt |
 
-Durchgestrichen ist nur Abgelehntes (Vorgabe vom 2026-12-24). Dieselben
-Farben haben die Jahreszahlen samt „ab“, „bis“ und „von“ (`Teil.farbe`), ein
-abgelehntes Jahr ist grau und durchgestrichen - in jeder Bücherliste.
+Durchgestrichen sind nur abgelehnte Einführungen (Vorgabe vom 2026-12-24). Dieselben
+Farben haben die Jahreszahlen samt „ab“, „bis“ und „von“ (`Teil.farbe`), das
+Jahr einer abgelehnten Einführung ist grau und durchgestrichen - in jeder
+Bücherliste. Das Jahr einer abgelehnten Ausmusterung bleibt ungefärbt: das
+Buch läuft weiter wie jedes andere.
 
 Trifft mehreres zu, färbt das zeitlich nächste Ereignis, bis IServ es
 umgesetzt hat - dann das nächste (Entscheidung 2026-11-05). Umgesetzt ist
@@ -705,16 +707,17 @@ Mit IServ verglichen wird nur, was in diesem Schuljahr gilt: eine Einführung
 
 ### Strich vorn
 
-Er zeigt die Schriftfarben der Zeile (blau, rot), Grau für einen abgelehnten
-Antrag und Gelb für abweichende Felder. Gelb steht allein vorn oder, wenn es
+Er zeigt die Schriftfarben der Zeile (blau, rot), Grau für eine abgelehnte
+Einführung und Gelb für abweichende Felder. Gelb steht allein vorn oder, wenn es
 auch andere Farben gibt, als zweiter Strich rechts daneben. Blau, Grau und
 Rot teilen sich den Strich in gleich hohe Abschnitte, je vorkommender Farbe
 einer, in der Reihenfolge, in der sie beim Lesen auftauchen: erst die obere
 Teilzeile Jahrgang für Jahrgang, je Jahrgang die Zahl, dann die Jahreszahlen
 des Zusatzes, dann die untere (`Markierung.strich_planung`, `strich_stil()`;
 im Browser `sortierStrichStil`). Grau ist eine graue Jahrgangszahl oder eine
-abgelehnte Jahreszahl - eine Ablehnung, die in der Zeile nicht zu sehen ist,
-färbt nicht; ein offener Antrag auch nicht. Die IServ-Markierungen gehen nicht
+Jahreszahl einer abgelehnten Einführung - eine Ablehnung, die in der Zeile
+nicht zu sehen ist, färbt nicht; ein offener Antrag und eine abgelehnte
+Ausmusterung auch nicht. Die IServ-Markierungen gehen nicht
 in den Strich ein. Ändert die Sortierung die Lesefolge, ändert sich der Strich
 mit.
 
@@ -992,7 +995,7 @@ gelb), und nur das Fach war markiert.
   ihr Fach. Die Jahre haben die Farbe ihres Ereignisses; blass ist nur das
   Häkchen einer Teilzeile, die im ausgewählten Schuljahr nicht gilt.
 - **Strich vorn:** die Schriftfarben der Zeile und der Fächer dieses
-  Jahrgangs, Grau für einen abgelehnten Antrag; gelb daneben, wenn ein Feld
+  Jahrgangs, Grau für eine abgelehnte Einführung; gelb daneben, wenn ein Feld
   oder das Häkchen abweicht.
 - Mit IServ verglichen wird nur, was im ausgewählten Schuljahr gilt, gegen
   den entschiedenen Stand, wie überall.

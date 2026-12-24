@@ -184,3 +184,7 @@ def test_jedes_jahr_hat_samt_wort_die_farbe_seines_ereignisses():
     abgelehnt = replace(basis, eingefuehrt_ab="2027/2028",
                         antrag_einfuehrung=Antragsentscheidung(ergebnis="abgelehnt"))
     assert farben(abgelehnt) == [("ab ", "grau"), ("2027/2028", "grau")]
+    # Eine abgelehnte Ausmusterung färbt nicht: das Buch läuft weiter.
+    weiter = replace(basis, ausgemustert_nach="2025/2026",
+                     antrag_ausmusterung=Antragsentscheidung(ergebnis="abgelehnt"))
+    assert farben(weiter) == [("bis ", ""), ("2025/2026", "")]

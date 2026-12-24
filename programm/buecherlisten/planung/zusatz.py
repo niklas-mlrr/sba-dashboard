@@ -48,7 +48,7 @@ from .modelle import (
 
 # Anhang an eine Farbe, deren Ereignis erst nach dem ausgewählten Schuljahr wirkt.
 SPAETER = "-spaeter"
-# Die Farbe eines abgelehnten Antrags.
+# Die Farbe einer abgelehnten Einführung.
 GRAU = "grau"
 
 
@@ -67,8 +67,9 @@ class Teil:
     Kasten sagt schon alles, Datum und Signatur gibt es nicht.
 
     ``farbe`` ist die Schriftfarbe des Jahrs und seines Worts davor: die Art,
-    mit :data:`SPAETER`, wenn das Ereignis erst später wirkt, ``grau``, wenn
-    der Antrag abgelehnt ist - leer bei Trennzeichen.
+    mit :data:`SPAETER`, wenn das Ereignis erst später wirkt, ``grau`` bei
+    einer abgelehnten Einführung - leer bei Trennzeichen und einer abgelehnten
+    Ausmusterung.
     """
 
     text: str
@@ -118,7 +119,8 @@ def _farbe(zeile: Planungszeile, art: str, jetzt: int) -> str:
     """Aktuell sind eine Einführung zu diesem Schuljahr und eine Ausmusterung
     nach dem Vorjahr; alles danach wirkt später."""
     if zeile.antrag(art).status == ANTRAG_ABGELEHNT:
-        return GRAU
+        # Ohne die Ausmusterung läuft das Buch weiter wie jedes andere.
+        return GRAU if art == ART_EINFUEHRUNG else ""
     if art == ART_EINFUEHRUNG:
         return art + (SPAETER if (zeile.beginn or 0) > jetzt else "")
     return art + (SPAETER if (zeile.ende or 0) >= jetzt else "")

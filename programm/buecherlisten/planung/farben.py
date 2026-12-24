@@ -57,7 +57,7 @@ ausgewählte, vorerst immer das laufende (``stand.schuljahr``).
 * **Der Strich vorn** zeigt die Planung: ein gleich hoher Abschnitt je
   vorkommender Farbe (blau, grau, rot), in der Reihenfolge, in der sie beim
   Lesen von Fach (nur in „Verlag“), Jahrgangszahl und Jahreszahlen auftauchen
-  (:attr:`Markierung.strich_planung`). Grau ist ein abgelehnter Antrag. Weicht
+  (:attr:`Markierung.strich_planung`). Grau ist eine abgelehnte Einführung. Weicht
   ein Feld ab (gelb), steht ein zweiter, gelber Strich daneben. Für eine
   Ansicht mit Schwerpunkt IServ gäbe es ``strich("iserv")``; keine nutzt es.
 * **Abgelehnte Anträge** gelten nicht: eine abgelehnte Ausmusterung lässt das
@@ -240,7 +240,7 @@ class Wert:
         Einführungen gäbe), dann jede abgelehnte Jahreszahl des Zusatzes (grau)."""
         farben = [self.farbe] if self.farbe else []
         farben += [GRAU for zeile in self.zusaetze for teil in zeile.teile
-                   if teil.antrag == ANTRAG_ABGELEHNT]
+                   if teil.farbe == GRAU]
         return tuple(dict.fromkeys(farben))
 
 
@@ -1093,7 +1093,7 @@ class Jahrgangszeile(Markierung):
         farben = [farbe for wert in (self.liste, *self.faecher_hier) for farbe in wert.lesefarben]
         gruppen = self.zusaetze + tuple(g for teil in self.leihbarteile for g in teil.zusaetze)
         if any(teil.abgelehnt for teil in self.leihbarteile) or any(
-                teil.antrag == ANTRAG_ABGELEHNT
+                teil.farbe == GRAU
                 for gruppe in gruppen for zahlen in gruppe.zeilen for teil in zahlen.zeile.teile):
             farben.append(GRAU)
         return tuple(dict.fromkeys(farben))
