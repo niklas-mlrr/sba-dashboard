@@ -13,7 +13,7 @@
 
   Die Jahrgangs-Ansicht (``farben.Jahrgangszeile``) färbt die ganze Zeile
   so, wie die anderen den Jahrgang: die Gruppe heißt dort „Planung (Zeile,
-  Fach)“, dazu „rein grau“, und im IServ-Vergleich steht dazu das gelb
+  Fach)“, dazu das graue Fach „nur in anderen Jahrgängen“, und im IServ-Vergleich steht dazu das gelb
   markierte Häkchen („leihbar“ umstellen).
 
   Jede Gruppe hat vor ihrer Überschrift einen Haken (``kopf``), der ihre
@@ -37,14 +37,11 @@
   {%- if ansicht != "uebersicht" %} data-schaltergruppe="{{ 'jahrgang' if ansicht == 'jahrgang' else 'fach' }}" data-programmstart="{{ programmstart }}"{% endif %}>
   <div class="farblegende-gruppe farblegende-jahrgang">
     {{ kopf("zeigt-planung", "Planung (" ~ {"fach": "Jahrgang", "jahrgang": "Zeile, Fach"}.get(ansicht, "Jahrgang, Fach") ~ ")") }}
-    <div class="legendenzeile"><span class="muster"><span class="schrift-einfuehrung">{{ probe }}</span></span> Einführung</div>
-    {#- Eine Zeile für beide Rot: erst normal, dann durchgestrichen (nach Vorjahr). -#}
-    <div class="legendenzeile"><span class="muster"><span class="schrift-ausmusterung">{{ probe }}</span> <span class="schrift-ausmusterung durch">{{ probe }}</span></span> Ausmusterung (nach Vorjahr)</div>
-    <div class="legendenzeile"><span class="muster"><span class="schrift-einfuehrung-spaeter">{{ probe }}</span> <span class="schrift-ausmusterung-spaeter">{{ probe }}</span></span> zukünftig</div>
+    {#- Je Art erst, was jetzt wirkt, dann was zukünftig ist. -#}
+    <div class="legendenzeile"><span class="muster"><span class="schrift-einfuehrung">{{ probe }}</span> <span class="schrift-einfuehrung-spaeter">{{ probe }}</span></span> Einführung (zukünftig)</div>
+    <div class="legendenzeile"><span class="muster"><span class="schrift-ausmusterung">{{ probe }}</span> <span class="schrift-ausmusterung-spaeter">{{ probe }}</span></span> Ausmusterung (zukünftig)</div>
     <div class="legendenzeile"><span class="muster"><span class="schrift-grau durch">{{ probe }}</span></span> Einführung abgelehnt</div>
-    {#- Rein grau, nur in der Jahrgangsliste: ein Fach anderer Jahrgänge, ein
-        Häkchen oder eine Jahreszahl, die dieses Schuljahr nicht gelten. -#}
-    {% if ansicht == "jahrgang" %}<div class="legendenzeile farblegende-grau"><span class="muster"><span class="fach-anderswo">{{ probe }}</span> <input type="checkbox" class="nur-lesen" tabindex="-1" aria-hidden="true" checked></span> rein grau: gilt in dieser Liste {{ planung.planungsjahr }} nicht</div>{% endif %}
+    {% if ansicht == "jahrgang" %}<div class="legendenzeile farblegende-anderswo"><span class="muster"><span class="fach-anderswo">{{ probe }}</span></span> nur in anderen Jahrgängen</div>{% endif %}
   </div>
   <div class="farblegende-gruppe farblegende-buchreihe">
     {{ kopf("zeigt-buchreihe", "Buchreihe") }}

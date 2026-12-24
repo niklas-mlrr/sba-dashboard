@@ -6,6 +6,8 @@ und die Kästen für offene und abgelehnte Anträge.
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from buecherlisten.planung import Antragsentscheidung, Planungszeile
@@ -161,3 +163,24 @@ def test_eine_entschiedene_jahreszahl_nennt_die_begruendung_ihres_antrags():
     assert einfuehrung.hinweis == (
         "Einführung der Buchreihe in Jahrgang 7 genehmigt\nBegründung: neuer Lehrplan")
     assert ausmusterung.hinweis == ""
+
+
+def test_jedes_jahr_hat_samt_wort_die_farbe_seines_ereignisses():
+    """Jetzt wirken nur die Einführung zum Schuljahr und die Ausmusterung nach
+    dem Vorjahr; Abgelehntes ist grau."""
+    def farben(zeile: Planungszeile) -> list[tuple[str, str]]:
+        zusatz = zusatz_der_zeile(zeile, "2026/2027")
+        return [(t.text, t.farbe) for t in zusatz.teile if t.text.strip()] if zusatz else []
+
+    basis = Planungszeile(isbn="9783060000005", fach="Deutsch", jahrgang=5)
+    assert farben(replace(basis, ausgemustert_nach="2025/2026")) == [
+        ("bis ", "ausmusterung"), ("2025/2026", "ausmusterung")]
+    assert farben(replace(basis, ausgemustert_nach="2026/2027")) == [
+        ("bis ", "ausmusterung-spaeter"), ("2026/2027", "ausmusterung-spaeter")]
+    assert farben(replace(basis, eingefuehrt_ab="2026/2027")) == [
+        ("ab ", "einfuehrung"), ("2026/2027", "einfuehrung")]
+    assert farben(replace(basis, eingefuehrt_ab="2027/2028")) == [
+        ("ab ", "einfuehrung-spaeter"), ("2027/2028", "einfuehrung-spaeter")]
+    abgelehnt = replace(basis, eingefuehrt_ab="2027/2028",
+                        antrag_einfuehrung=Antragsentscheidung(ergebnis="abgelehnt"))
+    assert farben(abgelehnt) == [("ab ", "grau"), ("2027/2028", "grau")]

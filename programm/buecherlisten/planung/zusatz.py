@@ -33,7 +33,7 @@ Ohne Netz, ohne Excel, ohne HTTP - wie der Rest von ``buecherlisten.planung``.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .aenderungen import zu_entscheidende_antraege
 from .modelle import (
@@ -45,6 +45,11 @@ from .modelle import (
     UngueltigesSchuljahr,
     schuljahr_zahl,
 )
+
+# Anhang an eine Farbe, deren Ereignis erst nach dem ausgewählten Schuljahr wirkt.
+SPAETER = "-spaeter"
+# Die Farbe eines abgelehnten Antrags.
+GRAU = "grau"
 
 
 @dataclass(frozen=True)
@@ -60,12 +65,17 @@ class Teil:
     2026-11-04): „Einführung der Buchreihe in Jahrgang 7 genehmigt“, darunter
     „am …“ und „durch …“, soweit bekannt. Ein offener Antrag hat keinen - sein
     Kasten sagt schon alles, Datum und Signatur gibt es nicht.
+
+    ``farbe`` ist die Schriftfarbe des Jahrs und seines Worts davor: die Art,
+    mit :data:`SPAETER`, wenn das Ereignis erst später wirkt, ``grau``, wenn
+    der Antrag abgelehnt ist - leer bei Trennzeichen.
     """
 
     text: str
     art: str = ""
     antrag: str = ""
     hinweis: str = ""
+    farbe: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)
@@ -104,12 +114,22 @@ def entscheidungs_hinweis(zeile: Planungszeile, art: str) -> str:
     return "\n".join(zeilen)
 
 
-def _jahr_teil(zeile: Planungszeile, art: str, entscheidbar: tuple[str, ...]) -> Teil:
+def _farbe(zeile: Planungszeile, art: str, jetzt: int) -> str:
+    """Aktuell sind eine Einführung zu diesem Schuljahr und eine Ausmusterung
+    nach dem Vorjahr; alles danach wirkt später."""
+    if zeile.antrag(art).status == ANTRAG_ABGELEHNT:
+        return GRAU
+    if art == ART_EINFUEHRUNG:
+        return art + (SPAETER if (zeile.beginn or 0) > jetzt else "")
+    return art + (SPAETER if (zeile.ende or 0) >= jetzt else "")
+
+
+def _jahr_teil(zeile: Planungszeile, art: str, entscheidbar: tuple[str, ...], jetzt: int) -> Teil:
     """Das Jahr der Einführung bzw. Ausmusterung der Zeile, mit Kasten, wenn nötig."""
     status = zeile.antrag(art).status
     kasten = status if art in entscheidbar and status != ANTRAG_GENEHMIGT else ""
     return Teil(zeile.schuljahr_des_antrags(art), art=art, antrag=kasten,
-                hinweis=entscheidungs_hinweis(zeile, art))
+                hinweis=entscheidungs_hinweis(zeile, art), farbe=_farbe(zeile, art, jetzt))
 
 
 def zusatz_der_zeile(zeile: Planungszeile, schuljahr: str) -> Zusatzzeile | None:
@@ -136,19 +156,25 @@ def zusatz_der_zeile(zeile: Planungszeile, schuljahr: str) -> Zusatzzeile | None
         return None
 
     def jahr(art: str) -> Teil:
-        return _jahr_teil(zeile, art, entscheidbar)
+        return _jahr_teil(zeile, art, entscheidbar, jetzt)
+
+    def mit_wort(wort: str, art: str) -> list[Teil]:
+        """Das Jahr und das Wort davor, in einer Farbe."""
+        teil = jahr(art)
+        return [Teil(wort, farbe=teil.farbe), teil]
 
     teile: list[Teil] = []
     if folge == [ART_EINFUEHRUNG, ART_AUSMUSTERUNG]:
         if esj == asj and all(zeile.antrag(art).status == ANTRAG_GENEHMIGT for art in folge):
             teile = [jahr(ART_EINFUEHRUNG)]
         else:
-            teile = [Teil("von "), jahr(ART_EINFUEHRUNG), Teil(" bis "), jahr(ART_AUSMUSTERUNG)]
+            teile = [*mit_wort("von ", ART_EINFUEHRUNG), Teil(" "),
+                     *mit_wort("bis ", ART_AUSMUSTERUNG)]
     else:
         for art in folge:
             if teile:
                 teile.append(Teil(", "))
-            teile += [Teil("ab " if art == ART_EINFUEHRUNG else "bis "), jahr(art)]
+            teile += mit_wort("ab " if art == ART_EINFUEHRUNG else "bis ", art)
     return Zusatzzeile(tuple(teile))
 
 

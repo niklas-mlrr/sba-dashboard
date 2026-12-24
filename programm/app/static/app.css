@@ -294,7 +294,6 @@ body {
 .farblegende-spalten > div > * { grid-column: 1 / -1; justify-self: start; }
 .farblegende .legendenzeile { display: grid; grid-template-columns: subgrid; justify-self: stretch; justify-items: start; align-items: center; }
 .farblegende .legendenzeile > * { grid-column: auto; }
-.farblegende-grau .muster > input[type="checkbox"] { margin: 0; vertical-align: -2px; opacity: .45; }
 .farblegende .markierung { padding: 0 5px; line-height: 1.35; }
 /* Buchreihe: der Text steht im Kästchen, alle Kästchen gleich breit. */
 .farblegende .flaeche {
@@ -320,7 +319,7 @@ body {
 .farblegende-schalter input { margin: 0 4px 0 0; vertical-align: -2px; cursor: pointer; }
 .farblegende .muster > .markierung > input[type="checkbox"] { margin: 0; vertical-align: -2px; }
 body.farbschalter:not(.iserv-vergleich) .farblegende-iserv .farblegende-spalten > div > div,
-body.farbschalter:not(.zeigt-planung) .farblegende-jahrgang > div:not(.farblegende-kopf, .farblegende-grau),
+body.farbschalter:not(.zeigt-planung) .farblegende-jahrgang > div:not(.farblegende-kopf, .farblegende-anderswo),
 body.farbschalter:not(.zeigt-buchreihe) .farblegende-buchreihe > div:not(.farblegende-kopf) { opacity: .4; }
 .meta { margin: 0; color: var(--text-leise); font-size: .875rem; }
 

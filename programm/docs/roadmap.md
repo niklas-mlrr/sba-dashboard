@@ -273,6 +273,9 @@ Jahrgang und Fach sehen in Fach, Verlag, Jahrgang und Übersicht gleich aus:
 - In der Legende ersetzt das graue Fach „nur in anderen Jahrgängen“ den
   Eintrag „gilt nicht in <Schuljahr>“.
 
+Nachgeschärft am selben Tag: Auch Schrift und Jahreszahlen mischen Grau bei,
+was erst später wirkt; durchgestrichen ist nur noch Abgelehntes.
+
 ## Fach hinzufügen (2026-12-05) — gebaut
 
 „Fach hinzufügen“ in der Fach-Übersicht legt ein Fach ohne Buchreihe in der

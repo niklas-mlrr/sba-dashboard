@@ -298,7 +298,7 @@
   buecherlisten/planung/farben.py), seit 2026-10-31:
 
   * Schrift = Planung je Wert: ``schrift-einfuehrung`` (blau),
-    ``schrift-ausmusterung`` (rot), ``durch`` (nach dem Vorjahr ausgemustert),
+    ``schrift-ausmusterung`` (rot; mit ``-spaeter``, was erst später wirkt),
     ``schrift-grau`` (nur wegen abgelehnter Einführungen da).
   * Markierung = IServ je Wert: ``markierung-einfuehrung`` (fehlt in IServ),
     ``markierung-ausmusterung`` (steht dort noch), ``markierung-aenderung``
@@ -337,12 +337,15 @@
   Antrag entschieden, nennt der Tooltip der Jahreszahl Entscheidung, Datum und
   Signatur (``teil.hinweis``).
 #}
-{% macro zusatzteile(zeile, durch_abgelehnt=false) -%}
+{% macro zusatzteile(zeile) -%}
 {%- for teil in zeile.teile -%}
+{%- set text -%}
+{%- if teil.farbe %}<span class="schrift-{{ teil.farbe }}{{ ' durch' if teil.farbe == 'grau' }}">{{ teil.text }}</span>{% else %}{{ teil.text }}{% endif -%}
+{%- endset -%}
 {%- if teil.antrag -%}
-<span class="zusatzantrag zusatzantrag-{{ teil.antrag }}"{% if teil.hinweis %} title="{{ teil.hinweis }}"{% endif %}><span class="zusatzantrag-art">{{ "Einführung" if teil.art == "einfuehrung" else "Ausmusterung" }}</span><span class="zusatzantrag-jahr{{ ' durch' if durch_abgelehnt and teil.antrag == 'abgelehnt' }}">{{ teil.text }}</span><span class="zusatzantrag-status">{{ teil.antrag }}</span></span>
-{%- elif teil.hinweis -%}<span title="{{ teil.hinweis }}">{{ teil.text }}</span>
-{%- else -%}{{ teil.text }}{%- endif -%}
+<span class="zusatzantrag zusatzantrag-{{ teil.antrag }}"{% if teil.hinweis %} title="{{ teil.hinweis }}"{% endif %}><span class="zusatzantrag-art">{{ "Einführung" if teil.art == "einfuehrung" else "Ausmusterung" }}</span><span class="zusatzantrag-jahr">{{ text }}</span><span class="zusatzantrag-status">{{ teil.antrag }}</span></span>
+{%- elif teil.hinweis -%}<span title="{{ teil.hinweis }}">{{ text }}</span>
+{%- else -%}{{ text }}{%- endif -%}
 {%- endfor -%}
 {%- endmacro %}
 {% macro zusatz(w) -%}
@@ -353,15 +356,14 @@
 {#
   Die Jahreszahlen der Jahrgangs-Ansicht (``Zusatzgruppe``): hinter dem Titel
   oder, wenn „leihbar“ über die Jahre wechselt, hinter dem Häkchen. Haben die
-  Fächer verschiedene, steht vor jeder Gruppe ihr Fach. Eine Planungszeile,
-  die im ausgewählten Schuljahr nicht gilt, ist grau (``zahlen.gilt``), ein
-  abgelehntes Jahr dazu durchgestrichen.
+  Fächer verschiedene, steht vor jeder Gruppe ihr Fach. Jedes Jahr hat die
+  Farbe seines Ereignisses (``zusatzteile``).
 #}
 {% macro jahreszahlen(gruppen) -%}
 {%- if gruppen %} ({% for gruppe in gruppen -%}
 {%- if gruppe.fach %}{{ gruppe.fach }}: {% endif -%}
 {%- for zahlen in gruppe.zeilen -%}
-<span class="zusatzzeile{{ ' schrift-grau' if not zahlen.gilt }}">{{ zusatzteile(zahlen.zeile, true) }}</span>{{ ", " if not loop.last }}
+<span class="zusatzzeile">{{ zusatzteile(zahlen.zeile) }}</span>{{ ", " if not loop.last }}
 {%- endfor %}{{ "; " if not loop.last }}
 {%- endfor %}){% endif -%}
 {%- endmacro %}
@@ -621,8 +623,7 @@
 {#
   Das Häkchen der Jahrgangs-Ansicht: je „leihbar“ eine Teilzeile, aber nur,
   wenn es über die Jahre wechselt; was im ausgewählten Schuljahr nicht gilt,
-  ist grau (``gilt-nicht``), was nur an abgelehnten Einführungen hängt, dazu
-  durchgestrichen. Ist in IServ nur „leihbar“ umzustellen, ist das Häkchen,
+  ist blass (``gilt-nicht``); die Jahreszahlen haben ihre eigene Farbe. Ist in IServ nur „leihbar“ umzustellen, ist das Häkchen,
   das dieses Schuljahr gilt, gelb markiert, mit dem Strich unten (es gehört
   der Bücherliste; ``t.gelb``) - es zeigt den Wert der Datei, der Tooltip den
   aus IServ. Eine Teilzeile ist hinterlegt wie in der Fach-Ansicht
@@ -637,7 +638,7 @@
   {%- if t.leihbar %} checked{% endif %} aria-label="{{ 'leihbar' if t.leihbar else 'Kaufbuch' }}">
 {%- endset -%}
 {%- if t.gelb %}<span class="markierung markierung-aenderung" title="{{ f.leihbar_hinweis }}">{{ kasten }}</span>{% else %}{{ kasten }}{% endif -%}
-{%- if t.zusaetze %}<span{% if t.abgelehnt %} class="durch"{% endif %}>{{ jahreszahlen(t.zusaetze) }}</span>{% endif -%}
+{%- if t.zusaetze %}<span>{{ jahreszahlen(t.zusaetze) }}</span>{% endif -%}
 {%- endmacro -%}
 {%- set klassen = (["teilzeilen"] if teile | length > 1 else [])
      + (["gilt-nicht"] if teile | length == 1 and not teile[0].gilt else []) -%}

@@ -12,8 +12,8 @@ ausgewählte, vorerst immer das laufende (``stand.schuljahr``).
   Einführung zu diesem Schuljahr mit Ausmusterung bleibt blau, bis IServ den
   Wert führt (Bücherliste und Buchreihe ohne Differenz), dann wird er rot;
   eine spätere Wiedereinführung färbt erst, wenn die Ausmusterung davor in
-  IServ durch ist. Durchgestrichen ist nur ein Wert, der nach dem Vorjahr
-  ausgemustert wurde - er gilt nicht mehr.
+  IServ durch ist. Was erst nach dem Schuljahr wirkt,
+  ist mit Grau gemischt; durchgestrichen ist nur Abgelehntes.
 * **Markierung = IServ**, je Wert (helle Hinterlegung, farbiger Strich):
   blau, was in IServ noch fehlt, rot, was dort noch steht. Der Strich oben
   betrifft immer die Buchreihe, der unten die Bücherliste des Jahrgangs -
@@ -101,16 +101,14 @@ from .modelle import (
     zeitfolge,
 )
 from .vergleich import NUR_EXCEL, NUR_ISERV, Abweichung, Eintrag, aktive_eintraege
-from .zusatz import Zusatzzeile, zusatz_der_zeile, zusatz_je_zeile
+from .zusatz import GRAU, SPAETER, Zusatzzeile, zusatz_der_zeile, zusatz_je_zeile
 
 AUSMUSTERUNG = "ausmusterung"
 AENDERUNG = "aenderung"
 EINFUEHRUNG = "einfuehrung"
-# Ein abgelehnter Antrag: die Jahreszahl ist grau, der Strich vorn auch, und
-# hängt das Buch nur an abgelehnten Einführungen, ist die Zeile grau hinterlegt.
-GRAU = "grau"
-# Hintergrund, dessen Ereignis erst nach dem ausgewählten Schuljahr wirkt.
-SPAETER = "-spaeter"
+# Ein abgelehnter Antrag (``zusatz.GRAU``): die Jahreszahl ist grau, der Strich
+# vorn auch, und hängt das Buch nur an abgelehnten Einführungen, ist die Zeile
+# grau hinterlegt. ``zusatz.SPAETER``: was erst nach dem Schuljahr wirkt.
 REIHENFOLGE: tuple[str, ...] = (AUSMUSTERUNG, AENDERUNG, EINFUEHRUNG)
 
 # Was IServ zu einem Wert sagt.
@@ -216,9 +214,9 @@ class Wert:
 
     @property
     def durch(self) -> bool:
-        """Durchgestrichen: nach dem Vorjahr ausgemustert, oder es gibt das Buch
-        hier nur wegen abgelehnter Einführungen (grau) - in jeder Bücherliste."""
-        return self.weg or self.grau
+        """Durchgestrichen ist nur Abgelehntes: es gibt das Buch hier nur wegen
+        abgelehnter Einführungen (grau) - in jeder Bücherliste."""
+        return self.grau
 
     @property
     def markierung(self) -> str:
@@ -549,7 +547,7 @@ def _plan_des_eintrags(stand: Buchplanung, jetzt: int, zeilen: _Zeilen, *,
     spätere Einführung nach einer Ausmusterung färbt erst, wenn die
     Ausmusterung durch ist. Ein Eintrag, der dieses Schuljahr nicht gilt und
     später kommt, ist blau. Nach dem Vorjahr ausgemustert ist er
-    rot und durchgestrichen, solange IServ ihn noch führt - auch wenn er später
+    rot, solange IServ ihn noch führt - auch wenn er später
     wieder eingeführt wird; führt IServ ihn nicht mehr, ist er dann blau.
     Eine abgelehnte Einführung zählt nicht (der Eintrag läuft dort nicht),
     ihre Ausmusterung aber schon (``nur_ausmusterung``); eine abgelehnte

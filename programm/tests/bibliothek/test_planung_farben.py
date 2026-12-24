@@ -101,7 +101,7 @@ def test_ein_ganz_neues_buch_hinterlegt_die_zeile():
 def test_eine_ausmusterung_nach_dem_vorjahr_ist_rot_und_durchgestrichen():
     m = _markierung(_zeile(5, nach="2025/2026"), _zeile(6))
     # Der Antrag ist noch offen: das Jahr steht da, mit Kasten.
-    assert _werte(m) == [("5", "bis 2025/2026", AUSMUSTERUNG, True, ""),
+    assert _werte(m) == [("5", "bis 2025/2026", AUSMUSTERUNG, False, ""),
                          ("6", "", "", False, "")]
     assert m.werte[0].hinweis == "Ausmusterung der Buchreihe in Jahrgang 5 beantragt"
     # Was früher endete, steht nicht mehr in der Spalte.
@@ -128,7 +128,7 @@ def test_ein_wechsel_von_leihbar_ist_ausmusterung_und_einfuehrung_in_zwei_teilze
     leihbar, kauf = m.teilzeilen
     assert (leihbar.leihbar, kauf.leihbar) == (True, False)
     assert [(w.text, w.plan, w.durch) for w in leihbar.werte] == [
-        ("5", "", False), ("6", "", False), ("7", AUSMUSTERUNG, True)]
+        ("5", "", False), ("6", "", False), ("7", AUSMUSTERUNG, False)]
     assert [(w.text, w.plan, w.durch) for w in kauf.werte] == [("7", EINFUEHRUNG, False)]
     assert m.leihbar_teilweise and m.jahrgaenge == (5, 6, 7)
     # Das Buch ist zum ersten Mal Kaufbuch: die Teilzeile ist ganz neu.
@@ -169,7 +169,7 @@ def test_iserv_fehlt_und_steht_noch_je_eintrag():
     # rot markiert, ohne Planfarbe, nicht durchgestrichen. Latein gehört
     # nicht in diese Zeile.
     assert [(w.text, w.plan, w.durch, w.iserv) for w in leihbar.werte] == [
-        ("7", AUSMUSTERUNG, True, STEHT_NOCH),
+        ("7", AUSMUSTERUNG, False, STEHT_NOCH),
         ("8", EINFUEHRUNG, False, FEHLT),
         ("10", "", False, STEHT_NOCH)]
     assert [(w.text, w.iserv, w.markierung) for w in kauf.werte] == [("7", FEHLT, EINFUEHRUNG)]
@@ -236,7 +236,7 @@ def test_markiert_wird_gegen_den_entschiedenen_stand():
     # Jg. 7 als Leihbuch läuft noch (blau markiert), als Kaufbuch ist er noch
     # nicht eingeführt (rot markiert): IServ muss „leihbar“ zurückstellen.
     assert [(w.text, w.plan, w.durch, w.markierung, w.striche) for w in leihbar.werte] == [
-        ("5", "", False, EINFUEHRUNG, "oben-unten"), ("7", AUSMUSTERUNG, True, EINFUEHRUNG, "")]
+        ("5", "", False, EINFUEHRUNG, "oben-unten"), ("7", AUSMUSTERUNG, False, EINFUEHRUNG, "")]
     assert [(w.text, w.plan, w.markierung) for w in kauf.werte] == [
         ("7", EINFUEHRUNG, AUSMUSTERUNG)]
     assert leihbar.werte[1].hinweis == (
@@ -312,18 +312,19 @@ def test_nach_fach_fuer_eine_jahrgangsansicht():
     assert [(w.text, w.plan) for w in m.werte] == [("7", EINFUEHRUNG), ("8", "")]
 
 
-def test_durchgestrichen_ist_nur_was_nach_dem_vorjahr_ausgemustert_ist():
-    assert Wert("5", weg=True).durch
+def test_durchgestrichen_ist_nur_abgelehntes():
+    assert Wert("5", grau=True).durch
+    assert not Wert("5", weg=True).durch
     assert not Wert("5", iserv=STEHT_NOCH).durch
     assert not Wert("5", plan=AUSMUSTERUNG).durch
 
 
 def test_leihbuch_nach_dem_vorjahr_weg_kaufbuch_laeuft_weiter_zwei_teilzeilen():
-    """Ausgemustert nach dem Vorjahr ist durchgestrichen, das laufende Kaufbuch nicht."""
+    """Ausgemustert nach dem Vorjahr und das laufende Kaufbuch: nichts durchgestrichen."""
     stand = _stand(_zeile(7, nach="2025/2026"), _zeile(8, leihbar=False))
     m = markierung(stand, stand.buecher[0], im=im_fach("Deutsch"))
     assert [[(w.text, w.durch) for w in t.werte] for t in m.teilzeilen] == [
-        [("7", True)], [("8", False)]]
+        [("7", False)], [("8", False)]]
 
 
 def test_ein_buch_das_ueberall_gleich_leihbar_ist_hat_eine_teilzeile():
@@ -452,7 +453,7 @@ def test_nach_dem_vorjahr_ausgemustert_und_spaeter_wieder_eingefuehrt():
     noch = Abweichung(ISBN, BEIDE, eintraege_nur_iserv=(("Deutsch", 5, True),))
     m = _markierung(*genehmigt, abweichung=noch)
     assert [(w.text, w.plan, w.durch) for w in m.werte] == [
-        ("5", AUSMUSTERUNG, True), ("6", "", False)]
+        ("5", AUSMUSTERUNG, False), ("6", "", False)]
     assert m.werte[0].iserv == STEHT_NOCH
     # In IServ ist er weg: die Wiedereinführung ist das Nächste, blau, nicht durchgestrichen.
     m = _markierung(*genehmigt, abweichung=Abweichung(ISBN, BEIDE))
@@ -463,7 +464,7 @@ def test_nach_dem_vorjahr_ausgemustert_und_spaeter_wieder_eingefuehrt():
     offen = (_zeile(5, nach="2025/2026"), *genehmigt[1:])
     m = _markierung(*offen, abweichung=Abweichung(ISBN, BEIDE))
     assert [(w.text, w.plan, w.durch, w.iserv) for w in m.werte] == [
-        ("5", AUSMUSTERUNG, True, ""), ("6", "", False, "")]
+        ("5", AUSMUSTERUNG, False, ""), ("6", "", False, "")]
     assert m.werte[0].zusatz == "bis 2025/2026, ab 2028/2029"
     m = _markierung(*offen, abweichung=Abweichung(
         ISBN, BEIDE, eintraege_fehlen=(("Deutsch", 5, True),)))
@@ -472,7 +473,7 @@ def test_nach_dem_vorjahr_ausgemustert_und_spaeter_wieder_eingefuehrt():
     # Ohne Wiedereinführung bleibt er rot und durchgestrichen, auch ohne IServ.
     m = _markierung(_zeile(5, nach="2025/2026"), _zeile(6), abweichung=Abweichung(ISBN, BEIDE))
     assert [(w.text, w.plan, w.durch) for w in m.werte] == [
-        ("5", AUSMUSTERUNG, True), ("6", "", False)]
+        ("5", AUSMUSTERUNG, False), ("6", "", False)]
 
 
 def test_mehrere_zeilen_im_eintrag_haben_je_ein_ergebnis_im_zusatz():
@@ -631,7 +632,7 @@ def test_lehnt_ein_wechsel_die_einfuehrung_ab_ist_das_buch_im_jahrgang_weg():
     m = _markierung(leihbuch, kauf, _zeile(5))
     leihbar, kaufbuch = m.teilzeilen
     assert [(w.text, w.plan, w.durch) for w in leihbar.werte] == [
-        ("5", "", False), ("7", AUSMUSTERUNG, True)]
+        ("5", "", False), ("7", AUSMUSTERUNG, False)]
     assert [(w.text, w.grau) for w in kaufbuch.werte] == [("7", True)]
 
 

@@ -187,7 +187,7 @@ Jedes (Fach, Jahrgang)-Paar, in dem ein leihbares Buch im Vorjahr stand und
 heuer nicht mehr, bekommt beim Abgleich auf `Fächer & Jahrgang` die
 `Ausmusterung nach Schuljahr` = Kennung des Vorjahres. Ein von Hand
 eingetragener Wert bleibt. Die Fach-Seite zeigt diese Jahrgänge in der
-Bücherliste selbst, rot und durchgestrichen (siehe „Schrift: die Planung“
+Bücherliste selbst, rot (siehe „Schrift: die Planung“
 unter „Die Tabelle der Fach-Ansicht“).
 
 **Nicht** daran hängt die Ausmusterung. Bis 2026-09-20 nahm die Spalte
@@ -587,9 +587,14 @@ genehmigten Ereignissen, je Eintrag (also je leihbar bzw. nicht leihbar):
 
 | Ereignis | Schrift |
 |----------|---------|
-| Ausmusterung nach dem Vorjahr | rot, durchgestrichen |
-| Einführung (zu diesem Schuljahr oder später) | blau |
-| Ausmusterung nach diesem Schuljahr oder später | rot |
+| Ausmusterung nach dem Vorjahr | rot |
+| Ausmusterung nach diesem Schuljahr oder später | rot, mit Grau gemischt |
+| Einführung zu diesem Schuljahr | blau |
+| Einführung zu einem späteren Schuljahr | blau, mit Grau gemischt |
+
+Durchgestrichen ist nur Abgelehntes (Vorgabe vom 2026-12-24). Dieselben
+Farben haben die Jahreszahlen samt „ab“, „bis“ und „von“ (`Teil.farbe`), ein
+abgelehntes Jahr ist grau und durchgestrichen - in jeder Bücherliste.
 
 Trifft mehreres zu, färbt das zeitlich nächste Ereignis, bis IServ es
 umgesetzt hat - dann das nächste (Entscheidung 2026-11-05). Umgesetzt ist
@@ -598,7 +603,7 @@ richtigen Häkchen führt und der Buchreihe der Jahrgang zugewiesen ist; eine
 Ausmusterung, wenn die Bücherliste es nicht mehr führt - je Jahrgang, das
 Fach zählt nicht. Ein Ereignis nach diesem Schuljahr kann IServ noch nicht
 umsetzen. Gibt es nur ein Ereignis, färbt es immer: nach dem Vorjahr
-ausgemustert und nichts danach bleibt rot und durchgestrichen.
+ausgemustert und nichts danach bleibt rot.
 
 Gibt es nur abgelehnte Anträge und das Buch läuft nicht, ist die Zahl grau
 und durchgestrichen (`_Plan.grau`, `Wert.durch`) - in jeder Bücherliste, auch
@@ -741,7 +746,7 @@ Der Jahrgang, je Aussage eine Zeile, erst die Schrift, dann IServ
 
 | was | Tooltip |
 |-----|---------|
-| rot durchgestrichen | „Ausmusterung der Buchreihe in <JG>[ beantragt]“ |
+| rot (nach dem Vorjahr) | „Ausmusterung der Buchreihe in <JG>[ beantragt]“ |
 | blau | „Einführung der Buchreihe in <JG>[ für ESJ][ beantragt]“ - „für ESJ“, wenn ESJ nach dem ausgewählten Schuljahr liegt |
 | rot | „Ausmusterung der Buchreihe in <JG> nach ASJ[ beantragt]“ |
 | grau | „Einführung der Buchreihe in <JG>[ für ESJ] abgelehnt“ ⏎ „am …“ ⏎ „durch …“ - die zeitlich nächste abgelehnte; „für ESJ“, wenn sie nicht zum ausgewählten Schuljahr war |
@@ -803,7 +808,7 @@ Fachschaft und steht in der Fach-Ansicht, wo sie auch eingetragen wird.
 ### Fach: Schrift
 
 Das Fach hat die Farbe, die **alle** Jahrgänge des Fachs haben, leihbare und nicht
-leihbare (blau, rot, rot durchgestrichen, grau); sind sie verschieden, bleibt es
+leihbare (blau, rot, grau); sind sie verschieden, bleibt es
 neutral und die Jahrgänge färben einzeln. Ein Fach ist kein eigener Eintrag der Planung,
 sondern ein Sammelname - es ist nur gefärbt, wenn es nichts verschweigt. Der
 Tooltip fasst die Jahrgänge zusammen: „Einführung der Buchreihe in Mathe
@@ -932,7 +937,7 @@ gelb), und nur das Fach war markiert.
   (`_wert_der_liste`, Vorgabe vom 2026-12-24):
   - blau: es kommt neu in die Liste
   - rot: es verlässt die Liste, kein Fach behält es
-  - rot und durchgestrichen: nach dem Vorjahr aus der Liste genommen
+  - mit Grau gemischt: erst später
   - grau und durchgestrichen: nur abgelehnte Einführungen
 
   Führt ein Fach das Buch durchgehend weiter, oder übernimmt eines lückenlos,
@@ -984,9 +989,8 @@ gelb), und nur das Fach war markiert.
   eine Teilzeile, und die Jahreszahlen stehen dahinter. Pro Schuljahr ist eine
   Buchreihe in einem Jahrgang entweder leihbar oder nicht (das regeln die
   Anträge). Haben die Fächer verschiedene Jahreszahlen, steht vor jeder Gruppe
-  ihr Fach. Zur Übersicht ist **grau**, was im ausgewählten Schuljahr nicht
-  gilt: eine Planungszeile, die es nicht betrifft, und eine Leihbar-Teilzeile
-  samt Häkchen. Ein abgelehntes Jahr ist dazu durchgestrichen.
+  ihr Fach. Die Jahre haben die Farbe ihres Ereignisses; blass ist nur das
+  Häkchen einer Teilzeile, die im ausgewählten Schuljahr nicht gilt.
 - **Strich vorn:** die Schriftfarben der Zeile und der Fächer dieses
   Jahrgangs, Grau für einen abgelehnten Antrag; gelb daneben, wenn ein Feld
   oder das Häkchen abweicht.
@@ -998,7 +1002,7 @@ Die Legende hat „Sport“ als Muster und dieselben drei Gruppen wie Fach und
 Verlag; ihr IServ-Vergleich nennt die Aufgaben an der ganzen Zeile mit
 eigenen Einträgen. Die erste Gruppe heißt „Planung (Zeile, Fach)“ (in der
 Fach-Liste „Planung (Jahrgang)“, sonst „Planung (Jahrgang, Fach)“) und hat
-dazu „rein grau: gilt in dieser Liste <Schuljahr> nicht“; im IServ-Vergleich
+dazu das graue Fach „nur in anderen Jahrgängen“; im IServ-Vergleich
 steht dazu das gelb markierte Häkchen („leihbar“ umstellen). Die senkrechten
 Striche vorn stehen in keiner Legende.
 

@@ -70,7 +70,7 @@ def test_alle_faecher_der_buchreihe_die_anderer_jahrgaenge_grau() -> None:
 def test_nach_dem_vorjahr_ausgemustert_ist_die_zeile_rot_durchgestrichen_und_zu_entfernen() -> None:
     m = _jahrgang(_zeile(5, nach="2025/2026", antrag_ausmusterung=GENEHMIGT),
                   abweichung=_iserv(("Deutsch", 5, True), eintraege_nur_iserv=(("Deutsch", 5, True),)))
-    assert m.zeilenschrift == ("schrift-ausmusterung", "durch")
+    assert m.zeilenschrift == ("schrift-ausmusterung",)
     assert m.aufgabe == AUSMUSTERUNG and m.leihbar_auf is None
     assert m.ganz == AUSMUSTERUNG
     # Sie läuft nirgends mehr: unten aus der Liste, oben geht die Buchreihe ganz.

@@ -110,7 +110,7 @@ def test_ein_fach_nach_dem_vorjahr_ausgemustert_ist_durchgestrichen():
            _zeile("Physik", 9))
     mathe, physik = (t.fach for t in m.teilzeilen)
     assert (mathe.plan, mathe.durch, mathe.hinweis) == (
-        AUSMUSTERUNG, True, "Ausmusterung der Buchreihe in Mathe (Jahrgänge 9-10) beantragt")
+        AUSMUSTERUNG, False, "Ausmusterung der Buchreihe in Mathe (Jahrgänge 9-10) beantragt")
     assert (physik.plan, physik.durch) == ("", False)
 
 
