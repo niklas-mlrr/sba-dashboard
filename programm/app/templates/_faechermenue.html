@@ -55,7 +55,9 @@
 
 {#- ``gesperrt``: ein Fach mit Büchern (Planungsdatei oder IServ) - Name und
     „ד sind grau und lassen sich nicht anklicken. Sonst lässt es sich
-    umbenennen (``data-bisher`` ist der Name beim Öffnen) und löschen. -#}
+    umbenennen (``data-bisher`` ist der Name beim Öffnen) und löschen. Gelöscht
+    wird mit dem blauen „×“ der IServ-Bücherlisten; gesperrt bleibt die Zelle
+    leer. -#}
 {% macro fachzeile(kontext, zeile) %}
 <tr data-faecher-zeile data-bisher="{{ zeile.fach }}"
   {%- if zeile.markiert %} class="faecher-markiert" data-markiert{% endif %}>
@@ -75,10 +77,11 @@
   {%- endfor %}
   <td class="faecher-spalte-bemerkung">{{ bemerkungsfeld(zeile.bemerkung) }}</td>
   {% if zeile.gesperrt -%}
-  <td class="faecher-gesperrt" title="Ein Fach mit Büchern lässt sich nicht löschen"></td>
+  <td></td>
   {%- else -%}
-  <td><button type="button" class="btn btn-default btn-xs"
-    data-planung="zeile-entfernen" title="Fach entfernen" aria-label="Fach entfernen">&times;</button></td>
+  <td><button type="button" class="faecher-loeschen"
+    data-planung="zeile-entfernen" title="Fach entfernen" aria-label="Fach entfernen"><span
+    class="glyphicon glyphicon-remove" aria-hidden="true"></span></button></td>
   {%- endif %}
 </tr>
 {% endmacro %}

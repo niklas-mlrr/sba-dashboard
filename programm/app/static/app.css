@@ -101,6 +101,7 @@ body {
 .glyphicon-cog::before { content: "\e019"; }
 .glyphicon-list::before { content: "\e056"; }
 .glyphicon-print::before { content: "\e045"; }
+.glyphicon-remove::before { content: "\e014"; }
 .glyphicon-transfer::before { content: "\e178"; }
 .glyphicon-calendar::before { content: "\e109"; }
 
@@ -2059,6 +2060,9 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
 .faecher-tabelle input[readonly] { background: #f5f5f5; }
 /* Ein Fach mit Büchern: Name und Löschzelle grau, nicht anklickbar. */
 .faecher-tabelle td.faecher-gesperrt { background: #eee; cursor: not-allowed; }
+/* Fach löschen wie in den IServ-Bücherlisten: ein blaues Kreuz ohne Knopf. */
+.faecher-tabelle .faecher-loeschen { padding: 0 4px; color: #337ab7; background: none; border: 0; cursor: pointer; }
+.faecher-tabelle .faecher-loeschen:hover, .faecher-tabelle .faecher-loeschen:focus-visible { color: #23527c; }
 .faecher-tabelle td.faecher-gesperrt input { background: #eee; pointer-events: none; }
 /* Von der Fach-Seite aus: die Zeile des Fachs und seine Regeln, samt Feldern
    und grauen Zellen. */
