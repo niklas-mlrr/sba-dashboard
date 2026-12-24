@@ -2058,7 +2058,7 @@ tbody:has([data-gesperrt="ausmusterung"]:focus) > .planung-eingabe:has(+ .nur-ge
   font-size: 13px;
 }
 .faecher-tabelle input[readonly] { background: #f5f5f5; }
-/* Ein Fach mit Büchern: Name und Löschzelle grau, nicht anklickbar. */
+/* Ein Fach mit Büchern: Name grau, nicht anklickbar. */
 .faecher-tabelle td.faecher-gesperrt { background: #eee; cursor: not-allowed; }
 /* Fach löschen wie in den IServ-Bücherlisten: ein blaues Kreuz ohne Knopf. */
 .faecher-tabelle .faecher-loeschen { padding: 0 4px; color: #337ab7; background: none; border: 0; cursor: pointer; }
