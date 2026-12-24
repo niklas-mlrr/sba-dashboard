@@ -82,9 +82,11 @@ def test_eine_einfuehrung_ist_blau_geschrieben_auch_eine_kuenftige():
     assert _werte(m) == [("5", "", "", False, ""),
                          ("6", "ab 2026/2027", EINFUEHRUNG, False, ""),
                          ("7", "ab 2027/2028", EINFUEHRUNG, False, "")]
-    # Ein Abschnitt je vorkommender Farbe; ist sie überall blau, ist der Strich blau.
-    assert m.strich() == (EINFUEHRUNG,)
-    assert m.strich_klassen == ("strich",) and m.strich_stil() == "var(--einfuehrung-strich)"
+    # Ein Abschnitt je vorkommender Farbe; was erst später kommt, ist eine eigene.
+    assert m.strich() == (EINFUEHRUNG, EINFUEHRUNG + SPAETER)
+    assert m.strich_klassen == ("strich",)
+    assert [w.schrift_klassen for w in m.werte] == [
+        (), ("schrift-einfuehrung",), ("schrift-einfuehrung-spaeter",)]
     assert m.werte[1].hinweis == "Einführung der Buchreihe in Jahrgang 6 beantragt"
     assert m.werte[2].hinweis == "Einführung der Buchreihe in Jahrgang 7 für 2027/2028 beantragt"
 
@@ -332,12 +334,14 @@ def test_der_strich_hat_je_farbe_einen_abschnitt_in_der_reihenfolge_des_lesens()
     # Gelesen wird Teilzeile für Teilzeile (leihbar zuerst), Jahrgang für Jahrgang.
     m = _markierung(_zeile(5, ab="2026/2027"), _zeile(6, nach="2026/2027"),
                     _zeile(7, ab="2026/2027"), _zeile(7, nach="2025/2026", leihbar=False))
-    assert m.strich() == (EINFUEHRUNG, AUSMUSTERUNG)
+    assert m.strich() == (EINFUEHRUNG, AUSMUSTERUNG + SPAETER, AUSMUSTERUNG)
     assert m.strich_stil() == (
-        "linear-gradient(var(--einfuehrung-strich) 0% 50%, var(--ausmusterung-strich) 50% 100%)")
+        "linear-gradient(var(--einfuehrung-strich) 0% 33.333%, "
+        "var(--ausmusterung-spaeter-strich) 33.333% 66.667%, "
+        "var(--ausmusterung-strich) 66.667% 100%)")
     m = _markierung(_zeile(5, nach="2026/2027"), _zeile(6, ab="2026/2027"),
                     _zeile(7, nach="2026/2027"))
-    assert m.strich() == (AUSMUSTERUNG, EINFUEHRUNG)
+    assert m.strich() == (AUSMUSTERUNG + SPAETER, EINFUEHRUNG)
 
 
 def test_hat_nur_eine_farbe_ist_der_strich_ganz_in_ihr():
@@ -559,7 +563,7 @@ def test_die_teilzeilen_stehen_geordnet_nach_ihren_jahrgaengen():
     assert [t.leihbar for t in m.teilzeilen] == [True, False]
     # Der Strich folgt der Reihenfolge, in der gelesen wird.
     m = _markierung(_zeile(7, nach="2026/2027"), _zeile(5, ab="2027/2028", leihbar=False))
-    assert m.strich() == (EINFUEHRUNG, AUSMUSTERUNG)
+    assert m.strich() == (EINFUEHRUNG + SPAETER, AUSMUSTERUNG + SPAETER)
 
 
 # ── Tooltips am Jahrgang (Entscheidung 2026-11-04) ───────────────────────────
@@ -820,3 +824,10 @@ def test_der_hintergrund_ist_mit_grau_gemischt_wenn_er_erst_spaeter_wirkt(zeilen
 def test_der_hintergrund_uebergeht_eine_abgelehnte_einfuehrung_neben_anderen():
     abgelehnt = _abgelehnt(_zeile(6, ab="2026/2027"), einfuehrung=True)
     assert _markierung(_zeile(5, ab="2026/2027"), abgelehnt).ganz == EINFUEHRUNG
+
+
+def test_aktuell_sind_nur_einfuehrung_zum_schuljahr_und_ausmusterung_nach_dem_vorjahr():
+    m = _markierung(_zeile(5, nach="2025/2026"), _zeile(6, nach="2026/2027"),
+                    _zeile(7, ab="2026/2027"), _zeile(8, ab="2027/2028"))
+    assert [w.farbe for w in m.werte] == [
+        AUSMUSTERUNG, AUSMUSTERUNG + SPAETER, EINFUEHRUNG, EINFUEHRUNG + SPAETER]

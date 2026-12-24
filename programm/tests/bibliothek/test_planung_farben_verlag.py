@@ -177,8 +177,8 @@ def test_ohne_vergleich_und_ohne_fach_in_iserv_ist_nichts_rot():
 def test_der_strich_vorn_liest_erst_das_fach_dann_die_jahrgaenge():
     m = _m(_zeile("Mathe", 9, ab="2027/2028"), _zeile("Mathe", 10, ab="2027/2028"),
            _zeile("Physik", 9, nach="2027/2028"))
-    assert m.strich() == (EINFUEHRUNG, AUSMUSTERUNG)
-    assert m.teilzeilen[0].farben == (EINFUEHRUNG,)
+    assert m.strich() == (EINFUEHRUNG + SPAETER, AUSMUSTERUNG + SPAETER)
+    assert m.teilzeilen[0].farben == (EINFUEHRUNG + SPAETER,)
 
 
 def test_zeilenweite_werte_rechnet_ein_durchgang_ueber_alle_faecher():

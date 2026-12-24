@@ -538,14 +538,15 @@ def test_die_jahrgang_spalte_zeigt_einfuehrung_und_ausmusterung(
     assert ('<span class="schrift-ausmusterung durch">5</span></span> '
             '(<span class="zusatzzeile">bis ') in zeile
     assert ('<span title="Ausmusterung der Buchreihe in Jahrgang 6 nach 2029/2030 beantragt">'
-            '<span class="schrift-ausmusterung">6</span></span> (<span class="zusatzzeile">bis ') \
+            '<span class="schrift-ausmusterung-spaeter">6</span></span> (<span class="zusatzzeile">bis ') \
         in zeile
     assert ('<span title="Einführung der Buchreihe in Jahrgang 7 für 2028/2029 beantragt">'
-            '<span class="schrift-einfuehrung">7</span></span> (<span class="zusatzzeile">ab ') \
+            '<span class="schrift-einfuehrung-spaeter">7</span></span> (<span class="zusatzzeile">ab ') \
         in zeile
     assert ('class="aufklappbar strich" style="--strich: linear-gradient('
-            'var(--ausmusterung-strich) 0% 50%, '
-            'var(--einfuehrung-strich) 50% 100%)"') in zeile.split(">")[0]
+            'var(--ausmusterung-strich) 0% 33.333%, '
+            'var(--ausmusterung-spaeter-strich) 33.333% 66.667%, '
+            'var(--einfuehrung-spaeter-strich) 66.667% 100%)"') in zeile.split(">")[0]
     assert "band-" not in zeile
 
     # Derselbe Zusatz für alle: er steht trotzdem an jedem Jahrgang einzeln.
@@ -861,9 +862,10 @@ def test_die_farblegende_steht_auf_der_seite_eines_fachs_und_eines_verlags(
 ) -> None:
     text = seiten.get(pfad).text
     assert 'class="kopfmitte farblegende"' in text
-    kopf = {"fach": "Jahrgang", "verlag": "Fach, Jahrgang", "jahrgang": "Zeile"}[pfad.split("/")[2]]
+    kopf = {"fach": "Jahrgang", "verlag": "Jahrgang, Fach",
+            "jahrgang": "Zeile, Fach"}[pfad.split("/")[2]]
     assert re.search(r'data-markierung="zeigt-planung" autocomplete="off"( checked)?> '
-                     + kopf + "</label>", text)
+                     + rf"Planung \({kopf}\)</label>", text)
 
 
 def test_ohne_datei_keine_farblegende(seiten: TestClient) -> None:
@@ -917,7 +919,9 @@ def test_die_jahrgangsliste_faerbt_die_ganze_zeile_wie_sonst_den_jahrgang(
     assert "Buchreihe ausgemustert" not in legende and "Mathe" not in legende
     # Abgelehnt ist grau und durchgestrichen, ein Fach anderer Jahrgänge grau.
     assert '<span class="schrift-grau durch">Sport</span></span> Einführung abgelehnt' in legende
-    assert '<span class="fach-anderswo">Sport</span></span> nur in anderen Jahrgängen' in legende
+    assert ('<span class="fach-anderswo">Sport</span> <input type="checkbox" class="nur-lesen" '
+            'tabindex="-1" aria-hidden="true" checked></span> rein grau: gilt in dieser Liste '
+            '2026/2027 nicht') in legende
     assert "gilt nicht in" not in legende
     assert '<table class="iserv-tabelle sortierbar fach-tabelle">' in text
 
@@ -1987,10 +1991,11 @@ def test_ein_zusaetzlicher_jahrgang_in_iserv_markiert_die_jahrgangsspalte(
             '<span class="markierung markierung-ausmusterung" '
             'title="Buchreihe ist aus Bücherliste für Jahrgang 6 zu entfernen">6</span>') \
         in zeile
-    # Auf der Jahrgangsseite ist jedes Feld rot markiert, Strich unten.
+    # Auf der Jahrgangsseite ist jedes Feld rot markiert, oben und unten: in
+    # diese Liste kommt das Buch nicht zurück.
     zeile = _zeile_von(seiten.get("/buecherliste/jahrgang/6").text, DEUTSCH)
     assert zeile.startswith(">")
-    rot = ('<span class="markierung markierung-ausmusterung" '
+    rot = ('<span class="markierung markierung-ausmusterung markierung-oben-unten" '
            'title="Buchreihe ist aus Bücherliste für Jahrgang 6 zu entfernen">')
     assert '<td class="fachzelle" data-wert="Deutsch">Deutsch</td>' in zeile
     assert f"{rot}Cornelsen</span>" in zeile
@@ -2016,8 +2021,9 @@ def test_eine_eingefuehrte_planung_gleicht_iserv(
     assert jahrgang.startswith(' class="strich zeilenschrift-einfuehrung"')
     assert ('<span title="Einführung der Buchreihe in Jahrgang 6 beantragt">'
             '<span class="schrift-einfuehrung">Deutsch</span></span>') in jahrgang
-    assert ('<span class="markierung markierung-ausmusterung" title="Buchreihe ist aus '
-            'Bücherliste für Jahrgang 6 zu entfernen">Deutschbuch 5</span>') in jahrgang
+    assert ('<span class="markierung markierung-ausmusterung markierung-oben-unten" '
+            'title="Buchreihe ist aus Bücherliste für Jahrgang 6 zu entfernen">'
+            'Deutschbuch 5</span>') in jahrgang
     zeile = _zeile_von(seiten.get("/buecherliste/fach/Deutsch").text, DEUTSCH)
     assert ('<span class="markierung markierung-ausmusterung" title="Einführung der '
             'Buchreihe in Jahrgang 6 beantragt\nBuchreihe ist aus Bücherliste für '
@@ -2707,7 +2713,7 @@ def test_teils_leihbar_steht_in_zwei_teilzeilen_je_fuer_sich_gefaerbt(
     assert _ohne_tags(text_ja) == "5 (bis Ausmusterung2025/2026offen), 6"
     assert _ohne_tags(text_nein) == "7 (ab Einführung2028/2029offen)"
     assert '<span class="schrift-ausmusterung durch">5</span>' in text_ja
-    assert '<span class="schrift-einfuehrung">7</span>' in text_nein
+    assert '<span class="schrift-einfuehrung-spaeter">7</span>' in text_nein
     assert 'checked aria-label="leihbar: 5, 6"' in zeile
     assert 'aria-label="Kaufbuch: 7"' in zeile
 
@@ -3220,7 +3226,7 @@ def test_uebersicht_zeigt_jede_buchreihe_in_einer_tabelle(
     assert ">Erdkunde<" in _zeile_von(tabelle, TERRA) and ">Politik<" in _zeile_von(tabelle, TERRA)
     # Farblegende wie beim Verlag; nur lesen, kein Druck, kein Zurück.
     assert re.search(r'<label class="farblegende-kopf farblegende-schalter"><input[^>]*> '
-                     r'Fach, Jahrgang</label>', text)
+                     r'Planung \(Jahrgang, Fach\)</label>', text)
     assert 'data-planung="aufklappen"' not in tabelle
     assert 'id="druck-oeffnen"' not in text
     assert "Zurück zur Übersicht" not in text

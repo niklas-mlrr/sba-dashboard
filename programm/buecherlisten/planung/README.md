@@ -610,6 +610,11 @@ die Ausmusterung derselben Zeile trotzdem rot (`_Zeilen.nur_ausmusterung`);
 das richtet später das Mit-Ablehnen zusammengehöriger Anträge
 (`docs/roadmap.md`).
 
+**Was erst später wirkt, ist mit Grau gemischt** (`-spaeter`, Vorgabe vom
+2026-12-24), an Schrift und Strich vorn wie am Hintergrund: aktuell sind nur
+eine Einführung zum ausgewählten Schuljahr und eine Ausmusterung nach dem
+Vorjahr (`Wert.farbe`). Rein grau bleibt, was nicht gilt.
+
 ### Hintergrund: ganz neu, ganz weg
 
 Der Hintergrund gilt der **ganzen Buchreihe**, über alle Jahrgänge und Fächer
@@ -949,11 +954,14 @@ gelb), und nur das Fach war markiert.
   | Jahrgang fehlt an der Buchreihe und in der Bücherliste | blau, oben und unten |
   | fehlt nur in der Bücherliste | blau, unten |
   | Bücherliste führt sie, die Datei in diesem Jahrgang nicht | rot, unten |
-  | dazu geht die Buchreihe ganz | rot, oben und unten |
+  | dazu kommt sie nicht in diese Liste zurück | rot, oben und unten |
   | nur in IServ | rot, oben |
 
   Der Strich oben kommt wie in der Fach-Ansicht nur zusammen mit dem unten,
-  außer beim Anlegen und bei „nur in IServ“. Der Tooltip nennt erst, was die
+  außer beim Anlegen und bei „nur in IServ“. Bei Rot misst er sich an dieser
+  Liste, nicht an der Buchreihe (Vorgabe vom 2026-12-24): nur unten
+  („vorübergehend“) ist die Zeile, wenn eine genehmigte Einführung in diesen
+  Jahrgang geplant ist. Der Tooltip nennt erst, was die
   Buchreihe angeht, dann was an der Liste zu tun ist.
 - **Gelbe Felder** (Titel, Verlag, Preise lauten in IServ anders): ohne
   Markierung der Zeile gelb mit Strich oben wie in der Fach-Ansicht; ist die
@@ -988,9 +996,11 @@ gelb), und nur das Fach war markiert.
 
 Die Legende hat „Sport“ als Muster und dieselben drei Gruppen wie Fach und
 Verlag; ihr IServ-Vergleich nennt die Aufgaben an der ganzen Zeile mit
-eigenen Einträgen. Die Schrift heißt „Zeile“ und hat dazu das graue Fach „nur
-in anderen Jahrgängen“; im IServ-Vergleich steht dazu das gelb markierte Häkchen („leihbar“
-umstellen).
+eigenen Einträgen. Die erste Gruppe heißt „Planung (Zeile, Fach)“ (in der
+Fach-Liste „Planung (Jahrgang)“, sonst „Planung (Jahrgang, Fach)“) und hat
+dazu „rein grau: gilt in dieser Liste <Schuljahr> nicht“; im IServ-Vergleich
+steht dazu das gelb markierte Häkchen („leihbar“ umstellen). Die senkrechten
+Striche vorn stehen in keiner Legende.
 
 ## Die Farblegende und ihre Haken (Vorgabe vom 2026-12-18)
 

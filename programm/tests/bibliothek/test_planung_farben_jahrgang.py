@@ -11,6 +11,8 @@ nicht gilt, ist grau, Abgelehntes dazu durchgestrichen.
 """
 from __future__ import annotations
 
+import pytest
+
 from buecherlisten.planung import Abweichung, Antragsentscheidung, Buch, Buchplanung, Planungszeile
 from buecherlisten.planung.farben import (
     AUSMUSTERUNG,
@@ -98,7 +100,7 @@ def test_eine_einfuehrung_zu_diesem_schuljahr_ist_blau_und_hinzuzufuegen() -> No
 def test_hinterlegt_ist_nur_was_dieses_schuljahr_gilt_spaeteres_ist_grau() -> None:
     m = _jahrgang(_zeile(5, ab="2027/2028", antrag_einfuehrung=GENEHMIGT), abweichung=_iserv())
     assert m.aufgabe == "" and m.leihbar_auf is None and m.markiert == ""
-    assert m.zeilenschrift == ("schrift-einfuehrung",)
+    assert m.zeilenschrift == ("schrift-einfuehrung-spaeter",)
     assert m.ganz == EINFUEHRUNG + SPAETER
     assert _zusatz(m.zusaetze) == [("", [("ab 2027/2028", False)])]
     assert not m.leihbarteile[0].gilt
@@ -225,7 +227,7 @@ def test_die_zeile_ist_nur_rot_wenn_kein_fach_das_buch_in_der_liste_behaelt() ->
     weg = _zeile(5, nach="2026/2027")
     assert _jahrgang(weg, _zeile(5, fach="Physik")).zeilenschrift == ()
     assert _jahrgang(weg, _zeile(5, fach="Physik", nach="2027/2028")).zeilenschrift \
-        == ("schrift-ausmusterung",)
+        == ("schrift-ausmusterung-spaeter",)
     # Ein anderes Fach übernimmt lückenlos: das Buch bleibt in der Liste.
     assert _jahrgang(weg, _zeile(5, fach="Physik", ab="2027/2028")).zeilenschrift == ()
 
@@ -233,12 +235,32 @@ def test_die_zeile_ist_nur_rot_wenn_kein_fach_das_buch_in_der_liste_behaelt() ->
 def test_die_zeile_ist_nur_blau_wenn_das_buch_neu_in_die_liste_kommt() -> None:
     neu = _zeile(5, fach="Physik", ab="2027/2028")
     assert _jahrgang(_zeile(5), neu).zeilenschrift == ()
-    assert _jahrgang(neu).zeilenschrift == ("schrift-einfuehrung",)
+    assert _jahrgang(neu).zeilenschrift == ("schrift-einfuehrung-spaeter",)
     # Das Fach selbst bleibt blau.
-    assert _jahrgang(_zeile(5), neu).faecher[1].schrift_klassen == ("schrift-einfuehrung",)
+    assert _jahrgang(_zeile(5), neu).faecher[1].schrift_klassen \
+        == ("schrift-einfuehrung-spaeter",)
 
 
 def test_der_hintergrund_der_jahrgangsliste_gilt_der_ganzen_buchreihe() -> None:
     neu_in_5 = _zeile(5, ab="2026/2027")
     assert _jahrgang(neu_in_5).ganz == EINFUEHRUNG
     assert _jahrgang(neu_in_5, _zeile(7)).ganz == ""
+
+
+@pytest.mark.parametrize(("antrag", "striche"), [
+    # Keine Einführung zurück in diese Liste: oben und unten, auch wenn die
+    # Buchreihe in Jahrgang 7 bleibt.
+    (None, "oben-unten"),
+    # Genehmigt zurück: vorübergehend, nur unten.
+    (GENEHMIGT, ""),
+    # Nur beantragt zählt nicht.
+    (Antragsentscheidung(), "oben-unten"),
+])
+def test_voruebergehend_ist_nur_was_genehmigt_in_die_liste_zurueckkommt(antrag, striche) -> None:
+    zeilen = [_zeile(5, nach="2025/2026", antrag_ausmusterung=GENEHMIGT), _zeile(7)]
+    if antrag is not None:
+        zeilen.append(_zeile(5, ab="2028/2029", antrag_einfuehrung=antrag))
+    m = _jahrgang(*zeilen, abweichung=_iserv(("Deutsch", 5, True), ("Deutsch", 7, True),
+                                             eintraege_nur_iserv=(("Deutsch", 5, True),)))
+    assert (m.markiert, m.markiert_striche) == (AUSMUSTERUNG, striche)
+    assert m.markiert_hinweis.endswith("(vorübergehend)") == (striche == "")

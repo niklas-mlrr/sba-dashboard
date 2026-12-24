@@ -181,6 +181,16 @@ class Wert:
     fach: bool = False
     schrift: str = ""
     anderswo: bool = False
+    spaeter: bool = False
+
+    @property
+    def farbe(self) -> str:
+        """Die Schriftfarbe: ``plan``, mit :data:`SPAETER`, wenn das Ereignis
+        erst nach dem ausgewählten Schuljahr wirkt; Grau, wo es das Buch nur
+        wegen abgelehnter Einführungen gäbe."""
+        if self.plan:
+            return self.plan + (SPAETER if self.spaeter else "")
+        return GRAU if self.grau else ""
 
     @property
     def striche(self) -> str:
@@ -222,7 +232,7 @@ class Wert:
         anderer Jahrgänge ``fach-anderswo``."""
         if self.anderswo:
             return ("fach-anderswo",)
-        farbe = self.plan or (GRAU if self.grau else "")
+        farbe = self.farbe
         return (("schrift-" + farbe,) if farbe else ()) + (("durch",) if self.durch else ())
 
     @property
@@ -230,7 +240,7 @@ class Wert:
         """Die Schriftfarben des Werts in Lesefolge, jede einmal: erst die
         Jahrgangszahl (grau, wenn es das Buch hier nur wegen abgelehnter
         Einführungen gäbe), dann jede abgelehnte Jahreszahl des Zusatzes (grau)."""
-        farben = [self.plan] if self.plan else [GRAU] if self.grau else []
+        farben = [self.farbe] if self.farbe else []
         farben += [GRAU for zeile in self.zusaetze for teil in zeile.teile
                    if teil.antrag == ANTRAG_ABGELEHNT]
         return tuple(dict.fromkeys(farben))
@@ -425,6 +435,15 @@ class Markierung:
         return "linear-gradient(" + ", ".join(
             f"var(--{farbe}-strich) {_prozent(100 * i / anzahl)} {_prozent(100 * (i + 1) / anzahl)}"
             for i, farbe in enumerate(farben)) + ")"
+
+
+def _spaeter(farbe: str, jahr: int, jetzt: int | None) -> bool:
+    """Wirkt das Ereignis erst später? Aktuell sind eine Einführung zu diesem
+    Schuljahr und eine Ausmusterung nach dem Vorjahr; ``jahr`` ist das erste
+    Schuljahr der Einführung bzw. das letzte vor der Ausmusterung."""
+    if jetzt is None or not farbe:
+        return False
+    return jahr > jetzt if farbe == EINFUEHRUNG else jahr >= jetzt
 
 
 def _jahr(angabe: str) -> int | None:
@@ -743,6 +762,7 @@ def _zusammen(werte: list[Wert]) -> Wert:
         hinweis="\n".join(dict.fromkeys(w.hinweis for w in werte if w.hinweis)),
         jahrgang=werte[0].jahrgang,
         jahr=min(jahre) if jahre else 0,
+        spaeter=bool(plan) and all(w.spaeter for w in werte if w.plan == plan[0]),
         grau=all(w.grau for w in werte),
         reihe_fehlt=any(w.reihe_fehlt for w in werte),
         liste_fehlt=any(w.liste_fehlt for w in werte),
@@ -927,6 +947,7 @@ def markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | None = N
                 hinweis="\n".join(hinweis for hinweis in hinweise if hinweis),
                 jahrgang=jahrgang,
                 jahr=plan.jahr if plan else 0,
+                spaeter=plan is not None and _spaeter(plan.farbe, plan.jahr, jetzt),
                 grau=plan.grau if plan else False,
                 reihe_fehlt=reihe,
                 liste_fehlt=liste == FEHLT,
@@ -1172,7 +1193,10 @@ def _wert_der_liste(stand: Buchplanung, vs: _Vergleichsstand, jahrgang: int) -> 
         stand, vs.jetzt, zeilen,
         offen=any(e in vs.fehlt_schrift for e in eintraege) or jahrgang in vs.buchreihe,
         in_iserv=any((jahrgang, lb) in vs.ist for lb in (True, False)))
-    return wert if plan is None else replace(wert, plan=plan.farbe, weg=plan.weg, grau=plan.grau)
+    if plan is None:
+        return wert
+    return replace(wert, plan=plan.farbe, weg=plan.weg, grau=plan.grau,
+                   spaeter=_spaeter(plan.farbe, plan.jahr, vs.jetzt))
 
 
 def _fach_im_vergleich(abweichung: Abweichung | None,
@@ -1295,21 +1319,22 @@ def _striche(*, oben: bool, unten: bool) -> str:
 
 
 def _zeilenmarkierung(basis: Markierung, aufgabe: str, *, jahrgang: int,
-                      reihe: bool) -> _Zeilenmarkierung:
-    """Die Markierung jedes Felds einer Zeile der Jahrgangs-Ansicht: was die
-    Fach-Ansicht am Jahrgang und an den Feldern der Zeile zeigt, an der ganzen
-    Zeile, die Striche zusammengezählt. Unten steht, was an dieser Bücherliste
-    zu tun ist (``aufgabe``), oben, was an der Buchreihe: blau, wenn sie
-    anzulegen ist oder ihr der Jahrgang fehlt (``reihe``, nur zusammen mit
-    unten), rot, wenn sie ganz geht (nur zusammen mit unten); „nur in IServ“
-    hat nur den oben, wie in der Fach-Ansicht."""
+                      reihe: bool, kommt_wieder: bool) -> _Zeilenmarkierung:
+    """Die Markierung jedes Felds einer Zeile der Jahrgangs-Ansicht. Blau:
+    unten in diese Bücherliste einzutragen (``aufgabe``), oben an der
+    Buchreihe zu tun - sie ist anzulegen oder ihr fehlt der Jahrgang
+    (``reihe``, nur zusammen mit unten). Rot: aus der Liste zu entfernen, oben
+    und unten, wenn die Buchreihe nicht in diese Liste zurückkommt, nur unten,
+    wenn eine genehmigte Einführung dafür geplant ist (``kommt_wieder``,
+    vorübergehend). „Nur in IServ“ hat nur den oben, wie in der
+    Fach-Ansicht."""
     anlegen = basis.iserv == FEHLT
     if anlegen or aufgabe == EINFUEHRUNG:
         farbe = EINFUEHRUNG
         striche = _striche(oben=anlegen or reihe, unten=aufgabe == EINFUEHRUNG)
     elif aufgabe == AUSMUSTERUNG:
         farbe = AUSMUSTERUNG
-        striche = "oben" if basis.unbekannt else _striche(oben=basis.reihe_weg, unten=True)
+        striche = "oben" if basis.unbekannt else _striche(oben=not kommt_wieder, unten=True)
     else:
         return _Zeilenmarkierung()
     hinweise = [BUCHREIHE_ANLEGEN] if anlegen else []
@@ -1319,9 +1344,12 @@ def _zeilenmarkierung(basis: Markierung, aufgabe: str, *, jahrgang: int,
             if basis.einfuehrung_offen
             else "Buchreihe existiert nur in IServ" if basis.unbekannt
             else "Buchreihe wird ausgemustert" if basis.reihe_weg
-            else "Buchreihe wird vorübergehend ausgemustert")
-    hinweise += _iserv_hinweise(jahrgang, anlegen=False, steht_noch=aufgabe == AUSMUSTERUNG,
-                                reihe=reihe, liste=aufgabe == EINFUEHRUNG, wechsel_auf=None)
+            else "")
+    aufgaben = _iserv_hinweise(jahrgang, anlegen=False, steht_noch=aufgabe == AUSMUSTERUNG,
+                               reihe=reihe, liste=aufgabe == EINFUEHRUNG, wechsel_auf=None)
+    if aufgabe == AUSMUSTERUNG and kommt_wieder and not basis.unbekannt:
+        aufgaben = [f"{text} (vorübergehend)" for text in aufgaben]
+    hinweise = [text for text in (*hinweise, *aufgaben) if text]
     return _Zeilenmarkierung(farbe=farbe, striche=striche, hinweise=tuple(hinweise))
 
 
@@ -1353,6 +1381,7 @@ def _fachwerte(stand: Buchplanung, vs: _Vergleichsstand, abweichung: Abweichung 
             weg=bool(plan and plan.weg), grau=bool(plan and plan.grau),
             hinweis="\n".join(z for z in zeilen if z),
             jahrgang=jahrgang, jahr=plan.jahr if plan else 0,
+            spaeter=plan is not None and _spaeter(plan.farbe, plan.jahr, vs.jetzt),
             anderswo=fach not in hier, unbekannt=unbekannt, fach=True, schrift=vorlage,
             iserv=iserv,
         ))
@@ -1374,8 +1403,11 @@ def jahrgangszeile(stand: Buchplanung, buch: Buch, abweichung: Abweichung | None
                        nach=FACH, original=original)
     vs = _vergleichsstand(stand, buch, abweichung, original)
     aufgabe, leihbar_auf = _aufgabe_der_liste(vs, abweichung, jahrgang)
-    zeile = _zeilenmarkierung(basis, aufgabe, jahrgang=jahrgang,
-                              reihe=aufgabe == EINFUEHRUNG and jahrgang in vs.buchreihe)
+    zeile = _zeilenmarkierung(
+        basis, aufgabe, jahrgang=jahrgang,
+        reihe=aufgabe == EINFUEHRUNG and jahrgang in vs.buchreihe,
+        kommt_wieder=any(plan.kommt_genehmigt for (_, jg, _), plan in vs.planung.items()
+                         if jg == jahrgang))
     faecher, anderswo = _fachwerte(stand, vs, abweichung, jahrgang,
                                    anlegen=basis.iserv == FEHLT, unbekannt=basis.unbekannt)
     ganz = basis.ganz
@@ -1465,6 +1497,7 @@ def _fach_wert(fach: str, werte: tuple[Wert, ...], *, iserv: str, anlegen: bool,
         weg=bool(plan == AUSMUSTERUNG and all(wert.weg for wert in werte)),
         grau=grau, iserv=iserv, hinweis="\n".join(zeilen),
         jahr=min((wert.jahr for wert in werte if wert.jahr), default=0),
+        spaeter=bool(plan) and all(wert.spaeter for wert in werte),
         unbekannt=unbekannt, fach=True,
     )
 
