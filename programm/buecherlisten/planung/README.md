@@ -598,14 +598,20 @@ Jahr einer abgelehnten Einführung ist grau und durchgestrichen - in jeder
 Bücherliste. Das Jahr einer abgelehnten Ausmusterung bleibt ungefärbt: das
 Buch läuft weiter wie jedes andere.
 
-Trifft mehreres zu, färbt das zeitlich nächste Ereignis, bis IServ es
-umgesetzt hat - dann das nächste (Entscheidung 2026-11-05). Umgesetzt ist
-eine Einführung, wenn die Bücherliste des Jahrgangs das Buch mit dem
-richtigen Häkchen führt und der Buchreihe der Jahrgang zugewiesen ist; eine
-Ausmusterung, wenn die Bücherliste es nicht mehr führt - je Jahrgang, das
-Fach zählt nicht. Ein Ereignis nach diesem Schuljahr kann IServ noch nicht
-umsetzen. Gibt es nur ein Ereignis, färbt es immer: nach dem Vorjahr
-ausgemustert und nichts danach bleibt rot.
+Trifft mehreres zu, färbt das zeitlich nächste Ereignis. Wie weit IServ ist,
+zählt nicht (Vorgabe vom 2026-12-29): den Stand von IServ zeigt nur die
+Markierung.
+
+**Die Zeile** (Titel, Leihbar, Verlag, ISBN, Preise; nicht Jahrgang und
+Rücklagen) trägt die Schrift des **Fachs**, über alle seine Jahrgänge
+(`Markierung.zeilenschrift`, `_ganz`; Vorgabe vom 2026-12-29):
+
+| Schrift | wenn für alle Jahrgänge des Fachs … |
+|---------|-------------------------------------|
+| blau | als Nächstes eine Einführung kommt; die erste entscheidet, ob mit Grau gemischt |
+| rot | eine Ausmusterung geplant ist, nach der sie nicht weiterlaufen; die letzte entscheidet, ob mit Grau gemischt |
+| grau, durchgestrichen | es nur abgelehnte Einführungen gibt |
+| keine | sonst, also auch, wenn nur für einen keine Ausmusterung geplant ist |
 
 Gibt es nur abgelehnte Anträge und das Buch läuft nicht, ist die Zahl grau
 und durchgestrichen (`_Plan.grau`, `Wert.durch`) - in jeder Bücherliste, auch
@@ -631,7 +637,7 @@ die Buchreihe und einmal für jede Teilzeile (leihbar, nicht leihbar):
 | Hintergrund | wenn alle Einträge … |
 |-------------|----------------------|
 | blau | als Nächstes eine Einführung haben |
-| rot | als Nächstes und Letztes eine Ausmusterung haben (danach keine offene oder genehmigte Einführung im selben Fach und Jahrgang; für die Teilzeile nur eine mit ihrem „leihbar“) |
+| rot | (und nicht blau) eine geplante Ausmusterung haben, nach der sie nicht weiterlaufen; fehlt sie auch nur einem, bleibt es ohne Hintergrund |
 | grau | nur abgelehnte Einführungen haben und das Buch nicht läuft |
 
 **Wirkt es erst später, ist die Farbe mit Grau gemischt** (`-spaeter`): blau,
@@ -639,10 +645,9 @@ wenn auch die erste Einführung nach dem ausgewählten Schuljahr liegt; rot,
 wenn die letzte Ausmusterung nach diesem Schuljahr oder später liegt
 („nach dem Vorjahr“ wirkt jetzt). Offene Anträge zählen mit; ein Eintrag, den
 es nur wegen abgelehnter Einführungen gäbe, zählt neben anderen nicht. Wie
-weit IServ ist, zählt nicht (`_ganz`, `_Plan.naechste`). Eingeführt zu diesem
-Schuljahr und später ausgemustert ist also blau hinterlegt, auch wenn die
-Schrift schon rot ist. Beim Wechsel ist die Leihbuch-Teilzeile rot, die
-Kaufbuch-Teilzeile blau, die Zeile ohne Hintergrund.
+weit IServ ist, zählt nicht (`_ganz`). Beim Wechsel auf ein Kaufbuch, das
+danach bleibt, ist die Leihbuch-Teilzeile rot, die Kaufbuch-Teilzeile blau,
+die Zeile ohne Hintergrund.
 
 ### Markierung: der Vergleich mit IServ
 
@@ -707,7 +712,7 @@ Mit IServ verglichen wird nur, was in diesem Schuljahr gilt: eine Einführung
 
 ### Strich vorn
 
-Er zeigt die Schriftfarben der Zeile (blau, rot), Grau für eine abgelehnte
+Er zeigt die Schriftfarben der Jahrgänge (blau, rot), Grau für eine abgelehnte
 Einführung und Gelb für abweichende Felder. Gelb steht allein vorn oder, wenn es
 auch andere Farben gibt, als zweiter Strich rechts daneben. Blau, Grau und
 Rot teilen sich den Strich in gleich hohe Abschnitte, je vorkommender Farbe
@@ -810,10 +815,9 @@ Fachschaft und steht in der Fach-Ansicht, wo sie auch eingetragen wird.
 
 ### Fach: Schrift
 
-Das Fach hat die Farbe, die **alle** Jahrgänge des Fachs haben, leihbare und nicht
-leihbare (blau, rot, grau); sind sie verschieden, bleibt es
-neutral und die Jahrgänge färben einzeln. Ein Fach ist kein eigener Eintrag der Planung,
-sondern ein Sammelname - es ist nur gefärbt, wenn es nichts verschweigt. Der
+Das Fach hat die Farbe, die in der Fach-Ansicht seine Zeile hat („Schrift: die
+Planung“): blau ab der ersten Einführung, rot nach der letzten Ausmusterung,
+sonst neutral - dann färben nur die Jahrgänge einzeln. Der
 Tooltip fasst die Jahrgänge zusammen: „Einführung der Buchreihe in Mathe
 (Jahrgänge 9-10) für 2027/2028 beantragt“.
 
@@ -935,7 +939,7 @@ gelb), und nur das Fach war markiert.
   nicht durchgestrichen und auch ohne den Haken der Schrift grau), mit dem
   Tooltip, in welchen Jahrgängen sie es tun. Jedes Fach hat seine eigene
   Schrift, nicht die der Zeile.
-- **Schrift** (ganze Zeile außer der Fach-Zelle): was mit dem Buch in **dieser
+- **Schrift** (ganze Zeile außer Fach und Rücklagen): was mit dem Buch in **dieser
   Bücherliste** geschieht, über alle Fächer und beide „leihbar“
   (`_wert_der_liste`, Vorgabe vom 2026-12-24):
   - blau: es kommt neu in die Liste
@@ -1004,7 +1008,7 @@ gelb), und nur das Fach war markiert.
 Die Legende hat „Sport“ als Muster und dieselben drei Gruppen wie Fach und
 Verlag; ihr IServ-Vergleich nennt die Aufgaben an der ganzen Zeile mit
 eigenen Einträgen. Die erste Gruppe heißt „Planung (Zeile, Fach)“ (in der
-Fach-Liste „Planung (Jahrgang)“, sonst „Planung (Jahrgang, Fach)“) und hat
+Fach-Liste „Planung (Zeile, Jahrgang)“, sonst „Planung (Jahrgang, Fach)“) und hat
 dazu das graue Fach „nur in anderen Jahrgängen“; im IServ-Vergleich
 steht dazu das gelb markierte Häkchen („leihbar“ umstellen). Die senkrechten
 Striche vorn stehen in keiner Legende.
@@ -1012,8 +1016,8 @@ Striche vorn stehen in keiner Legende.
 ## Die Farblegende und ihre Haken (Vorgabe vom 2026-12-18)
 
 Über jeder farbigen Bücherliste (Fach, Verlag, Übersicht, Jahrgang) steht
-die Farblegende mit drei Gruppen: Schrift (in Fach „Jahrgang“, in Verlag und
-Übersicht „Fach, Jahrgang“, in der Jahrgangsliste „Zeile“), Buchreihe
+die Farblegende mit drei Gruppen: Schrift (in Fach „Zeile, Jahrgang“, in Verlag und
+Übersicht „Fach, Jahrgang“, in der Jahrgangsliste „Zeile, Fach“), Buchreihe
 (Hinterlegung) und IServ-Vergleich (Markierung; nur, wenn IServ das
 Schuljahr kennt). **Jede Gruppe hat einen Haken**, der ihre Farben in der
 Tabelle ein- und ausschaltet; was aus ist, steht in der Legende blass da.

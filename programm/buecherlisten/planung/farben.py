@@ -8,11 +8,11 @@ ausgewählte, vorerst immer das laufende (``stand.schuljahr``).
 * **Schrift = Planung**, je Wert (Jahrgang, in Verlag/Jahrgang später auch
   Fach): blau eine Einführung zu diesem Schuljahr oder später, rot eine
   Ausmusterung nach dem Vorjahr oder später. Es färbt das zeitlich nächste
-  Ereignis, bis IServ es umgesetzt hat (Entscheidung 2026-11-05): eine
-  Einführung zu diesem Schuljahr mit Ausmusterung bleibt blau, bis IServ den
-  Wert führt (Bücherliste und Buchreihe ohne Differenz), dann wird er rot;
-  eine spätere Wiedereinführung färbt erst, wenn die Ausmusterung davor in
-  IServ durch ist. Was erst nach dem Schuljahr wirkt,
+  Ereignis, offen oder genehmigt; wie weit IServ ist, zählt nicht. Ein Fach
+  über mehrere Jahrgänge und die Buchreihe folgen :func:`_ganz`: blau ab der
+  ersten Einführung, rot nach der letzten Ausmusterung. In der Fach-Ansicht
+  trägt die Zeile die Schrift des Fachs, in der Jahrgangs-Ansicht die des
+  Jahrgangs (:attr:`Markierung.zeilenschrift`). Was erst nach dem Schuljahr wirkt,
   ist mit Grau gemischt; durchgestrichen ist nur Abgelehntes.
 * **Markierung = IServ**, je Wert (helle Hinterlegung, farbiger Strich):
   blau, was in IServ noch fehlt, rot, was dort noch steht. Der Strich oben
@@ -45,8 +45,9 @@ ausgewählte, vorerst immer das laufende (``stand.schuljahr``).
   (:func:`_schrift_hinweis`), dann was in IServ zu tun ist
   (:func:`_iserv_hinweise`). Die Texte stehen im README des Pakets.
 * **Hintergrund** nur für die ganze Buchreihe, über alle Jahrgänge und Fächer:
-  die Zeile, wenn das nächste Ereignis jedes Eintrags eine Einführung bzw.
-  Ausmusterung ist; eine Teilzeile, wenn es jeder mit ihrem „leihbar“ ist.
+  die Zeile, wenn jeder Eintrag als Nächstes eine Einführung hat bzw. für
+  jeden eine Ausmusterung geplant ist; eine Teilzeile, wenn es jeder mit ihrem
+  „leihbar“ ist.
   Wirkt es erst nach dem ausgewählten Schuljahr, ist die Farbe mit Grau
   gemischt. Regeln: :func:`_ganz`.
 * **„Leihbar“ hängt am Jahrgang.** Verglichen und gefärbt wird je Eintrag
@@ -301,6 +302,8 @@ class Markierung:
     Zeile hat dann an jedem Feld zum Strich unten den oben
     (:attr:`zeile_striche`).
     ``unbekannt``: die Datei kennt die ISBN nicht („nur in IServ“).
+    ``schrift`` ist die Schriftfarbe der Einträge dieser Zeile zusammen
+    (:func:`_ganz`) - in der Fach-Ansicht die des Fachs.
     """
 
     teilzeilen: tuple[Teilzeile, ...] = ()
@@ -311,6 +314,7 @@ class Markierung:
     einfuehrung_offen: bool = False
     reihe_weg: bool = False
     unbekannt: bool = False
+    schrift: str = ""
 
     @property
     def werte(self) -> tuple[Wert, ...]:
@@ -410,10 +414,10 @@ class Markierung:
 
     @property
     def zeilenschrift(self) -> tuple[str, ...]:
-        """Die Schrift der ganzen Zeile (Jahrgangs-Ansicht): die jedes Werts,
-        wenn alle dieselbe haben - sonst keine, dann zeigt sie jedes Fach."""
-        klassen = {wert.schrift_klassen for wert in self.werte}
-        return klassen.pop() if len(klassen) == 1 else ()
+        """Die CSS-Klassen der Schrift der ganzen Zeile (Fach-Ansicht, ohne
+        Jahrgang und Rücklagen): die des Fachs."""
+        return (("schrift-" + self.schrift,) if self.schrift else ()) \
+            + (("durch",) if self.schrift == GRAU else ())
 
     @property
     def strich_klassen(self) -> tuple[str, ...]:
@@ -464,10 +468,10 @@ class _Plan:
     ``beginne`` sind deren Jahre, ``kommt_genehmigt``: eine davon ist
     genehmigt.
 
-    ``naechste`` und ``naechstes_jahr`` sind das zeitlich nächste offene oder
-    genehmigte Ereignis, gleich was IServ schon umgesetzt hat - danach geht
-    der Hintergrund (Entscheidung 2026-11-06); die Schrift (``farbe``) geht
-    weiter, sobald IServ es umgesetzt hat."""
+    ``farbe`` und ``jahr`` sind das zeitlich nächste offene oder genehmigte
+    Ereignis, gleich was IServ schon umgesetzt hat. ``letztes_ende``: das
+    letzte Schuljahr der letzten Ausmusterung - ``None``, wenn der Eintrag
+    danach oder überhaupt ohne geplante Ausmusterung läuft."""
 
     farbe: str
     weg: bool
@@ -480,14 +484,13 @@ class _Plan:
     kommt: bool = False
     beginne: tuple[int, ...] = ()
     kommt_genehmigt: bool = False
-    naechste: str = ""
-    naechstes_jahr: int = 0
+    letztes_ende: int | None = None
 
     @property
     def hintergrund(self) -> str:
         """Die Farbe, in der der Eintrag zur Zeile beiträgt: die des nächsten
         Ereignisses, oder Grau."""
-        return self.naechste or (GRAU if self.grau else "")
+        return self.farbe or (GRAU if self.grau else "")
 
 
 def _einfuehrung_abgelehnt(zeile: Planungszeile) -> bool:
@@ -535,20 +538,12 @@ def _zeilen_je_eintrag(stand: Buchplanung, original: Buchplanung,
     }
 
 
-def _plan_des_eintrags(stand: Buchplanung, jetzt: int, zeilen: _Zeilen, *,
-                       offen: bool, in_iserv: bool) -> _Plan | None:
+def _plan_des_eintrags(stand: Buchplanung, jetzt: int, zeilen: _Zeilen) -> _Plan | None:
     """Die Planung eines Eintrags, der in diesem Schuljahr gilt, noch kommt, nach dem
     Vorjahr endete oder nur an abgelehnten Einführungen hängt - sonst ``None``.
 
-    Es färbt das zeitlich nächste Ereignis, bis IServ es umgesetzt hat
-    (Entscheidung 2026-11-05). Eine Einführung zu diesem Schuljahr mit
-    Ausmusterung ist blau, solange IServ den Eintrag noch nicht führt
-    (``offen``: Bücherliste oder Buchreihe weicht ab), erst danach rot; eine
-    spätere Einführung nach einer Ausmusterung färbt erst, wenn die
-    Ausmusterung durch ist. Ein Eintrag, der dieses Schuljahr nicht gilt und
-    später kommt, ist blau. Nach dem Vorjahr ausgemustert ist er
-    rot, solange IServ ihn noch führt - auch wenn er später
-    wieder eingeführt wird; führt IServ ihn nicht mehr, ist er dann blau.
+    Es färbt das zeitlich nächste Ereignis, gleich ob IServ es schon umgesetzt
+    hat: Schrift ist Planung, den Stand von IServ zeigt die Markierung.
     Eine abgelehnte Einführung zählt nicht (der Eintrag läuft dort nicht),
     ihre Ausmusterung aber schon (``nur_ausmusterung``); eine abgelehnte
     Ausmusterung ist im wirksamen Stand schon weg. Was danach keinen Sinn
@@ -562,22 +557,10 @@ def _plan_des_eintrags(stand: Buchplanung, jetzt: int, zeilen: _Zeilen, *,
         return None
     beginne = [z.beginn for z in zaehlend if z.beginn is not None and z.beginn >= jetzt]
     enden = [z.ende for z in mit_ende if z.ende is not None and z.ende >= jetzt - 1]
-    wirkt = zeilen.wirkt(stand.schuljahr)
-    weg = eben_weg and not wirkt and (in_iserv or not beginne)
-    # Fehlt der Eintrag in IServ, hat Blau nur dann Vorrang vor einer
-    # Ausmusterung, wenn die Einführung jetzt fällig ist.
-    faellig = offen and bool(beginne) and min(beginne) == jetzt
-    # Kommt eine Ausmusterung (ab diesem Schuljahr) noch vor der nächsten
-    # Einführung, ist sie das Nächste - auch wenn der Eintrag gerade nicht läuft.
-    vorher_weg = bool(beginne) and any(jetzt <= ende < min(beginne) for ende in enden)
-    if weg:
-        farbe, jahr = AUSMUSTERUNG, min(enden)
-    elif beginne and (not enden or (not wirkt and not vorher_weg) or faellig):
-        farbe, jahr = EINFUEHRUNG, min(beginne)
-    elif enden:
-        farbe, jahr = AUSMUSTERUNG, min(enden)
-    else:
-        farbe, jahr = "", 0
+    # Eine Einführung zu einem Schuljahr kommt vor der Ausmusterung nach demselben.
+    ereignisse = sorted([(2 * b, EINFUEHRUNG, b) for b in beginne]
+                        + [(2 * e + 1, AUSMUSTERUNG, e) for e in enden])
+    farbe, jahr = ereignisse[0][1:] if ereignisse else ("", 0)
     if farbe == EINFUEHRUNG:
         faerbend = next(z for z in zaehlend if z.beginn == jahr)
     elif farbe == AUSMUSTERUNG:
@@ -586,17 +569,11 @@ def _plan_des_eintrags(stand: Buchplanung, jetzt: int, zeilen: _Zeilen, *,
         faerbend = None
     # Grau nur, wenn auch keine Ausmusterung färbt („läuft oder wird ausgemustert“).
     grau = zeilen.einfuehrung_abgelehnt and not (laufend or eben_weg) and not farbe
-    # Das nächste Ereignis, gleich was IServ schon umgesetzt hat (für den
-    # Hintergrund): eine Einführung zu einem Schuljahr kommt vor der
-    # Ausmusterung nach demselben.
-    ereignisse = sorted([(2 * b, EINFUEHRUNG, b) for b in beginne]
-                        + [(2 * e + 1, AUSMUSTERUNG, e) for e in enden])
-    naechste, naechstes_jahr = ereignisse[0][1:] if ereignisse else ("", 0)
     return _Plan(
         farbe=farbe,
-        weg=weg,
+        weg=eben_weg,
         jahr=jahr,
-        wirkt=wirkt,
+        wirkt=zeilen.wirkt(stand.schuljahr),
         zusaetze=zusatz_je_zeile(zeilen.urspruenglich, stand.schuljahr),
         grau=grau,
         faerbend=faerbend,
@@ -606,8 +583,7 @@ def _plan_des_eintrags(stand: Buchplanung, jetzt: int, zeilen: _Zeilen, *,
         kommt_genehmigt=any(z.beginn is not None and z.beginn >= jetzt
                             and z.antrag_einfuehrung.status == ANTRAG_GENEHMIGT
                             for z in zaehlend),
-        naechste=naechste,
-        naechstes_jahr=naechstes_jahr,
+        letztes_ende=None if any(z.ende is None for z in zaehlend) else max(enden, default=None),
     )
 
 
@@ -771,40 +747,32 @@ def _zusammen(werte: list[Wert]) -> Wert:
 
 
 def _ganz(plaene: Iterable[tuple[Eintrag, _Plan]], jetzt: int | None) -> str:
-    """Der Hintergrund: die Buchreihe (oder ihr Leih- bzw. Kaufbuch) kommt neu
-    (``einfuehrung``) oder geht ganz (``ausmusterung``), mit :data:`SPAETER`,
-    wenn das erst nach dem Schuljahr ``jetzt`` wirkt; ``grau``, wenn es sie nur
-    wegen abgelehnter Einführungen gäbe; sonst leer. ``plaene`` sind alle
-    Einträge dazu, über alle Jahrgänge und Fächer. Wie weit IServ ist, zählt
-    nicht.
+    """Die Farbe mehrerer Einträge zusammen - der Hintergrund der Buchreihe
+    (oder ihres Leih- bzw. Kaufbuchs) und die Schrift eines Fachs: sie kommt
+    neu (``einfuehrung``) oder geht ganz (``ausmusterung``), mit
+    :data:`SPAETER`, wenn das erst nach dem Schuljahr ``jetzt`` wirkt;
+    ``grau``, wenn es sie nur wegen abgelehnter Einführungen gäbe; sonst leer.
+    Wie weit IServ ist, zählt nicht.
 
     Neu ist sie, wenn jeder Eintrag als Nächstes eine Einführung hat - die
-    erste davon bestimmt, ab wann. Weg ist sie, wenn jeder als Nächstes eine
-    Ausmusterung hat und im selben Fach und Jahrgang keine Einführung danach
-    geplant ist (offen oder genehmigt) - die letzte bestimmt, ab wann. Ein
+    erste davon bestimmt, ab wann. Sonst geht sie, wenn für jeden Eintrag eine
+    Ausmusterung geplant ist, nach der er nicht weiterläuft - die letzte
+    bestimmt, ab wann. Fehlt sie auch nur einem, bleibt es ungefärbt. Ein
     Eintrag, den es nur wegen abgelehnter Einführungen gäbe, zählt neben
     anderen nicht."""
-    alle = list(plaene)
-    zaehlend = [(eintrag, plan) for eintrag, plan in alle if plan.hintergrund != GRAU]
+    alle = [plan for _, plan in plaene]
+    zaehlend = [plan for plan in alle if plan.hintergrund != GRAU]
     if not zaehlend:
         return GRAU if alle else ""
-    farben = {plan.hintergrund for _, plan in zaehlend}
-    if jetzt is None or len(farben) != 1:
+    if jetzt is None:
         return ""
-    farbe = farben.pop()
-    jahre = [plan.naechstes_jahr for _, plan in zaehlend]
-    if farbe == EINFUEHRUNG:
-        return farbe + SPAETER if min(jahre) > jetzt else farbe
-    if farbe != AUSMUSTERUNG:
-        return ""
-    beginne: dict[tuple[str, int], list[int]] = {}
-    for (fach, jahrgang, _), plan in zaehlend:
-        beginne.setdefault((fach, jahrgang), []).extend(plan.beginne)
-    if any(beginn > plan.naechstes_jahr for (fach, jahrgang, _), plan in zaehlend
-           for beginn in beginne[(fach, jahrgang)]):
+    if all(plan.farbe == EINFUEHRUNG for plan in zaehlend):
+        return EINFUEHRUNG + (SPAETER if min(plan.jahr for plan in zaehlend) > jetzt else "")
+    enden = [plan.letztes_ende for plan in zaehlend if plan.letztes_ende is not None]
+    if len(enden) < len(zaehlend):
         return ""
     # Ausgemustert „nach dem Vorjahr“ wirkt jetzt, „nach“ diesem Schuljahr später.
-    return farbe + SPAETER if max(jahre) >= jetzt else farbe
+    return AUSMUSTERUNG + (SPAETER if max(enden) >= jetzt else "")
 
 
 @dataclass(frozen=True)
@@ -825,7 +793,6 @@ class _Vergleichsstand:
     fehlt: frozenset[Eintrag] = frozenset()
     nur_iserv: frozenset[Eintrag] = frozenset()
     ist: frozenset[tuple[int, bool]] = frozenset()
-    fehlt_schrift: frozenset[Eintrag] = frozenset()
     buchreihe: frozenset[int] = frozenset()
 
 
@@ -838,31 +805,23 @@ def _vergleichsstand(stand: Buchplanung, buch: Buch, abweichung: Abweichung | No
     fehlt: frozenset[Eintrag] = frozenset()
     nur_iserv: frozenset[Eintrag] = frozenset()
     ist: frozenset[tuple[int, bool]] = frozenset()
-    fehlt_schrift: frozenset[Eintrag] = frozenset()
     if abweichung is not None:
         # Markiert wird, was der entschiedene Stand anders sagt als IServ
         # (Entscheidung 2026-11-05), je Jahrgang - IServ kennt kein Fach je
-        # Jahrgang (Entscheidung 2026-11-06, ``vergleich``). Die Schrift
-        # rechnet mit dem wirksamen Stand gegen das, was IServ führt (``ist``).
+        # Jahrgang (Entscheidung 2026-11-06, ``vergleich``).
         soll = aktive_eintraege(entschiedener_stand(stand), buch)
         fehlt = soll & set(abweichung.eintraege_fehlen)
         nur_iserv = frozenset(abweichung.eintraege_nur_iserv) - soll
         ist = abweichung.iserv_jahrgaenge
-        fehlt_schrift = frozenset(e for e, z in zeilen.items()
-                                  if z.wirkt(stand.schuljahr) and (e[1], e[2]) not in ist)
     buchreihe = frozenset(abweichung.buchreihe_fehlt) if abweichung else frozenset()
     planung: dict[Eintrag, _Plan] = {}
     if jetzt is not None:
         for eintrag, z in zeilen.items():
-            plan = _plan_des_eintrags(
-                stand, jetzt, z,
-                offen=eintrag in fehlt_schrift or eintrag[1] in buchreihe,
-                in_iserv=(eintrag[1], eintrag[2]) in ist)
+            plan = _plan_des_eintrags(stand, jetzt, z)
             if plan is not None:
                 planung[eintrag] = plan
     return _Vergleichsstand(jetzt=jetzt, zeilen=zeilen, planung=planung, soll=soll,
-                            fehlt=fehlt, nur_iserv=nur_iserv, ist=ist,
-                            fehlt_schrift=fehlt_schrift, buchreihe=buchreihe)
+                            fehlt=fehlt, nur_iserv=nur_iserv, ist=ist, buchreihe=buchreihe)
 
 
 def markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | None = None, *,
@@ -973,6 +932,7 @@ def markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | None = N
         einfuehrung_offen=einfuehrung_offen,
         reihe_weg=reihe_weg,
         unbekannt=unbekannt,
+        schrift=_ganz(((e, p) for e, p in planung.items() if im(e)), jetzt),
     )
 
 
@@ -1147,11 +1107,7 @@ def _plan_des_fachs(stand: Buchplanung, vs: _Vergleichsstand, fach: str,
                                    key=zeitfolge)),
         einfuehrung_abgelehnt=any(teil.einfuehrung_abgelehnt for teil in teile),
         nur_ausmusterung=tuple(z for teil in teile for z in teil.nur_ausmusterung))
-    return _plan_des_eintrags(
-        stand, vs.jetzt, zeilen,
-        offen=any((fach, jahrgang, lb) in vs.fehlt_schrift for lb in lbs)
-        or jahrgang in vs.buchreihe,
-        in_iserv=any((jahrgang, lb) in vs.ist for lb in lbs))
+    return _plan_des_eintrags(stand, vs.jetzt, zeilen)
 
 
 def _vereinigt(zeilen: Iterable[Planungszeile]) -> tuple[Planungszeile, ...]:
@@ -1187,10 +1143,7 @@ def _wert_der_liste(stand: Buchplanung, vs: _Vergleichsstand, jahrgang: int) -> 
         # Läuft das Buch in einem Fach, verlässt es die Liste nicht wegen eines anderen.
         nur_ausmusterung=() if zaehlend else tuple(
             z for teil in teile for z in teil.nur_ausmusterung))
-    plan = _plan_des_eintrags(
-        stand, vs.jetzt, zeilen,
-        offen=any(e in vs.fehlt_schrift for e in eintraege) or jahrgang in vs.buchreihe,
-        in_iserv=any((jahrgang, lb) in vs.ist for lb in (True, False)))
+    plan = _plan_des_eintrags(stand, vs.jetzt, zeilen)
     if plan is None:
         return wert
     return replace(wert, plan=plan.farbe, weg=plan.weg, grau=plan.grau,
@@ -1461,27 +1414,24 @@ def _fach_name(fach: str) -> str:
     return fach.strip().casefold()
 
 
-def _fach_wert(fach: str, werte: tuple[Wert, ...], *, iserv: str, anlegen: bool,
-               unbekannt: bool) -> Wert:
+def _fach_wert(fach: str, werte: tuple[Wert, ...], *, farbe: str, iserv: str,
+               anlegen: bool, unbekannt: bool) -> Wert:
     """Der Wert der Fach-Zelle einer Teilzeile (Verlags-Ansicht).
 
-    Schrift: die Farbe, die **alle** Jahrgänge der Teilzeile haben; sind sie
-    verschieden, bleibt das Fach neutral und die Jahrgänge färben einzeln. Ein
-    Fach ist kein eigener Eintrag der Planung, sondern ein Sammelname - gefärbt
-    soll es nur sein, wenn es nichts verschweigt. Grau und durchgestrichen
-    gelten ebenso nur, wenn es alle sind.
+    Schrift (``farbe``): die aller Jahrgänge des Fachs zusammen, leihbar oder
+    nicht (:func:`_ganz`) - blau ab der ersten Einführung, rot nach der letzten
+    Ausmusterung, grau nur, wenn es alle sind; sonst bleibt das Fach neutral
+    und die Jahrgänge färben einzeln.
 
     Markierung (``iserv``, ``fehlt`` oder ``steht_noch``): was IServ der
     Buchreihe an Fächern nennt gegen das, was die Datei dieses Schuljahr führt
     (:func:`verlag_markierung`). Die Fächer gehören der Buchreihe, deshalb hat
     die Markierung nur den Strich oben (:attr:`Wert.striche`).
     """
-    farben = {wert.plan for wert in werte}
-    plan = farben.pop() if len(farben) == 1 else ""
-    grau = not plan and bool(werte) and all(wert.grau for wert in werte)
-    gefaerbt = bool(plan) or grau
+    grau = farbe == GRAU
+    plan = "" if grau else farbe.removesuffix(SPAETER)
     zeilen: list[str] = []
-    if gefaerbt:
+    if farbe:
         je_vorlage: dict[str, list[int]] = {}
         for wert in werte:
             if wert.schrift:
@@ -1495,7 +1445,7 @@ def _fach_wert(fach: str, werte: tuple[Wert, ...], *, iserv: str, anlegen: bool,
         weg=bool(plan == AUSMUSTERUNG and all(wert.weg for wert in werte)),
         grau=grau, iserv=iserv, hinweis="\n".join(zeilen),
         jahr=min((wert.jahr for wert in werte if wert.jahr), default=0),
-        spaeter=bool(plan) and all(wert.spaeter for wert in werte),
+        spaeter=farbe.endswith(SPAETER),
         unbekannt=unbekannt, fach=True,
     )
 
@@ -1539,13 +1489,15 @@ def verlag_markierung(stand: Buchplanung, buch: Buch, abweichung: Abweichung | N
     teilzeilen: list[Teilzeile] = []
     for fach in sorted(faecher, key=str.casefold):
         liste = im_vergleich(fach)
-        je = markierung(stand, buch, abweichung, im=im_fach(fach), original=original).teilzeilen
+        eigene = markierung(stand, buch, abweichung, im=im_fach(fach), original=original)
+        je = eigene.teilzeilen
         if liste == STEHT_NOCH and abweichung is not None:
             je = _mit_iserv_jahrgaengen(je, fach, abweichung)
         # Das Fach steht je Buchreihe einmal da, auch wenn es leihbare und nicht
         # leihbare Jahrgänge hat: sein Wert gilt allen Jahrgängen des Fachs.
-        wert = _fach_wert(fach, tuple(w for teil in je for w in teil.werte), iserv=liste,
-                          anlegen=anlegen, unbekannt=gesamt.unbekannt)
+        wert = _fach_wert(fach, tuple(w for teil in je for w in teil.werte),
+                          farbe=eigene.schrift, iserv=liste, anlegen=anlegen,
+                          unbekannt=gesamt.unbekannt)
         teilzeilen += [replace(teil, fach=wert) for teil in je]
     return replace(gesamt, teilzeilen=_verlag_teilzeilen_folge(teilzeilen))
 

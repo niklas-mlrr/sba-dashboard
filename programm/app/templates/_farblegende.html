@@ -11,6 +11,7 @@
   in der Jahrgangs-Ansicht „Sport“ (Fach, ``probe``; ein Fach ist in jeder
   Liste „Sport“, weil es kurz ist).
 
+  Die Fach-Ansicht färbt die Zeile wie das Fach: „Planung (Zeile, Jahrgang)“.
   Die Jahrgangs-Ansicht (``farben.Jahrgangszeile``) färbt die ganze Zeile
   so, wie die anderen den Jahrgang: die Gruppe heißt dort „Planung (Zeile,
   Fach)“, dazu das graue Fach „nur in anderen Jahrgängen“, und im IServ-Vergleich steht dazu das gelb
@@ -36,7 +37,7 @@
 <div class="kopfmitte farblegende" role="note" aria-label="Legende der Farben"
   {%- if ansicht != "uebersicht" %} data-schaltergruppe="{{ 'jahrgang' if ansicht == 'jahrgang' else 'fach' }}" data-programmstart="{{ programmstart }}"{% endif %}>
   <div class="farblegende-gruppe farblegende-jahrgang">
-    {{ kopf("zeigt-planung", "Planung (" ~ {"fach": "Jahrgang", "jahrgang": "Zeile, Fach"}.get(ansicht, "Jahrgang, Fach") ~ ")") }}
+    {{ kopf("zeigt-planung", "Planung (" ~ {"fach": "Zeile, Jahrgang", "jahrgang": "Zeile, Fach"}.get(ansicht, "Jahrgang, Fach") ~ ")") }}
     {#- Je Art erst, was jetzt wirkt, dann was zukünftig ist. -#}
     <div class="legendenzeile"><span class="muster"><span class="schrift-einfuehrung">{{ probe }}</span> <span class="schrift-einfuehrung-spaeter">{{ probe }}</span></span> Einführung (zukünftig)</div>
     <div class="legendenzeile"><span class="muster"><span class="schrift-ausmusterung">{{ probe }}</span> <span class="schrift-ausmusterung-spaeter">{{ probe }}</span></span> Ausmusterung (zukünftig)</div>

@@ -775,15 +775,15 @@ td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
 .iserv-tabelle .gilt-nicht { color: var(--grau-schrift); }
 .iserv-tabelle .gilt-nicht > input[type="checkbox"] { opacity: 0.45; }
 /* Die Schrift der Planung an der ganzen Zeile, wie ``.schrift-…`` am Wert -
-   außer in der Fach-Zelle: dort hat jedes Fach seine eigene. */
-.iserv-tabelle > tbody > tr.zeilenschrift-einfuehrung > td:not(.fachzelle) { color: var(--einfuehrung); font-weight: 600; }
-.iserv-tabelle > tbody > tr.zeilenschrift-einfuehrung-spaeter > td:not(.fachzelle) { color: var(--einfuehrung-spaeter); font-weight: 600; }
-.iserv-tabelle > tbody > tr.zeilenschrift-ausmusterung > td:not(.fachzelle) { color: var(--ausmusterung); font-weight: 600; }
-.iserv-tabelle > tbody > tr.zeilenschrift-ausmusterung-spaeter > td:not(.fachzelle) { color: var(--ausmusterung-spaeter); font-weight: 600; }
-.iserv-tabelle > tbody > tr.zeilenschrift-grau > td:not(.fachzelle) { color: var(--grau-schrift); }
-.iserv-tabelle > tbody > tr.zeilen-durch > td:not(.fachzelle) { text-decoration: line-through; }
+   außer in ``eigene-schrift``: Fach bzw. Jahrgang färben selbst, Rücklagen nie. */
+.iserv-tabelle > tbody > tr.zeilenschrift-einfuehrung > td:not(.eigene-schrift) { color: var(--einfuehrung); font-weight: 600; }
+.iserv-tabelle > tbody > tr.zeilenschrift-einfuehrung-spaeter > td:not(.eigene-schrift) { color: var(--einfuehrung-spaeter); font-weight: 600; }
+.iserv-tabelle > tbody > tr.zeilenschrift-ausmusterung > td:not(.eigene-schrift) { color: var(--ausmusterung); font-weight: 600; }
+.iserv-tabelle > tbody > tr.zeilenschrift-ausmusterung-spaeter > td:not(.eigene-schrift) { color: var(--ausmusterung-spaeter); font-weight: 600; }
+.iserv-tabelle > tbody > tr.zeilenschrift-grau > td:not(.eigene-schrift) { color: var(--grau-schrift); }
+.iserv-tabelle > tbody > tr.zeilen-durch > td:not(.eigene-schrift) { text-decoration: line-through; }
 /* Eine Markierung ist ein inline-block und erbt das Durchstreichen nicht. */
-.iserv-tabelle > tbody > tr.zeilen-durch > td:not(.fachzelle) .markierung { text-decoration: line-through; }
+.iserv-tabelle > tbody > tr.zeilen-durch > td:not(.eigene-schrift) .markierung { text-decoration: line-through; }
 /* Der Strich vorn (buecherlisten/planung/farben.py): ``strich`` trägt die
    Planung - ``--strich`` setzt die Vorlage je Zeile (ein gleich hoher
    Abschnitt je vorkommender Schriftfarbe in Lesefolge, auch Grau).
@@ -817,12 +817,12 @@ body.farbschalter:not(.zeigt-planung) .fach-tabelle :is(.schrift-einfuehrung, .s
   color: inherit;
   font-weight: inherit;
 }
-body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr:is(.zeilenschrift-einfuehrung, .zeilenschrift-ausmusterung, .zeilenschrift-einfuehrung-spaeter, .zeilenschrift-ausmusterung-spaeter, .zeilenschrift-grau) > td:not(.fachzelle) {
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr:is(.zeilenschrift-einfuehrung, .zeilenschrift-ausmusterung, .zeilenschrift-einfuehrung-spaeter, .zeilenschrift-ausmusterung-spaeter, .zeilenschrift-grau) > td:not(.eigene-schrift) {
   color: inherit;
   font-weight: inherit;
 }
-body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td:not(.fachzelle),
-body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td:not(.fachzelle) .markierung,
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td:not(.eigene-schrift),
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td:not(.eigene-schrift) .markierung,
 body.farbschalter:not(.zeigt-planung) .fach-tabelle .durch { text-decoration: none; }
 body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle .gilt-nicht > input[type="checkbox"] { opacity: 1; }
 body.farbschalter:not(.zeigt-planung) .fach-tabelle tr.strich > td:first-child::before { content: none; }

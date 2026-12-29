@@ -604,7 +604,7 @@ def test_die_ruecklagen_spalte_erscheint_erst_mit_einer_ruecklage(
     assert ">Rücklagen<" in mit
     # Hinter "Leihbar", und als Zahl sortierbar.
     assert mit.index(">Leihbar<") < mit.index(">Rücklagen<")
-    assert '<td data-wert="12">12</td>' in mit
+    assert '<td class="eigene-schrift" data-wert="12">12</td>' in mit
 
 
 def test_die_verlagsseite_hat_keine_ruecklagen_spalte(
@@ -865,7 +865,7 @@ def test_die_farblegende_steht_auf_der_seite_eines_fachs_und_eines_verlags(
 ) -> None:
     text = seiten.get(pfad).text
     assert 'class="kopfmitte farblegende"' in text
-    kopf = {"fach": "Jahrgang", "verlag": "Jahrgang, Fach",
+    kopf = {"fach": "Zeile, Jahrgang", "verlag": "Jahrgang, Fach",
             "jahrgang": "Zeile, Fach"}[pfad.split("/")[2]]
     assert re.search(r'data-markierung="zeigt-planung" autocomplete="off"( checked)?> '
                      + rf"Planung \({kopf}\)</label>", text)
@@ -1175,7 +1175,7 @@ def test_ganz_ausgemustertes_buch_steht_in_der_liste_mit_ruecklage(
     assert re.findall(r"<th [^>]*>([^<]*)</th>", tabelle) == [
         "Titel", "Leihbar", "Jahrgang", "Verlag", "ISBN", "Neupreis", "Leihgebühr", "Rücklagen"]
     zeile = _zeile_von(tabelle, TERRA)
-    assert '<td data-wert="4">4</td>' in zeile
+    assert '<td class="eigene-schrift" data-wert="4">4</td>' in zeile
     # In Politik läuft Terra weiter, es ist also nicht ganz weg: rot sind der
     # Strich und die Jahrgänge (Schrift). Solange die Ausmusterung nicht
     # genehmigt ist, läuft das Buch noch (Entscheidung 2026-11-05): Jg. 6 führt
@@ -1570,7 +1570,7 @@ def test_korrigiertes_leihbar_steht_in_der_liste(seiten: TestClient, abgeglichen
     jahrgang = _zeile_von(seiten.get("/buecherliste/jahrgang/5").text, KAUF)
     assert jahrgang.startswith(' class="strich-gelb">')
     assert "teilzeile" not in jahrgang
-    assert '<td class="fachzelle" data-wert="Latein">Latein</td>' in jahrgang
+    assert '<td class="eigene-schrift" data-wert="Latein">Latein</td>' in jahrgang
     assert (f'<td data-wert="0"><span class="markierung markierung-aenderung" title="{umstellen}\n'
             'In IServ: nicht leihbar"><input type="checkbox" class="nur-lesen" tabindex="-1" '
             'aria-readonly="true" checked aria-label="leihbar"></span></td>') in jahrgang
@@ -1617,7 +1617,7 @@ def test_leihbar_umschalten_teilt_die_zeile(seiten: TestClient, abgeglichen: dic
     # nicht mehr und ist grau. Beide Anträge sind offen: IServ ist noch
     # richtig, gelb ist nichts.
     jahrgang = _zeile_von(seiten.get("/buecherliste/jahrgang/5").text, DEUTSCH)
-    assert '<td class="fachzelle" data-wert="Deutsch">Deutsch</td>' in jahrgang
+    assert '<td class="eigene-schrift" data-wert="Deutsch">Deutsch</td>' in jahrgang
     haekchen = re.findall(r'<div class="teilzeile([^"]*)" data-leihbar="(\d)">(.*?)</div>',
                           jahrgang, re.S)
     assert [(klasse, leihbar) for klasse, leihbar, _ in haekchen] == [
@@ -1808,7 +1808,7 @@ def test_ein_buch_nur_in_iserv_steht_markiert_und_ohne_menue(
     # Die Jahrgangsliste wie die Fach-Ansicht: jedes Feld rot, das Fach statt des Jahrgangs.
     zeile = _zeile_von(seiten.get("/buecherliste/jahrgang/5").text, neu)
     assert (f'{rot}Deutschbuch 6</span> <span class="klein grau">nur in IServ</span>') in zeile
-    assert '<td class="fachzelle" data-wert="Deutsch">Deutsch</td>' in zeile
+    assert '<td class="eigene-schrift" data-wert="Deutsch">Deutsch</td>' in zeile
     assert "aufklappbar" not in zeile
 
 
@@ -1909,7 +1909,7 @@ def test_eine_neue_reihe_ohne_buchreihe_im_inventar_ist_ganz_blau(
     # Schuljahr - die ganze Zeile hinterlegt, die Jahrgangszahl blau. Markiert
     # ist noch nichts: der Antrag ist offen (Entscheidung 2026-11-04).
     zeile = _zeile_von(seiten.get("/buecherliste/fach/Deutsch").text, NEU)
-    assert ('class="aufklappbar strich ganz-einfuehrung" style="--strich: '
+    assert ('class="aufklappbar strich ganz-einfuehrung zeilenschrift-einfuehrung" style="--strich: '
             'var(--einfuehrung-strich)"') in zeile.split(">")[0]
     assert "markierung" not in zeile
     # Genehmigt: weil IServ es nicht kennt, ist jedes Feld blau markiert.
@@ -1986,7 +1986,7 @@ def test_ein_zusaetzlicher_jahrgang_in_iserv_markiert_die_jahrgangsspalte(
     assert "strich" not in zeile.split(">")[0]
     # Jeder Jahrgang einzeln, mit seinen Schriftfarben - so ordnet
     # static/sortieren.js ihn um und setzt den Strich vorn (2026-11-06).
-    assert ('<td data-wert="5,6"><span class="jahrgangswerte">'
+    assert ('<td data-wert="5,6" class="eigene-schrift"><span class="jahrgangswerte">'
             '<span class="jahrgangswert" data-jahrgang="5" data-farben="">5</span>, '
             '<span class="jahrgangswert" data-jahrgang="6" data-farben="">'
             '<span class="markierung markierung-ausmusterung" '
@@ -1998,7 +1998,7 @@ def test_ein_zusaetzlicher_jahrgang_in_iserv_markiert_die_jahrgangsspalte(
     assert zeile.startswith(">")
     rot = ('<span class="markierung markierung-ausmusterung markierung-oben-unten" '
            'title="Buchreihe ist aus Bücherliste für Jahrgang 6 zu entfernen">')
-    assert '<td class="fachzelle" data-wert="Deutsch">Deutsch</td>' in zeile
+    assert '<td class="eigene-schrift" data-wert="Deutsch">Deutsch</td>' in zeile
     assert f"{rot}Cornelsen</span>" in zeile
 
 
@@ -2781,7 +2781,7 @@ def test_eine_zelle_mit_antragskasten_hat_den_engen_zellrand(
                      " ganz-einfuehrung-spaeter mit-antrag"]
     # Eine Zelle ohne Teilzeilen trägt sie selbst.
     einfach = " ".join(_zeile_von(seiten.get("/buecherliste/fach/Erdkunde").text, TERRA).split())
-    assert re.search(r'<td data-wert="[^"]*" class="mit-antrag">', einfach)
+    assert re.search(r'<td data-wert="[^"]*" class="eigene-schrift mit-antrag">', einfach)
 
 
 def test_eine_verkehrte_zeile_aus_excel_wird_beim_laden_gemeldet() -> None:

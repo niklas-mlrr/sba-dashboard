@@ -222,3 +222,9 @@ def test_jede_markierung_aus_iserv_zaehlt_fuer_den_iserv_vergleich():
     # Ein Jahrgang, der in IServ fehlt.
     assert _m(_zeile("Mathe", 9), _zeile("Mathe", 10),
               iserv=_iserv(("Mathe", 9))).aenderungsarten == (ISERV,)
+
+
+def test_das_fach_ist_erst_nach_seiner_letzten_ausmusterung_rein_rot():
+    m = _m(_zeile("Mathe", 5, nach="2025/2026"), _zeile("Mathe", 6, nach="2026/2027"),
+           _zeile("Physik", 5, nach="2025/2026"))
+    assert [t.fach.farbe for t in m.teilzeilen] == [AUSMUSTERUNG + SPAETER, AUSMUSTERUNG]

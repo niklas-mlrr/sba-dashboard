@@ -218,9 +218,10 @@
     {% if buch.farben %}
     {% set klassen = klassen + (buch.farben.strich_klassen | list + [
          "ganz-" ~ buch.farben.ganz if buch.farben.ganz else ""] | select | list) %}
-    {#- Jahrgangs-Ansicht: die Schrift der Planung an der ganzen Zeile
-        (``zeilenschrift-…``, ``zeilen-durch``). -#}
-    {% if jahrgangsicht %}
+    {#- Die Schrift der Planung an der ganzen Zeile (``zeilenschrift-…``,
+        ``zeilen-durch``): in der Fach-Ansicht die des Fachs, in der
+        Jahrgangs-Ansicht die des Jahrgangs. -#}
+    {% if not verlagsicht %}
     {% for k in buch.farben.zeilenschrift %}{% set _ = klassen.append("zeilen" ~ k if k.startswith("schrift-") else "zeilen-" ~ k) %}{% endfor %}
     {% endif %}
     {% else %}
@@ -458,13 +459,13 @@
     data-umfasst="{{ eigene | length }}">{{ inhalt(t) }}</div>
   {%- endfor %}</td>
 {%- elif teile | length > 1 -%}
-<td data-wert="{{ sortwert }}" class="teilzeilen">
+<td data-wert="{{ sortwert }}" class="teilzeilen{{ ' eigene-schrift' if art == 'jahrgang' and ansicht == 'fach' }}">
   {%- for t in teile %}
   <div class="teilzeile{{ ' ganz-' ~ t.ganz if t.ganz }}{{ ' mit-antrag' if art == 'jahrgang' and t.hat_antrag }}" data-leihbar="{{ 0 if t.leihbar else 1 }}"
     data-jahrgaenge="{{ t.jahrgaenge | join(',') }}"{% if t.fach %} data-fach="{{ t.fach.text }}"{% endif %}>{{ inhalt(t) }}</div>
   {%- endfor %}</td>
 {%- else -%}
-{%- set klassen = (["ganz-" ~ teile[0].ganz] if teile and teile[0].ganz else []) + (["mit-antrag"] if art == "jahrgang" and teile and teile[0].hat_antrag else []) -%}
+{%- set klassen = (["eigene-schrift"] if art == "jahrgang" and ansicht == "fach" else []) + (["ganz-" ~ teile[0].ganz] if teile and teile[0].ganz else []) + (["mit-antrag"] if art == "jahrgang" and teile and teile[0].hat_antrag else []) -%}
 <td data-wert="{{ sortwert }}"{% if klassen %} class="{{ klassen | join(' ') }}"{% endif %}>
   {%- if teile %}{{ inhalt(teile[0]) }}{% endif %}</td>
 {%- endif -%}
@@ -545,7 +546,7 @@
       <td data-wert="{{ buch.leihgebuehr if buch.leihgebuehr is not none else '' }}">{{ zeilenfeld(buch, f, euro(buch.leihgebuehr), iserv_feld(iserv, "leihgebuehr", euro(buch.leihgebuehr))) }}</td>
       {% if mit_ruecklagen %}{% set zurueck = bp.ruecklage_anzahl(planung, buch, fach) | trim %}
       {#- Rücklagen werden nie markiert (Entscheidung 2026-11-05): sie stehen nicht in IServ. #}
-      <td data-wert="{{ zurueck }}">{{ zurueck }}</td>{% endif %}
+      <td class="eigene-schrift" data-wert="{{ zurueck }}">{{ zurueck }}</td>{% endif %}
 {% endmacro %}
 {#
   Eine Zeile der Verlags-Ansicht mit Datei: wie ``fachzeile``, nur mit dem Fach
@@ -573,7 +574,7 @@
   Spalten wie bei IServ (Titel, Fach, Verlag, ISBN, Preise, Leihbar), eine
   Zeile je Buchreihe. Im Fach stehen alle Fächer der Buchreihe; die, die sie
   nur in anderen Jahrgängen führen, grau (``fach-anderswo``). Die Schrift der
-  Zeile (``f.zeilenschrift``, nicht an der Fach-Zelle) sagt, ob das Buch in
+  Zeile (``f.zeilenschrift``, nicht an Fach und Rücklagen) sagt, ob das Buch in
   diese Bücherliste kommt oder sie verlässt; die Hinterlegung (``ganz-…``)
   gilt der ganzen Buchreihe. Die Markierung der Zeile steht an jedem Feld
   (``jahrgangfeld``), nicht an Fach, Leihbar und Rücklagen; ein Fach trägt nur
@@ -594,7 +595,7 @@
       <td{% if f.hat_antrag %} class="mit-antrag"{% endif %}>{{ jahrgangfeld(f, buch.titel, bisher.titel) }}
         {%- if buch.isbn not in planung.isbns %} <span class="klein grau">nur in IServ</span>{% endif %}
         {{- jahreszahlen(f.zusaetze) }}</td>
-      <td class="fachzelle" data-wert="{{ f.faecher | map(attribute='text') | join('|') }}">
+      <td class="eigene-schrift" data-wert="{{ f.faecher | map(attribute='text') | join('|') }}">
         {%- for w in f.faecher %}{{ wert(w) }}{{ ", " if not loop.last }}{% endfor %}</td>
       <td>{{ jahrgangfeld(f, buch.verlag, bisher.verlag) }}</td>
       {% set isbn %}<samp>{{ buch.isbn_anzeige }}</samp>{% endset %}
@@ -603,7 +604,7 @@
       <td data-wert="{{ buch.leihgebuehr if buch.leihgebuehr is not none else '' }}">{{ jahrgangfeld(f, euro(buch.leihgebuehr), bisher.leihgebuehr) }}</td>
       {{ jahrgangleihbar(f) }}
       {% if mit_ruecklagen %}{% set zurueck = bp.ruecklage_anzahl(planung, buch, none) | trim %}
-      <td data-wert="{{ zurueck }}">{{ zurueck }}</td>{% endif %}
+      <td class="eigene-schrift" data-wert="{{ zurueck }}">{{ zurueck }}</td>{% endif %}
 {% endmacro %}
 {#
   Ein Feld einer Zeile der Jahrgangs-Ansicht: markiert wie die ganze Zeile
