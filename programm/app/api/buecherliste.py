@@ -809,7 +809,10 @@ def uebersicht(request: Request, ansicht: str) -> Response:
                                key=str.casefold)
     vergleich = _vergleich(request, daten, stand, ansicht)
     gruppen = aus_datei(vergleich) if vergleich and aus_datei else iserv_gruppen
-    iserv_faecher = [g.name for g in iserv_gruppen] if ansicht == "fach" else []
+    # Das Menü gibt es bei Fach („Fächer bearbeiten“) und Jahrgang („Jahrgänge
+    # bearbeiten“); die Fächer aus IServ sind in beiden dieselben.
+    mit_faechermenue = ansicht in ("fach", "jahrgang")
+    iserv_faecher = [g.name for g in gruppen_nach_fach(daten)] if mit_faechermenue else []
     return _seite(request, "buecherliste_uebersicht.html", {
         "planung": kontext,
         "ansicht": ansicht,
@@ -836,7 +839,7 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         "iserv_faecher": iserv_faecher,
         # „Fächer bearbeiten“, mit dem Vorschlag aus den IServ-Listen.
         "faecher": faecherkontext(stand, _iserv_listen(daten), iserv_faecher)
-        if ansicht == "fach" else None,
+        if mit_faechermenue else None,
     })
 
 

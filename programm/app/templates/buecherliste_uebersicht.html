@@ -9,12 +9,14 @@
 {#
   „Fächer bearbeiten“ (Vorgabe vom 2026-12-15): alle Fächer und Wahlregeln
   (``_faechermenue.html``); dort kommen auch neue Fächer dazu (Vorgabe vom
-  2026-12-18, bis dahin ein eigener Knopf „Fach hinzufügen“). Ohne
+  2026-12-18, bis dahin ein eigener Knopf „Fach hinzufügen“). Bei Jahrgang
+  heißt der Knopf „Jahrgänge bearbeiten“ und öffnet dasselbe Menü. Ohne
   Planungsdatei gesperrt: die Fächer stehen nur dort.
 #}
-{% block kopfaktionen %}{{ bp.kopfknoepfe(planung, ansicht, none) }}{% if ansicht == "fach" %}
+{% block kopfaktionen %}{{ bp.kopfknoepfe(planung, ansicht, none) }}{% if faecher %}
+{%- set knopf = "Jahrgänge bearbeiten" if ansicht == "jahrgang" else "Fächer bearbeiten" %}
 <button type="button" class="btn btn-default" data-planung="menue-oeffnen" data-menue="faecher-menue"
-  {%- if planung.mtime is none %} disabled title="Fächer bearbeiten braucht die Planungsdatei dieses Schuljahrs"{% endif %}>Fächer bearbeiten</button>
+  {%- if planung.mtime is none %} disabled title="{{ knopf }} braucht die Planungsdatei dieses Schuljahrs"{% endif %}>{{ knopf }}</button>
 {% endif %}{% if druckbar %}
 {#- ``data-faecher-zuerst``: Fächer ohne Kürzel oder Leitung - der Knopf öffnet
     dann erst „Fächer bearbeiten“ (druckmenue.js, buchplanung.js). -#}
@@ -96,7 +98,7 @@
 </table>
 </div>
 {#- Am Ende der Seite: das Menü hat eigene Tabellen, und die Übersicht ist die erste. #}
-{% if ansicht == "fach" and planung.mtime is not none %}{{ fm.faechermenue(faecher, iserv_faecher) }}{% endif %}
+{% if faecher and planung.mtime is not none %}{{ fm.faechermenue(faecher, iserv_faecher) }}{% endif %}
 {% if druckbar %}
 {% with druck_ansicht = ansicht, druck_gruppe = none %}{% include "_druckmenue.html" %}{% endwith %}
 {% endif %}

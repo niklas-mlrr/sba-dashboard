@@ -123,6 +123,8 @@ Jg. 11 mindestens 3 aus Ch, Bi, Inf, Ph“. Entschieden in drei Runden:
   bleibt für die Bestätigung der leeren Liste.
 - Bearbeitet wird in „Fächer bearbeiten“ (Fach-Übersicht, alles) und „Fach
   bearbeiten“ (Fach-Seite, ein Fach und seine Regeln).
+- Nachtrag 2026-12-29: Die Jahrgangs-Übersicht öffnet dasselbe Menü über
+  „Jahrgänge bearbeiten“.
 
 Regeln: `buecherlisten/planung/README.md`, „Fächer und Wahlregeln“.
 

@@ -3464,6 +3464,24 @@ def test_ohne_planungsdatei_ist_faecher_bearbeiten_gesperrt(seiten: TestClient) 
     assert 'id="faecher-menue"' not in seite
 
 
+def test_jahrgaenge_bearbeiten_oeffnet_dasselbe_menue(seiten: TestClient, abgeglichen: dict) -> None:
+    def menue(ansicht: str) -> str:
+        seite = seiten.get(f"/buecherliste/{ansicht}").text
+        return seite.split('<dialog id="faecher-menue"')[1].split("</dialog>")[0]
+
+    kopf = seiten.get("/buecherliste/jahrgang").text.split('data-menue="faecher-menue"')[1]
+    assert kopf.split("</button>")[0] == ">Jahrgänge bearbeiten"
+    assert menue("jahrgang") == menue("fach")
+    assert "faecher-menue" not in seiten.get("/buecherliste/verlag").text
+
+
+def test_ohne_planungsdatei_ist_jahrgaenge_bearbeiten_gesperrt(seiten: TestClient) -> None:
+    _anmelden(seiten)
+    seite = seiten.get("/buecherliste/jahrgang").text
+    assert "disabled" in seite.split('data-menue="faecher-menue"')[1].split(">")[0]
+    assert 'id="faecher-menue"' not in seite
+
+
 def test_der_vorschlag_kommt_aus_den_iserv_listen(seiten: TestClient, abgeglichen: dict) -> None:
     """Die Listen des Fakes sind individuell: jedes Fach ist dort Freiwillig."""
     seite = seiten.get("/buecherliste/fach").text
