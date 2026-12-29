@@ -145,6 +145,45 @@ def test_ein_fach_ohne_buch_steht_in_klammern():
     assert e.hinweise == ()
 
 
+def test_nur_ein_fach_mit_buch_nennt_trotzdem_jede_auswahl():
+    """Jahrgang 11, 2026/27: Bücher nur in Chemie. Zusammengefasst wird nur, was
+    dazukommen kann, nicht alles mit denselben Büchern."""
+    e = _ordne(_stand("Ch", [_NAWI], **_WP4), _grundpaket())
+    assert [o.titel for o in e.liste.wahlbereiche[0].optionen] == [
+        "Biologie + Chemie + Physik + (Informatik)", "Biologie + Chemie + Informatik",
+        "Biologie + Physik + Informatik", "Chemie + Physik + Informatik"]
+
+
+_DREI = {"Bio_Chemie_If": "Bi Ch", "Bio_Physik_If": "Bi Ph", "Chemie_Physik_If": "Ch Ph"}
+
+
+def test_ein_titel_ohne_das_fach_ohne_buch_laesst_es_nicht_waehlen():
+    """Bi, Ch, Ph und If zusammen: nur wählbar, wenn ein Titel Informatik nennt."""
+    stand = _stand("Bi Ch Ph", [_NAWI], **_WP4)
+    e = _ordne(stand, _bereich("Nawi", Bio_Chemie_Physik="Bi Ch Ph", **_DREI))
+    assert _bild(e) == {"~Nawi": {
+        "~Bio + Chemie + Physik": "Bi Ch Ph", "Bio + Chemie + If": "Bi Ch",
+        "Bio + Physik + If": "Bi Ph", "Chemie + Physik + If": "Ch Ph"}}
+    assert e.liste.wahlbereiche[0].optionen[0].hinweis == (
+        "Vorschlag: Biologie + Chemie + Physik + (Informatik)")
+    # In Klammern genannt oder als eigene Option: beides richtig, ebenso Titel,
+    # die keine Fächer nennen.
+    for optionen in ({"Bio_Chemie_Physik_(If)": "Bi Ch Ph", **_DREI},
+                     {"Bi_Ch_Ph": "Bi Ch Ph", "Bi_Ch_Ph_If": "Bi Ch Ph", **_DREI},
+                     {"A": "Bi Ch Ph", "B": "Bi Ch", "C": "Bi Ph", "D": "Ch Ph"}):
+        assert not _ordne(stand, _bereich("Nawi", **optionen)).abweichend, optionen
+
+
+def test_eine_eigene_option_mit_allen_faechern_bleibt_neben_einer_aenderung():
+    drei = {**_DREI, "Bio_Chemie_If": "Bi"}
+    e = _ordne(_stand("Bi Ch Ph", [_NAWI], **_WP4),
+               _bereich("Nawi", Bi_Ch_Ph="Bi Ch Ph", Bi_Ch_Ph_If="Bi Ch Ph", **drei))
+    assert _bild(e) == {"~Nawi": {
+        "Bi + Ch + Ph": "Bi Ch Ph", "Bi + Ch + Ph + If": "Bi Ch Ph",
+        "~Bio + Chemie + If": "Bi +Ch", "Bio + Physik + If": "Bi Ph",
+        "Chemie + Physik + If": "Ch Ph"}}
+
+
 def test_noch_nicht_an_allen_stellen():
     regel = Wahlregel("Nawi", "11", "Bi, Ch, Ph", 2, 2)
     e = _ordne(_stand("Bi Ch Ph", [regel], Bi="WP", Ch="WP", Ph="WP"),

@@ -1496,8 +1496,8 @@ Wahlbereich. IServ lässt je Wahlbereich genau eine Option wählen, „2 aus Bi,
 Ch, Ph“ wird deshalb zu „Biologie + Chemie“, „Biologie + Physik“ und „Chemie +
 Physik“, und ein Buch steht in jeder Option mit seinem Fach.
 
-- Auswahlen mit denselben Büchern sind eine Option. Was ohne eigenes Buch
-  dazukommen kann, steht in Klammern: 3 bis 4 aus Bi, Ch, Ph, If ohne Buch in
+- Kann ein Fach dazukommen, ohne dass sich an den Büchern etwas ändert, ist
+  das keine eigene Option, es steht in Klammern: 3 bis 4 aus Bi, Ch, Ph, If ohne Buch in
   If ergibt „Biologie + Chemie + Physik + (Informatik)“ und die drei
   Optionen mit Informatik.
 - Was in jeder Auswahl steckt, ist keine Wahl und gehört ins Grundpaket.
@@ -1508,7 +1508,10 @@ Physik“, und ein Buch steht in jeder Option mit seinem Fach.
 **Wann ein Vorschlag erscheint.** Verglichen wird, welche Bücher sich
 zusammenstellen lassen. Sind es genau die, die die Regeln erlauben, und keines
 doppelt, bleibt die Liste, wie sie ist, gleich wie sie aufgeteilt ist und
-heißt. Zusammen geprüft wird nur, was über Bücher oder Namen zusammenhängt: ein
+heißt. Nur eines müssen die Titel leisten: Nennen sie Fächer, muss jede
+erlaubte Auswahl darin vorkommen. „Bio + Chemie + Physik“ allein lässt nicht
+erkennen, dass Informatik (ohne Buch) dazu gewählt werden kann; vorgeschlagen
+wird dann der Titel mit „+ (Informatik)“. Zusammen geprüft wird nur, was über Bücher oder Namen zusammenhängt: ein
 falscher Wahlbereich stört die anderen nicht. Ein Buch, das in der Liste ganz
 fehlt, kommt nur dazu und ist für sich kein Grund für einen Vorschlag.
 

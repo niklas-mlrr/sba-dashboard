@@ -8,9 +8,9 @@ Liste zu? Sind es genau dieselben, bleibt die Liste, wie sie ist, gleich wie
 sie aufgeteilt ist und heißt. Sonst steht der Vorschlag darin.
 
 IServ kennt je Wahlbereich nur „genau eine Option“. „2 aus Bi, Ch, Ph“ wird
-deshalb zu den Optionen „Bi + Ch“, „Bi + Ph“, „Ch + Ph“. Auswahlen mit
-denselben Büchern sind eine Option; ein Fach ohne Buch, das dazukommen kann,
-steht dort in Klammern („Bi + Ch + Ph + (If)“).
+deshalb zu den Optionen „Bi + Ch“, „Bi + Ph“, „Ch + Ph“. Kann ein Fach
+dazukommen, ohne dass sich an den Büchern etwas ändert, ist das keine eigene
+Option: es steht in Klammern („Bi + Ch + Ph + (If)“).
 
 Regeln und Farben: README von buecherlisten/planung/, „Wahlbereiche aus den
 Wahlregeln“.
@@ -83,11 +83,12 @@ class _Auswahl:
 
 @dataclass(frozen=True)
 class _Wahl:
-    """Eine Option des Vorschlags. ``namen`` sind alle Fächer darin, auch die
+    """Eine Option des Vorschlags. ``fest`` sind ihre Fächer, ``namen`` auch die
     in Klammern."""
 
     titel: str
     buecher: Isbns
+    fest: frozenset[str]
     namen: frozenset[str]
 
 
@@ -111,14 +112,20 @@ class _Block:
 
     @property
     def optionen(self) -> tuple[_Wahl, ...]:
-        """Je Bücherkombination eine Option - keine, wenn es nichts zu wählen gibt."""
-        je_buecher: dict[Isbns, list[tuple[str, ...]]] = {}
-        for auswahl in self.auswahlen:
-            je_buecher.setdefault(auswahl.buecher - self.kern, []).append(auswahl.namen)
-        if len(je_buecher) < 2:
+        """Je Auswahl eine Option; eine größere mit denselben Büchern geht in der
+        kleineren auf. Keine, wenn sich alle Auswahlen in den Büchern gleichen."""
+        if len({auswahl.buecher for auswahl in self.auswahlen}) < 2:
             return ()
-        return tuple(_Wahl(_optionstitel(namen), buecher, frozenset().union(*namen))
-                     for buecher, namen in je_buecher.items())
+        gruppen: list[tuple[_Auswahl, list[tuple[str, ...]]]] = []
+        for auswahl in sorted(self.auswahlen, key=lambda a: len(a.namen)):
+            kleinere = next((namen for a, namen in gruppen if a.buecher == auswahl.buecher
+                             and set(a.namen) <= set(auswahl.namen)), None)
+            if kleinere is None:
+                gruppen.append((auswahl, [auswahl.namen]))
+            else:
+                kleinere.append(auswahl.namen)
+        return tuple(_Wahl(_optionstitel(namen), a.buecher - self.kern, frozenset(a.namen),
+                           frozenset().union(*namen)) for a, namen in gruppen)
 
     @property
     def zu_viele(self) -> bool:
@@ -127,11 +134,8 @@ class _Block:
 
 def _optionstitel(auswahlen: Sequence[tuple[str, ...]]) -> str:
     """„Bi + Ch + Ph + (If)“: in Klammern, was dazukommen kann, ohne dass sich
-    an den Büchern etwas ändert. Ist keine Auswahl in allen enthalten, stehen
-    sie mit „oder“ da („Religion oder Werte und Normen“)."""
-    kleinste = min(auswahlen, key=len)
-    if not all(set(kleinste) <= set(namen) for namen in auswahlen):
-        return " oder ".join(" + ".join(namen) or "ohne" for namen in auswahlen)
+    an den Büchern etwas ändert. Die erste Auswahl steckt in allen anderen."""
+    kleinste = auswahlen[0]
     dazu = dict.fromkeys(n for namen in auswahlen for n in namen if n not in kleinste)
     return " + ".join([*kleinste, *(f"({n})" for n in dazu)]) or "ohne"
 
@@ -260,6 +264,27 @@ def _nennt(titel: str, namen: Iterable[str], kuerzel: Mapping[str, str]) -> froz
                      if {n.casefold(), kuerzel.get(n.casefold(), n).casefold()} & texte)
 
 
+def _alle_genannten(titel: str, namen: Iterable[str],
+                    kuerzel: Mapping[str, str]) -> frozenset[str] | None:
+    """Die Fächer eines Titels wie „Bio + Chemie + (If)“, auch am Wortanfang
+    erkannt - ``None``, wenn ein Teil kein Fach ist und der Titel deshalb
+    nicht sagt, was gewählt wird („Kurs A“)."""
+    namen = tuple(namen)
+    if ganz := _nennt(titel, namen, kuerzel):
+        if len(re.split(r"\+|&|,|\bund\b", titel)) == 1 or any(
+                n.casefold() == " ".join(titel.split()).casefold() for n in ganz):
+            return ganz
+    heraus: set[str] = set()
+    for teil in re.split(r"\+|&|,|\bund\b", titel):
+        text = teil.strip(" ()").casefold()
+        treffer = _nennt(text, namen, kuerzel) or {
+            n for n in namen if len(text) > 1 and n.casefold().startswith(text)}
+        if len(treffer) != 1:
+            return None
+        heraus |= treffer
+    return frozenset(heraus)
+
+
 def _isbns(option: Option) -> Isbns:
     return frozenset(buch.isbn for buch in option.buecher)
 
@@ -281,6 +306,29 @@ def _teile(soll: _Soll, bereiche: Sequence[Bereich]) -> list[_Teil]:
                     [n for t in zusammen for n in t.bereiche] + [nummer])
         teile = [teil for teil in teile if teil not in zusammen] + [neu]
     return teile
+
+
+def _alle_auswahlen_benannt(teil: _Teil, eigene: Sequence[Bereich],
+                            bereiche: Sequence[Sequence[Isbns]], soll: _Soll) -> bool:
+    """Ist jede erlaubte Auswahl auch an den Titeln zu erkennen? Ohne Buch in
+    Informatik haben „Bi + Ch + Ph“ und „Bi + Ch + Ph + If“ dieselben Bücher;
+    wählen lässt sich das zweite nur, wenn ein Titel Informatik nennt. Titel,
+    die keine Fächer nennen, zählen nicht dagegen."""
+    namen = frozenset().union(*(b.namen for b in teil.bloecke))
+    titel = [[_alle_genannten(o.titel, namen, soll.kuerzel) for o in b.optionen] for b in eigene]
+    benannt = []
+    for gewaehlt in product(*(zip(t, b, strict=True)
+                              for t, b in zip(titel, bereiche, strict=True))):
+        if any(genannt is None for genannt, _ in gewaehlt):
+            return True
+        benannt.append((frozenset().union(*(g for g, _ in gewaehlt if g)),
+                        frozenset().union(*(isbns for _, isbns in gewaehlt)) & soll.geregelt))
+    fest = soll.grundpaket
+    return all(
+        any(set().union(*(a.namen for a in auswahl)) <= genannt
+            and frozenset().union(*(a.buecher for a in auswahl)) - fest == isbns - fest
+            for genannt, isbns in benannt)
+        for auswahl in product(*(b.auswahlen for b in teil.bloecke if b.optionen)))
 
 
 def _gleichwertig(teil: _Teil, bereiche: Sequence[Sequence[Isbns]], grund: Isbns,
@@ -398,10 +446,13 @@ class _Einordner:
 
     def behalten(self, bereich: Bereich, ziele: Sequence[Isbns]) -> Bereich:
         """Ein Wahlbereich, der passt: nur was ganz fehlt, kommt dazu."""
+        namen_der_regeln = {n for block in self.soll.bloecke for n in block.namen}
         optionen = []
         for option, ziel in zip(bereich.optionen, ziele, strict=True):
-            namen = _nennt(option.titel, {f for b in self.fehlend.values() for f in b.faecher},
-                           self.soll.kuerzel)
+            spaeter = {f for b in self.fehlend.values() for f in b.faecher}
+            alle = spaeter | namen_der_regeln
+            namen = spaeter & (_alle_genannten(option.titel, alle, self.soll.kuerzel)
+                               or _nennt(option.titel, alle, self.soll.kuerzel))
             faecher = {f for isbn in ziel for f in self.soll.faecher.get(isbn, ())}
             zeilen, _ = self.buecher(option.buecher, self.spaetere(faecher | namen, ziel), "hierher")
             optionen.append(replace(option, buecher=zeilen))
@@ -432,17 +483,29 @@ class _Einordner:
     def angepasst(self, bereich: Bereich, block: _Block) -> Bereich:
         """Ein Wahlbereich aus IServ, umgebaut zu dem der Regel."""
         wahlen = dict(enumerate(block.optionen))
-        paare = _zuordnung([[self._naehe(option, wahl) for wahl in wahlen.values()]
+        paare = _zuordnung([[self._naehe(option, wahl, block) for wahl in wahlen.values()]
                             for option in bereich.optionen])
+        titel = [_alle_genannten(o.titel, block.namen, self.soll.kuerzel)
+                 for o in bereich.optionen]
         optionen = []
-        geaendert = len(paare) != len(bereich.optionen) or len(paare) != len(wahlen)
+        geaendert = len(paare) != len(wahlen)
         for i, option in enumerate(bereich.optionen):
             if i not in paare:
+                # „Bi + Ch + Ph + If“ neben „Bi + Ch + Ph“ ist auch richtig.
+                if any(set(a.namen) == titel[i]
+                       and a.buecher - block.kern == _isbns(option) & self.soll.geregelt
+                       for a in block.auswahlen):
+                    optionen.append(option)
+                    continue
+                geaendert = True
                 optionen.append(self.alte_option(option))
                 continue
             wahl = wahlen.pop(paare[i])
             zeilen, anders = self.buecher(
                 option.buecher, self.spaetere(wahl.namen, wahl.buecher), "in diese Option")
+            # Auch der Titel muss sagen, was sich wählen lässt.
+            anders |= titel[i] is not None and not any(
+                wahl.namen <= genannt for genannt in titel if genannt)
             geaendert |= anders
             optionen.append(replace(
                 option, buecher=zeilen, art=AENDERUNG if anders else "",
@@ -452,16 +515,21 @@ class _Einordner:
         return replace(bereich, optionen=tuple(optionen), art=AENDERUNG if geaendert else "",
                        hinweis=f"Weicht von der Wahlregel „{block.name}“ ab" if geaendert else "")
 
-    def _naehe(self, option: Option, wahl: _Wahl) -> float:
-        """Wie gut eine Option aus IServ zu einer des Vorschlags passt, 0 bis 1."""
+    def _naehe(self, option: Option, wahl: _Wahl, block: _Block) -> float:
+        """Wie gut eine Option aus IServ zu einer des Vorschlags passt; 0: gar nicht.
+
+        Ein Titel, der die Auswahl nennt, zählt mehr als gleiche Bücher. Nennt
+        er andere Fächer, passt die Option nicht - nur einer, dem bei denselben
+        Büchern ein Fach fehlt, lässt sich ergänzen."""
         hier = _isbns(option) & self.soll.geregelt
-        genannt = _nennt(option.titel, wahl.namen, self.soll.kuerzel)
-        if not hier and not wahl.buecher:
-            return 1.0 if genannt else 0.5
-        anteil = len(hier & wahl.buecher) / len(hier | wahl.buecher)
-        if anteil >= 0.5:
-            return anteil
-        return 0.5 if genannt == wahl.namen else 0.0
+        alle = hier | wahl.buecher
+        anteil = len(hier & wahl.buecher) / len(alle) if alle else 1.0
+        genannt = _alle_genannten(option.titel, block.namen, self.soll.kuerzel)
+        if genannt is None:
+            return anteil if anteil >= 0.5 else 0.0
+        if wahl.fest <= genannt <= wahl.namen:
+            return 1 + anteil
+        return 0.9 if anteil == 1 and genannt <= wahl.namen else 0.0
 
 
 def _zuordnung(naehe: Sequence[Sequence[float]]) -> dict[int, int]:
@@ -514,7 +582,8 @@ def _eingeordnet(liste: Liste, fehlend: Sequence[Buch], soll: _Soll, *,
         isbns = frozenset().union(*(_isbns(o) for b in eigene for o in b.optionen))
         ergaenzt = _ergaenzt(teil, eigene, ganz_fehlend, soll)
         zu_viele = [block for block in teil.bloecke if block.zu_viele]
-        if _gleichwertig(teil, ergaenzt, grund, soll):
+        if _gleichwertig(teil, ergaenzt, grund, soll) and _alle_auswahlen_benannt(
+                teil, eigene, ergaenzt, soll):
             bereiche.update({n: e.behalten(b, isbns_je_option) for n, b, isbns_je_option
                              in zip(teil.bereiche, eigene, ergaenzt, strict=True)})
         elif zu_viele:
