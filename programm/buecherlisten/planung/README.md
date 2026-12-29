@@ -939,14 +939,15 @@ Liste in IServ zu ändern war (blau hinzufügen, rot entfernen, das Häkchen
 gelb), und nur das Fach war markiert.
 
 - **Spalten** wie bei IServ: Titel, Fach, Verlag, ISBN, Neupreis, Leihgebühr,
-  Leihbar (dazu Rücklagen, wenn es welche gibt). Grundpaket, Wahlbereiche und
-  „Paketansicht“ bleiben, wie IServ sie hat.
+  Leihbar (dazu Rücklagen, wenn es welche gibt). Grundpaket und Wahlbereiche
+  sind die aus IServ, verglichen mit den Wahlregeln („Wahlbereiche aus den
+  Wahlregeln“).
 - **Welche Bücher dastehen:** jedes der IServ-Liste und jedes, das die Datei
   in diesem Jahrgang zeigt (`gezeigte_paare`: auch das genau nach dem Vorjahr
   Ausgemusterte und was erst noch eingeführt wird). Was in der IServ-Liste
-  fehlt, steht vorerst unten unter „Nicht in IServ“. In welche Tabelle
-  (Grundpaket oder ein Wahlbereich) es gehört, soll später die Fächerübersicht
-  entscheiden.
+  fehlt, steht an der Stelle, an die es nach Status und Wahlregeln gehört;
+  unter „Nicht in IServ“ bleibt, was keine hat (Fach ohne Status, kein
+  Vorschlag).
 - **Fach:** alle Fächer der Buchreihe, auch die, die sie nur in anderen
   Jahrgängen führen. Die stehen grau da (`fach-anderswo`: keine Planung, also
   nicht durchgestrichen und auch ohne den Haken der Schrift grau), mit dem
@@ -1483,6 +1484,58 @@ kommen nach der Frage nach Fach und Jahrgang beide Blätter, vorbelegt:
 
 Noch nicht gebaut: Grundpaket und Wahlbereiche je Jahrgang aus den Regeln
 vorschlagen und mit IServ vergleichen (`docs/roadmap.md`).
+
+## Wahlbereiche aus den Wahlregeln
+
+Vorgabe vom 2026-12-29 (`app/wahlbereiche.py`). Die Bücherliste eines
+Jahrgangs wird mit `Fächer` und `Wahlregeln` verglichen; eingetragen wird in
+IServ weiter von Hand.
+
+**Was wohin gehört.** Pflicht kommt ins Grundpaket, jede Wahlregel wird ein
+Wahlbereich. IServ lässt je Wahlbereich genau eine Option wählen, „2 aus Bi,
+Ch, Ph“ wird deshalb zu „Biologie + Chemie“, „Biologie + Physik“ und „Chemie +
+Physik“, und ein Buch steht in jeder Option mit seinem Fach.
+
+- Auswahlen mit denselben Büchern sind eine Option. Was ohne eigenes Buch
+  dazukommen kann, steht in Klammern: 3 bis 4 aus Bi, Ch, Ph, If ohne Buch in
+  If ergibt „Biologie + Chemie + Physik + (Informatik)“ und die drei
+  Optionen mit Informatik.
+- Was in jeder Auswahl steckt, ist keine Wahl und gehört ins Grundpaket.
+  Ebenso die übrigen Bücher eines Fachs, dessen Regel nur ISBNs nennt.
+- Teilen sich zwei Regeln ein Buch, werden sie ein Wahlbereich; in zweien
+  stünde es doppelt.
+
+**Wann ein Vorschlag erscheint.** Verglichen wird, welche Bücher sich
+zusammenstellen lassen. Sind es genau die, die die Regeln erlauben, und keines
+doppelt, bleibt die Liste, wie sie ist, gleich wie sie aufgeteilt ist und
+heißt. Zusammen geprüft wird nur, was über Bücher oder Namen zusammenhängt: ein
+falscher Wahlbereich stört die anderen nicht. Ein Buch, das in der Liste ganz
+fehlt, kommt nur dazu und ist für sich kein Grund für einen Vorschlag.
+
+**Farben**, alles in einer Ansicht, mit dem Haken des IServ-Vergleichs:
+
+| Fall | Farbe |
+|------|-------|
+| Buch steht in der Liste, gehört (auch) hierher | gelb, Strich unten blau |
+| Buch gehört nicht hierher | gelb, Strich unten rot |
+| Buch fehlt ganz in der Liste | blau wie sonst |
+| Wahlbereich oder Option fehlt | Überschrift blau, ohne Strich |
+| Wahlbereich oder Option ist zu viel | Überschrift rot, ohne Strich |
+| darin ändert sich etwas | Überschrift gelb, ohne Strich |
+
+Ohne „Paketansicht“ steht jede Buchreihe einmal da, ohne diese Farben.
+
+**Kein Vorschlag**, die Liste bleibt, wie IServ sie hat:
+
+- mehr als 5 Optionen in einem Wahlbereich: ein Hinweis nennt die
+  individuelle Ausleihe als Möglichkeit;
+- ein Fach ist `Freiwillig`, die Liste aber ein Paket: ein Hinweis sagt es;
+- `Fächer` oder `Wahlregeln` haben einen Fehler: ein Hinweis nennt den ersten;
+- eine individuelle Liste, oder ein Jahrgang ohne Status: ohne Hinweis.
+
+Weicht eine Liste ab, steht in der Jahrgangs-Übersicht „Wahlbereiche prüfen“.
+Für ein Schuljahr, das IServ noch nicht kennt, steht die Einteilung ohne Farben
+da. Die PDFs ändern sich nicht.
 
 ## Aufbau des Pakets
 

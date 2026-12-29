@@ -79,7 +79,7 @@ haben jetzt nur den oben. So bleiben, ausdrücklich entschieden:
 
 Regel und Fälle: `buecherlisten/planung/README.md`, Abschnitt „Markierung“.
 
-## Fächer und Wahlregeln (2026-12-15) — gespeichert und bearbeitbar, Wahlbereiche offen
+## Fächer und Wahlregeln (2026-12-15) — gebaut
 
 Vorgabe Niklas: ein Fachblatt in der Planungsdatei mit allen Fächern, auch
 ohne Buch, ihren Kürzeln, der Fachkonferenzleitung und je Jahrgang, wie das
@@ -128,14 +128,16 @@ Jg. 11 mindestens 3 aus Ch, Bi, Inf, Ph“. Entschieden in drei Runden:
 
 Regeln: `buecherlisten/planung/README.md`, „Fächer und Wahlregeln“.
 
-**Offen (zweiter Schritt):** je Jahrgang aus den Regeln Grundpaket und
-Wahlbereiche vorschlagen (IServ kennt je Wahlbereich nur „genau eine Option“;
-„k aus n“ wird in Kombinationen aufgelöst, gezählt nur Fächer mit Buch im
-Jahrgang) und die Jahrgangsliste in IServ damit vergleichen: Paket oder
-individuell, Pflichtbuch im Wahlbereich, Wahlbuch im Grundpaket, fehlende
-Option. Eingetragen wird in IServ weiter von Hand.
+**Zweiter Schritt (2026-12-29), gebaut:** Die Jahrgangsliste vergleicht
+Grundpaket und Wahlbereiche aus IServ mit den Regeln und zeigt bei
+Abweichungen den Vorschlag in derselben Ansicht; Bücher, die fehlen, stehen an
+ihrer Stelle. Entschieden: gleichwertig heißt genau die erlaubten
+Zusammenstellungen; ein Fach ohne Buch wird zusammengefasst („+ (If)“); über
+5 Optionen nur ein Hinweis auf die individuelle Ausleihe; die PDFs bleiben
+vorerst unverändert. Regeln: `buecherlisten/planung/README.md`, „Wahlbereiche
+aus den Wahlregeln“. Noch nicht an der echten Planungsdatei geprüft.
 
-## Jahrgangslisten: eine Zeile je Buchreihe (2026-12-16) — gebaut, zwei Punkte offen
+## Jahrgangslisten: eine Zeile je Buchreihe (2026-12-16) — gebaut, ein Punkt offen
 
 Die Bücherliste eines Jahrgangs hinterlegt seit 2026-12-15, was an ihr in IServ
 zu ändern ist, statt was ganz neu oder weg ist. Seit 2026-12-16 hat sie eine
@@ -151,11 +153,6 @@ Regeln: `buecherlisten/planung/README.md`, „Die Tabelle der
 Jahrgangs-Ansicht“. Die Hinterlegung nach dem, was an der Liste zu ändern
 ist, hat am 2026-12-18 die Hinterlegung nach der Planung samt Markierung an
 der ganzen Zeile abgelöst (oben).
-
-**Offen (Vorgabe vom 2026-12-16):** Bücher, die in der IServ-Liste fehlen,
-stehen vorerst unten unter „Nicht in IServ“. In welche Tabelle sie gehören
-(Grundpaket oder ein Wahlbereich), soll die Fächerübersicht entscheiden;
-danach werden sie dort eingeordnet.
 
 **Offen (später umsetzen, Vorgabe vom 2026-12-15):** Je Jahrgangsliste steht ein
 Buch höchstens einmal, leihbar oder nicht. Ein Antrag, dessen Annahme zu einem

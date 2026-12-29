@@ -63,6 +63,7 @@ from buecherlisten.planung.farben import (
     FACH,
     JAHRGANG,
     PLANUNG,
+    Jahrgangszeile,
     Markierung,
     entschiedener_stand,
     im_fach,
@@ -216,19 +217,28 @@ class Buch:
 
 @dataclass(frozen=True)
 class Option:
-    """Eine Wahlmöglichkeit innerhalb eines Bereichs, z. B. "Religion"."""
+    """Eine Wahlmöglichkeit innerhalb eines Bereichs, z. B. "Religion".
+
+    ``art`` und ``hinweis`` färben die Überschrift nach den Wahlregeln
+    (``app/wahlbereiche.py``): Einführung, Ausmusterung oder Änderung.
+    """
 
     titel: str
     buecher: tuple[Buch, ...]
+    art: str = ""
+    hinweis: str = ""
 
 
 @dataclass(frozen=True)
 class Bereich:
-    """Grundpaket oder Wahlbereich einer Jahrgangsliste."""
+    """Grundpaket oder Wahlbereich einer Jahrgangsliste; ``art`` und
+    ``hinweis`` wie bei :class:`Option`."""
 
     titel: str
     grundpaket: bool
     optionen: tuple[Option, ...]
+    art: str = ""
+    hinweis: str = ""
 
 
 @dataclass(frozen=True)
@@ -265,6 +275,17 @@ class Liste:
         bereiche = ((self.grundpaket,) if self.grundpaket else ()) + self.wahlbereiche
         return tuple(buch for bereich in bereiche for option in bereich.optionen
                      for buch in option.buecher)
+
+    @property
+    def gesamtbuecher(self) -> tuple[Buch, ...]:
+        """Jede Buchreihe einmal, für die Ansicht in einer Tabelle: dort gibt es
+        keine Stelle, an der ein Buch falsch stünde."""
+        je_isbn: dict[str, Buch] = {}
+        for buch in self.alle_buecher:
+            if isinstance(buch.farben, Jahrgangszeile) and buch.farben.stelle:
+                buch = replace(buch, farben=replace(buch.farben, stelle="", stelle_hinweis=""))
+            je_isbn.setdefault(buch.isbn, buch)
+        return tuple(je_isbn.values())
 
 
 @dataclass(frozen=True)

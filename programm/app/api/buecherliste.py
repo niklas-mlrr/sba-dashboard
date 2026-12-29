@@ -94,6 +94,7 @@ from ..planungsansicht import leerer_kontext, planungskontext
 from ..planungsdruck import fach_tabellen, verlag_tabellen
 from ..schuljahr import Auswahl, Schuljahr, kurzname
 from ..sitzung import Abgelaufen, NichtAngemeldet
+from ..wahlbereiche import ordne_ein
 from ..zustand import zustand
 from .gemeinsam import aktuelle_einstellungen, vorlagen
 
@@ -828,6 +829,11 @@ def uebersicht(request: Request, ansicht: str) -> Response:
         "anlegen": None if stand else _anlegen(request, daten.kennung, daten.schuljahr,
                                                daten.in_iserv),
         "listen": listen,
+        # Jahrgänge, deren Liste anders wählen lässt als die Wahlregeln.
+        "wahlbereiche_pruefen": {
+            liste.jahrgang for liste in listen
+            if ordne_ein(vergleich, *liste_aus_datei(vergleich, liste)).abweichend}
+        if ansicht == "jahrgang" and vergleich else set(),
         "gruppen": gruppen,
         "druck_gruppen": druck_gruppen,
         "druck_quellen": druck_quellen,
@@ -879,12 +885,17 @@ def gruppe(request: Request, ansicht: str, name: str) -> Response:
             return _hinweis(request, "Nicht gefunden",
                             f"Für Jahrgang „{name}“ gibt es keine Bücherliste.", 404)
         fehlend: tuple = ()
+        hinweise: tuple[str, ...] = ()
         if vergleich is not None:
             liste, fehlend = liste_aus_datei(vergleich, liste)
             if daten.in_iserv:
                 fehlend = _mit_inventar(request, fehlend)
+            einordnung = ordne_ein(vergleich, liste, fehlend)
+            liste, fehlend = einordnung.liste, einordnung.rest
+            hinweise = einordnung.hinweise
         return _seite(request, "buecherliste_gruppe.html", {
             **werte, "titel": liste.titel, "liste": liste, "fehlend": fehlend,
+            "listenhinweise": hinweise,
         })
     iserv_gruppen = gruppierung(daten)
     gruppen = aus_datei(vergleich) if vergleich and aus_datei else iserv_gruppen

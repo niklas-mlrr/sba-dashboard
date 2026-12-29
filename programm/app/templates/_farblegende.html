@@ -71,6 +71,9 @@
         <div><span class="markierung markierung-einfuehrung markierung-oben">Jahrgang in Buchreihe ergänzen</span></div>
         <div class="legendenzeile"><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">Sport</span></span> Fach in Buchreihe ergänzen</div>
         <div><span class="markierung markierung-einfuehrung">Buchreihe in Bücherliste eintragen</span></div>
+        {#- Einteilung nach den Wahlregeln (app/wahlbereiche.py): das Buch steht
+            in der Liste, nur an anderer Stelle. -#}
+        <div><span class="markierung markierung-stelle-einfuehrung">Buchreihe gehört hierher</span></div>
         {% else %}
         <div><span class="markierung markierung-einfuehrung markierung-oben">Buchreihe anlegen</span></div>
         <div class="legendenzeile"><span class="muster"><span class="markierung markierung-einfuehrung markierung-oben">{{ probe }}</span></span> in Buchreihe ergänzen</div>
@@ -84,6 +87,8 @@
         {% if ansicht == "jahrgang" %}
         {#- Gelb mit Strich unten - „leihbar“ gehört der Bücherliste. -#}
         <div class="legendenzeile"><span class="muster"><span class="markierung markierung-aenderung"><input type="checkbox" class="nur-lesen" tabindex="-1" aria-hidden="true" checked></span></span> „leihbar“ umstellen</div>
+        <div><span class="markierung markierung-stelle-ausmusterung">Buchreihe gehört nicht hierher</span></div>
+        <div>Wahlbereich <span class="markierung markierung-einfuehrung markierung-ohne-strich">fehlt</span> <span class="markierung markierung-aenderung markierung-ohne-strich">ändern</span> <span class="markierung markierung-ausmusterung markierung-ohne-strich">entfernen</span></div>
         <div><span class="markierung markierung-ausmusterung markierung-oben">nur in IServ</span></div>
         <div class="legendenzeile"><span class="muster"><span class="markierung markierung-ausmusterung markierung-oben">Sport</span></span> Fach aus Buchreihe entfernen</div>
         {#- Oben und unten, wenn die Buchreihe ganz geht, nur unten, wenn noch

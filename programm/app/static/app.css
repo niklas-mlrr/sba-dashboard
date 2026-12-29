@@ -752,6 +752,14 @@ td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
 :is(.markierung-oben, .markierung-oben-unten).markierung-dazu-aenderung {
   --m-oben: inset 0 4px 0 var(--m-strich);
 }
+/* Jahrgangsliste, Einteilung nach den Wahlregeln: ein Buch, das in der Liste
+   steht, nur nicht an dieser Stelle, ist gelb; der Strich unten sagt, ob es
+   hierher gehört (blau) oder nicht (rot). Überschriften von Wahlbereichen und
+   Optionen haben keinen Strich. */
+.markierung-stelle-einfuehrung { background: var(--aenderung-grund); --m-strich: var(--einfuehrung-strich); }
+.markierung-stelle-ausmusterung { background: var(--aenderung-grund); --m-strich: var(--ausmusterung-strich); }
+.markierung-ohne-strich { --m-unten: 0 0 transparent; }
+.iserv-h3 > .markierung, .iserv-h4 > .markierung { white-space: normal; }
 .markierung:is([title], [data-tooltip]), span:is([title], [data-tooltip]) > .markierung { cursor: help; }
 /* So spezifisch wie ".iserv-tabelle > tbody > tr > td" oben, das den Grund
    sonst auf transparent setzt. */
@@ -811,7 +819,7 @@ tr.strich.strich-gelb > td:first-child::after { left: 6px; }
    kein gelber Strich, ohne ``zeigt-planung`` keine Schriftfarbe, kein
    Durchstreichen, kein Grau für „gilt nicht“ und kein Strich der Planung,
    ohne ``zeigt-buchreihe`` keine Hinterlegung. Die Tooltips bleiben. */
-body.farbschalter:not(.iserv-vergleich) .fach-tabelle .markierung { padding: 0; background: none; box-shadow: none; }
+body.farbschalter:not(.iserv-vergleich) :is(.fach-tabelle, .iserv-h3, .iserv-h4) .markierung { padding: 0; background: none; box-shadow: none; }
 body.farbschalter:not(.iserv-vergleich) .fach-tabelle tr.strich-gelb > td:first-child::after { content: none; }
 body.farbschalter:not(.iserv-vergleich) .iserv-tabelle.fach-tabelle > tbody > tr.strich.strich-gelb > td:first-child { padding-left: 8px; }
 body.farbschalter:not(.zeigt-planung) .fach-tabelle :is(.schrift-einfuehrung, .schrift-ausmusterung, .schrift-einfuehrung-spaeter, .schrift-ausmusterung-spaeter, .schrift-grau, .gilt-nicht) {

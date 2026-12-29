@@ -615,11 +615,15 @@
   ``f.markiert_hinweis``). Nennt IServ den Wert anders (``bisher``), ist der
   Strich oben gelb - steht dort schon einer, ein zweiter darüber; ohne
   Markierung der Zeile ist das Feld gelb mit Strich oben, wie in der
-  Fach-Ansicht.
+  Fach-Ansicht. Steht das Buch in der Liste, nur an anderer Stelle
+  (``f.stelle``), ist das Feld gelb und der Strich unten blau (gehört hierher)
+  oder rot (gehört nicht hierher).
 #}
 {% macro jahrgangfeld(f, inhalt, bisher=none) -%}
 {%- if f.markiert -%}
 <span class="markierung markierung-{{ f.markiert }}{{ ' markierung-' ~ f.markiert_striche if f.markiert_striche }}{{ ' markierung-dazu-aenderung' if bisher }}" title="{{ f.markiert_hinweis }}{{ '\n' ~ bisher if bisher }}">{{ inhalt }}</span>
+{%- elif f.stelle -%}
+<span class="markierung markierung-stelle-{{ f.stelle }}{{ ' markierung-dazu-aenderung' if bisher }}" title="{{ f.stelle_hinweis }}{{ '\n' ~ bisher if bisher }}">{{ inhalt }}</span>
 {%- elif bisher -%}
 <span class="markierung markierung-aenderung markierung-oben" title="{{ bisher }}">{{ inhalt }}</span>
 {%- else %}{{ inhalt }}{% endif -%}
@@ -658,8 +662,20 @@
 {%- if wert is not none -%}{{ "%.2f"|format(wert)|replace(".", ",") }}&nbsp;€{%- endif -%}
 {%- endmacro %}
 
+{#
+  Der Titel eines Wahlbereichs oder einer Option (``teil``): blau, wenn er in
+  IServ fehlt, rot, wenn ihn keine Wahlregel braucht, gelb, wenn sich darin
+  etwas ändert - ohne Strich (app/wahlbereiche.py).
+#}
+{% macro bereichstitel(teil) -%}
+{%- if teil.art %}<span class="markierung markierung-{{ teil.art }} markierung-ohne-strich" title="{{ teil.hinweis }}">{{ teil.titel }}</span>
+{%- else %}{{ teil.titel }}{% endif -%}
+{%- endmacro %}
+
 {% block inhalt %}
 {% if liste %}
+  {% for text in listenhinweise | default([]) %}<p class="hinweis warnung">{{ text }}</p>
+  {% endfor %}
   <div id="paketteile">
   {% if liste.grundpaket %}
   <h2 class="iserv-h2">Grundpaket</h2>
@@ -668,16 +684,17 @@
   {% if liste.wahlbereiche %}
   <h2 class="iserv-h2">Wahlbereiche</h2>
   {% for bereich in liste.wahlbereiche %}
-  <h3 class="iserv-h3">{{ bereich.titel }}</h3>
+  <h3 class="iserv-h3">{{ bereichstitel(bereich) }}</h3>
   {% for option in bereich.optionen %}
-  <h4 class="iserv-h4">{{ option.titel }}</h4>
+  <h4 class="iserv-h4">{{ bereichstitel(option) }}
+    {%- if option.art == "aenderung" and option.hinweis != "Vorschlag: " ~ option.titel %} <span class="klein grau">{{ option.hinweis }}</span>{% endif %}</h4>
   {{ buchtabelle(option.buecher, false) }}
   {% endfor %}
   {% endfor %}
   {% endif %}
   </div>
   {% if liste.paket %}
-  <div id="gesamtansicht" hidden>{{ buchtabelle(liste.alle_buecher, false, true) }}</div>
+  <div id="gesamtansicht" hidden>{{ buchtabelle(liste.gesamtbuecher, false, true) }}</div>
   {% endif %}
   {% if fehlend %}
   {# Laut Datei in diesem Jahrgang, in der IServ-Liste aber nicht. Gibt es

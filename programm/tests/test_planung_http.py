@@ -3532,3 +3532,66 @@ def test_faecher_bearbeiten_aendert_die_jahrgangsspalten(
         "faecher": [], "regeln": []})
     assert antwort.status_code == 400
     assert antwort.json()["fehler"] == "Jahrgang 5 steht zweimal da."
+
+
+# ── Wahlbereiche aus den Wahlregeln ──────────────────────────────────────────
+
+
+def _als_paket(monkeypatch: pytest.MonkeyPatch, abschnitte: list[tuple[str, dict[str, list[str]]]],
+               ) -> None:
+    """Der Fake führt Jahrgang 5 als Paketliste mit diesen Abschnitten (Titel → ISBNs)."""
+    liste, kopf = _Schuljahre.get_booklist, _Schuljahre.get_booklists
+
+    def get_booklist(self: _Schuljahre, schoolyear_id: str, booklist_id: int) -> dict:
+        roh = liste(self, schoolyear_id, booklist_id)
+        if (schoolyear_id, booklist_id) != ("2026/2027", 105):
+            return roh
+        items = {i["series"]: i for i in roh["sections"][0]["options"][0]["items"]}
+        return {"sections": [
+            {"title": titel, "position": n, "options": [
+                {"title": name, "items": [items[isbn] for isbn in isbns]}
+                for name, isbns in optionen.items()]}
+            for n, (titel, optionen) in enumerate(abschnitte)]}
+
+    monkeypatch.setattr(_Schuljahre, "get_booklist", get_booklist)
+    monkeypatch.setattr(_Schuljahre, "get_booklists", lambda self, jahr: [
+        {**k, "package": k["grade"] == 5, "title": f"Jahrgang {k['grade']}"}
+        for k in kopf(self, jahr)])
+
+
+def test_die_jahrgangsliste_schlaegt_wahlbereiche_vor(
+    seiten: TestClient, abgeglichen: dict, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Vorgabe vom 2026-12-29: das Wahlbuch steht im Grundpaket, der
+    Wahlbereich der Regel fehlt in IServ."""
+    antwort = _faecher_speichern(seiten, abgeglichen["mtime"], [
+        {"fach": "Deutsch", "kuerzel": "De", "status": {"5": "Pflicht"}},
+        {"fach": "Latein", "kuerzel": "La", "status": {"5": "Wahlpflicht"}},
+        {"fach": "Französisch", "kuerzel": "Fr", "status": {"5": "Wahlpflicht"}},
+    ], [{"name": "2. Fremdsprache", "jahrgaenge": "5", "optionen": "La, Fr",
+         "mindestens": 1, "hoechstens": 1}])
+    assert antwort.status_code == 200, antwort.text
+    _als_paket(monkeypatch, [("default", {"default": [DEUTSCH, KAUF]})])
+    seite = seiten.get("/buecherliste/jahrgang/5").text
+    teile = seite.split('id="paketteile"')[1].split('id="gesamtansicht"')
+    grund, wahl = teile[0].split("Wahlbereiche</h2>")
+    assert ('<span class="markierung markierung-stelle-ausmusterung" title="Buchreihe gehört '
+            'nicht ins Grundpaket">Wörterbuch Latein</span>') in _zeile_von(grund, KAUF)
+    assert "markierung" not in _zeile_von(grund, DEUTSCH)
+    blau = 'class="markierung markierung-einfuehrung markierung-ohne-strich" title='
+    assert f'{blau}"Wahlbereich fehlt in IServ">2. Fremdsprache</span></h3>' in wahl
+    assert f'{blau}"Option fehlt in IServ">Französisch</span></h4>' in wahl
+    assert ('<span class="markierung markierung-stelle-einfuehrung" title="Buchreihe gehört '
+            'in die Option „Latein“">Wörterbuch Latein</span>') in _zeile_von(wahl, KAUF)
+    # In einer Tabelle steht das Buch einmal, ohne Stelle.
+    gesamt = teile[1].split("</table>")[0]
+    assert gesamt.count(f'<tr data-isbn="{KAUF}"') == 1 and "markierung-stelle" not in gesamt
+    assert "Wahlbereiche prüfen" in seiten.get("/buecherliste/jahrgang").text
+
+    # Richtig eingeteilt, nur anders benannt: kein Vorschlag.
+    richtig = [("default", {"default": [DEUTSCH]}), ("Sprachen", {"L": [KAUF], "F": []})]
+    monkeypatch.undo()
+    _als_paket(monkeypatch, richtig)
+    seite = seiten.get("/buecherliste/jahrgang/5").text.split('id="paketteile"')[1]
+    assert "Sprachen</h3>" in seite and "markierung-stelle" not in seite
+    assert "Wahlbereiche prüfen" not in seiten.get("/buecherliste/jahrgang").text

@@ -1070,7 +1070,10 @@ class Jahrgangszeile(Markierung):
     ``leihbar_auf``: nur „leihbar“ ist umzustellen, auf diesen Wert der Datei
     - dann ist das Häkchen gelb markiert (``leihbar_hinweis``). ``zusaetze``
     sind die Jahreszahlen hinter dem Titel; bei zwei Leihbar-Teilen stehen sie
-    dort.
+    dort. ``stelle``: das Buch steht in der Liste, gehört nach den Wahlregeln
+    aber (auch) hierher (``einfuehrung``) oder nicht hierher
+    (``ausmusterung``) - jedes Feld gelb, der Strich unten blau oder rot
+    (``stelle_hinweis``, gesetzt von ``app/wahlbereiche.py``).
     """
 
     aufgabe: str = ""
@@ -1085,6 +1088,8 @@ class Jahrgangszeile(Markierung):
     zusaetze: tuple[Zusatzgruppe, ...] = ()
     leihbar_auf: bool | None = None
     leihbar_hinweis: str = ""
+    stelle: str = ""
+    stelle_hinweis: str = ""
 
     @property
     def faecher_hier(self) -> tuple[Wert, ...]:
@@ -1121,8 +1126,8 @@ class Jahrgangszeile(Markierung):
     @property
     def strich_klassen(self) -> tuple[str, ...]:
         """Wie :attr:`Markierung.strich_klassen`; gelb ist auch ein Häkchen,
-        das in IServ umzustellen ist."""
-        gelb = self.felder_anders or self.leihbar_auf is not None
+        das in IServ umzustellen ist, und ein Buch an falscher Stelle."""
+        gelb = self.felder_anders or self.leihbar_auf is not None or bool(self.stelle)
         return (("strich",) if self.strich_planung else ()) + (("strich-gelb",) if gelb else ())
 
     @property
