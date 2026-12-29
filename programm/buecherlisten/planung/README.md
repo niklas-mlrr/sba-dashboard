@@ -543,11 +543,17 @@ nicht mehr.
 ### Zusatz hinter dem Jahrgang
 
 Je Eintrag (Fach, Jahrgang, leihbar) und Planungszeile die zeitlich nächsten
-Ereignisse, in dieser Reihenfolge: Ausmusterung nach dem Vorjahr (nur offen
-oder abgelehnt), Einführung zu diesem Schuljahr (nur offen oder abgelehnt),
-Ausmusterung nach diesem Schuljahr, Einführung zum nächsten, Ausmusterung
-nach dem nächsten, … Früheres zählt nie; eine Zeile ohne Einführung gilt als
-längst eingeführt.
+Ereignisse, in dieser Reihenfolge: Ausmusterung nach dem Vorjahr (nur offen),
+Einführung zu diesem Schuljahr (nur offen), Ausmusterung nach diesem Schuljahr, Einführung zum nächsten, Ausmusterung
+nach dem nächsten, … **Ein abgelehnter Antrag zählt immer**, gleich zu welchem
+Schuljahr (Vorgabe vom 2026-12-29; in den PDFs nur ab den beiden ersten).
+Sonst zählt Früheres nie: ein alter Eintrag ohne Entscheidung gilt als
+vollzogen. Eine Zeile ohne Einführung gilt als längst eingeführt.
+
+Der Zusatz ist **schwarz**, samt Klammern und gleich welche Schrift Jahrgang
+oder Zeile haben (`jahreszusatz`). Nur das Jahr eines abgelehnten Antrags ist
+samt „ab“, „bis“ oder „von“ grau und durchgestrichen (`Teil.farbe`; Vorgabe
+vom 2026-12-29).
 
 | Ereignisse | Zusatz |
 |------------|--------|
@@ -592,11 +598,8 @@ genehmigten Ereignissen, je Eintrag (also je leihbar bzw. nicht leihbar):
 | Einführung zu diesem Schuljahr | blau |
 | Einführung zu einem späteren Schuljahr | blau, mit Grau gemischt |
 
-Durchgestrichen sind nur abgelehnte Einführungen (Vorgabe vom 2026-12-24). Dieselben
-Farben haben die Jahreszahlen samt „ab“, „bis“ und „von“ (`Teil.farbe`), das
-Jahr einer abgelehnten Einführung ist grau und durchgestrichen - in jeder
-Bücherliste. Das Jahr einer abgelehnten Ausmusterung bleibt ungefärbt: das
-Buch läuft weiter wie jedes andere.
+Durchgestrichen ist nur Abgelehntes. Die Jahreszahlen dahinter haben diese
+Farben nicht („Zusatz hinter dem Jahrgang“).
 
 Trifft mehreres zu, färbt das zeitlich nächste Ereignis, bis IServ es
 umgesetzt hat - dann das nächste (Entscheidung 2026-11-05). Umgesetzt ist
@@ -1006,7 +1009,8 @@ gelb), und nur das Fach war markiert.
   eine Teilzeile, und die Jahreszahlen stehen dahinter. Pro Schuljahr ist eine
   Buchreihe in einem Jahrgang entweder leihbar oder nicht (das regeln die
   Anträge). Haben die Fächer verschiedene Jahreszahlen, steht vor jeder Gruppe
-  ihr Fach. Die Jahre haben die Farbe ihres Ereignisses; blass ist nur das
+  ihr Fach. Sie sind schwarz, Abgelehntes grau und
+  durchgestrichen; blass ist nur das
   Häkchen einer Teilzeile, die im ausgewählten Schuljahr nicht gilt.
 - **Strich vorn:** die Schriftfarben der Zeile und der Fächer dieses
   Jahrgangs, Grau für eine abgelehnte Einführung; gelb daneben, wenn ein Feld

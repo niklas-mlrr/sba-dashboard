@@ -6,11 +6,12 @@ Eintrags (Fach, Jahrgang, „leihbar“) legt ihre Ereignisse auf eine Zeitachse
 gemessen am ausgewählten Schuljahr SJ (ESJ: Einführung zum Schuljahr, ASJ:
 Ausmusterung nach dem Schuljahr):
 
-    Ausmusterung nach SJ-1 (nur offen oder abgelehnt), Einführung zu SJ (nur
-    offen oder abgelehnt), Ausmusterung nach SJ, Einführung zu SJ+1,
-    Ausmusterung nach SJ+1, …
+    Ausmusterung nach SJ-1 (nur offen), Einführung zu SJ (nur offen),
+    Ausmusterung nach SJ, Einführung zu SJ+1, Ausmusterung nach SJ+1, …
 
-Früheres zählt nie. Aus den Ereignissen, die bleiben, der Reihe nach:
+Ein abgelehnter Antrag zählt immer, gleich zu welchem Schuljahr; sonst zählt
+Früheres nie - ein alter Eintrag ohne Entscheidung gilt als vollzogen. Aus den
+Ereignissen, die bleiben, der Reihe nach:
 
 ==========================================================  ======================
 Ereignisse                                                  Zusatz
@@ -46,9 +47,7 @@ from .modelle import (
     schuljahr_zahl,
 )
 
-# Anhang an eine Farbe, deren Ereignis erst nach dem ausgewählten Schuljahr wirkt.
-SPAETER = "-spaeter"
-# Die Farbe einer abgelehnten Einführung.
+# Die Farbe eines abgelehnten Antrags (dazu durchgestrichen).
 GRAU = "grau"
 
 
@@ -66,10 +65,8 @@ class Teil:
     „am …“ und „durch …“, soweit bekannt. Ein offener Antrag hat keinen - sein
     Kasten sagt schon alles, Datum und Signatur gibt es nicht.
 
-    ``farbe`` ist die Schriftfarbe des Jahrs und seines Worts davor: die Art,
-    mit :data:`SPAETER`, wenn das Ereignis erst später wirkt, ``grau`` bei
-    einer abgelehnten Einführung - leer bei Trennzeichen und einer abgelehnten
-    Ausmusterung.
+    ``farbe`` ist die Schriftfarbe des Jahrs und seines Worts davor: ``grau``
+    bei einem abgelehnten Antrag, sonst leer (schwarz).
     """
 
     text: str
@@ -115,50 +112,47 @@ def entscheidungs_hinweis(zeile: Planungszeile, art: str) -> str:
     return "\n".join(zeilen)
 
 
-def _farbe(zeile: Planungszeile, art: str, jetzt: int) -> str:
-    """Aktuell sind eine Einführung zu diesem Schuljahr und eine Ausmusterung
-    nach dem Vorjahr; alles danach wirkt später."""
-    if zeile.antrag(art).status == ANTRAG_ABGELEHNT:
-        # Ohne die Ausmusterung läuft das Buch weiter wie jedes andere.
-        return GRAU if art == ART_EINFUEHRUNG else ""
-    if art == ART_EINFUEHRUNG:
-        return art + (SPAETER if (zeile.beginn or 0) > jetzt else "")
-    return art + (SPAETER if (zeile.ende or 0) >= jetzt else "")
-
-
-def _jahr_teil(zeile: Planungszeile, art: str, entscheidbar: tuple[str, ...], jetzt: int) -> Teil:
+def _jahr_teil(zeile: Planungszeile, art: str, entscheidbar: tuple[str, ...]) -> Teil:
     """Das Jahr der Einführung bzw. Ausmusterung der Zeile, mit Kasten, wenn nötig."""
     status = zeile.antrag(art).status
-    kasten = status if art in entscheidbar and status != ANTRAG_GENEHMIGT else ""
+    abgelehnt = status == ANTRAG_ABGELEHNT
+    kasten = status if abgelehnt or (art in entscheidbar and status != ANTRAG_GENEHMIGT) else ""
     return Teil(zeile.schuljahr_des_antrags(art), art=art, antrag=kasten,
-                hinweis=entscheidungs_hinweis(zeile, art), farbe=_farbe(zeile, art, jetzt))
+                hinweis=entscheidungs_hinweis(zeile, art), farbe=GRAU if abgelehnt else "")
 
 
-def zusatz_der_zeile(zeile: Planungszeile, schuljahr: str) -> Zusatzzeile | None:
-    """Das Ergebnis dieser Zeile - ``None``, wenn kein Ereignis bleibt (Modulkopf)."""
+def zusatz_der_zeile(zeile: Planungszeile, schuljahr: str, *,
+                     fruehere_ablehnungen: bool = True) -> Zusatzzeile | None:
+    """Das Ergebnis dieser Zeile - ``None``, wenn kein Ereignis bleibt (Modulkopf).
+
+    ``fruehere_ablehnungen=False`` lässt Abgelehntes weg, über das zum
+    Schuljahr nicht mehr zu entscheiden wäre (für die PDFs)."""
     jetzt = _jahr(schuljahr)
     if jetzt is None:
         return None
     esj, asj = zeile.beginn, zeile.ende
     entscheidbar = zu_entscheidende_antraege(zeile, schuljahr)
 
-    def offen(art: str) -> bool:
-        """Ist über den Antrag zu entscheiden, und ist er nicht genehmigt?"""
-        return art in entscheidbar and zeile.antrag(art).status != ANTRAG_GENEHMIGT
+    def steht_aus(art: str) -> bool:
+        """Steht er da, obwohl er nichts Künftiges ist: offen oder abgelehnt?"""
+        status = zeile.antrag(art).status
+        if art in entscheidbar:
+            return status != ANTRAG_GENEHMIGT
+        return fruehere_ablehnungen and status == ANTRAG_ABGELEHNT
 
     # Die Zeitachse: eine Einführung zu einem Schuljahr (2·Jahr) kommt vor der
     # Ausmusterung nach demselben (2·Jahr+1).
     ereignisse: list[tuple[int, str]] = []
-    if esj is not None and (esj > jetzt or (esj == jetzt and offen(ART_EINFUEHRUNG))):
+    if esj is not None and (esj > jetzt or steht_aus(ART_EINFUEHRUNG)):
         ereignisse.append((2 * esj, ART_EINFUEHRUNG))
-    if asj is not None and (asj >= jetzt or (asj == jetzt - 1 and offen(ART_AUSMUSTERUNG))):
+    if asj is not None and (asj >= jetzt or steht_aus(ART_AUSMUSTERUNG)):
         ereignisse.append((2 * asj + 1, ART_AUSMUSTERUNG))
     folge = [art for _, art in sorted(ereignisse)]
     if not folge:
         return None
 
     def jahr(art: str) -> Teil:
-        return _jahr_teil(zeile, art, entscheidbar, jetzt)
+        return _jahr_teil(zeile, art, entscheidbar)
 
     def mit_wort(wort: str, art: str) -> list[Teil]:
         """Das Jahr und das Wort davor, in einer Farbe."""
@@ -180,7 +174,9 @@ def zusatz_der_zeile(zeile: Planungszeile, schuljahr: str) -> Zusatzzeile | None
     return Zusatzzeile(tuple(teile))
 
 
-def zusatz_je_zeile(zeilen: tuple[Planungszeile, ...], schuljahr: str) -> tuple[Zusatzzeile, ...]:
+def zusatz_je_zeile(zeilen: tuple[Planungszeile, ...], schuljahr: str, *,
+                    fruehere_ablehnungen: bool = True) -> tuple[Zusatzzeile, ...]:
     """Die Ergebnisse der ``zeilen`` in ihrer Reihenfolge - ohne die ohne Ergebnis."""
-    ergebnisse = (zusatz_der_zeile(zeile, schuljahr) for zeile in zeilen)
+    ergebnisse = (zusatz_der_zeile(zeile, schuljahr, fruehere_ablehnungen=fruehere_ablehnungen)
+                  for zeile in zeilen)
     return tuple(ergebnis for ergebnis in ergebnisse if ergebnis is not None)

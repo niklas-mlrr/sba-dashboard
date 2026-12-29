@@ -102,14 +102,16 @@ from .modelle import (
     zeitfolge,
 )
 from .vergleich import NUR_EXCEL, NUR_ISERV, Abweichung, Eintrag, aktive_eintraege
-from .zusatz import GRAU, SPAETER, Zusatzzeile, zusatz_der_zeile, zusatz_je_zeile
+from .zusatz import GRAU, Zusatzzeile, zusatz_der_zeile, zusatz_je_zeile
 
+# Anhang an eine Farbe, deren Ereignis erst nach dem ausgewählten Schuljahr wirkt.
+SPAETER = "-spaeter"
 AUSMUSTERUNG = "ausmusterung"
 AENDERUNG = "aenderung"
 EINFUEHRUNG = "einfuehrung"
 # Ein abgelehnter Antrag (``zusatz.GRAU``): die Jahreszahl ist grau, der Strich
-# vorn auch, und hängt das Buch nur an abgelehnten Einführungen, ist die Zeile
-# grau hinterlegt. ``zusatz.SPAETER``: was erst nach dem Schuljahr wirkt.
+# vorn auch (nur bei einer Einführung), und hängt das Buch nur an abgelehnten
+# Einführungen, ist die Zeile grau hinterlegt.
 REIHENFOLGE: tuple[str, ...] = (AUSMUSTERUNG, AENDERUNG, EINFUEHRUNG)
 
 # Was IServ zu einem Wert sagt.
@@ -238,10 +240,10 @@ class Wert:
     def lesefarben(self) -> tuple[str, ...]:
         """Die Schriftfarben des Werts in Lesefolge, jede einmal: erst die
         Jahrgangszahl (grau, wenn es das Buch hier nur wegen abgelehnter
-        Einführungen gäbe), dann jede abgelehnte Jahreszahl des Zusatzes (grau)."""
+        Einführungen gäbe), dann das Jahr jeder abgelehnten Einführung (grau)."""
         farben = [self.farbe] if self.farbe else []
         farben += [GRAU for zeile in self.zusaetze for teil in zeile.teile
-                   if teil.farbe == GRAU]
+                   if teil.farbe == GRAU and teil.art == ART_EINFUEHRUNG]
         return tuple(dict.fromkeys(farben))
 
 
@@ -1107,7 +1109,7 @@ class Jahrgangszeile(Markierung):
         farben = [farbe for wert in (self.liste, *self.faecher_hier) for farbe in wert.lesefarben]
         gruppen = self.zusaetze + tuple(g for teil in self.leihbarteile for g in teil.zusaetze)
         if any(teil.abgelehnt for teil in self.leihbarteile) or any(
-                teil.farbe == GRAU
+                teil.farbe == GRAU and teil.art == ART_EINFUEHRUNG
                 for gruppe in gruppen for zahlen in gruppe.zeilen for teil in zahlen.zeile.teile):
             farben.append(GRAU)
         return tuple(dict.fromkeys(farben))

@@ -281,7 +281,9 @@ Fachs, Rücklagen bleiben auch in der Jahrgangsliste ungefärbt. Ein Fach ist
 rot, wenn für jeden seiner Jahrgänge eine Ausmusterung geplant ist; die letzte
 entscheidet, ob mit Grau gemischt. Der Hintergrund ist blau, wenn es die
 Buchreihe im vorigen Schuljahr noch nicht gab; gab es sie, richtet er sich nach
-dem Endstand (am Ende weg: rot) statt nach dem nächsten Ereignis.
+dem Endstand (am Ende weg: rot) statt nach dem nächsten Ereignis. Jahreszahlen
+sind samt Klammern schwarz, abgelehnte grau und durchgestrichen und immer zu
+sehen, auch die früherer Schuljahre.
 
 ## Fach hinzufügen (2026-12-05) — gebaut
 

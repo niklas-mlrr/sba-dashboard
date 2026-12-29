@@ -536,14 +536,14 @@ def test_die_jahrgang_spalte_zeigt_einfuehrung_und_ausmusterung(
     zeile = _zeile_von(text, TERRA)
     # Der Tooltip hängt an der Zahl, nicht am Zusatz (Entscheidung 2026-11-04).
     assert ('<span class="schrift-ausmusterung">5</span></span> '
-            '(<span class="zusatzzeile"><span class="schrift-ausmusterung">bis ') in zeile
+            '<span class="jahreszusatz">(<span class="zusatzzeile">bis ') in zeile
     assert ('<span title="Ausmusterung der Buchreihe in Jahrgang 6 nach 2029/2030 beantragt">'
-            '<span class="schrift-ausmusterung-spaeter">6</span></span> (<span class="zusatzzeile">'
-            '<span class="schrift-ausmusterung-spaeter">bis ') \
+            '<span class="schrift-ausmusterung-spaeter">6</span></span> <span class="jahreszusatz">('
+            '<span class="zusatzzeile">bis ') \
         in zeile
     assert ('<span title="Einführung der Buchreihe in Jahrgang 7 für 2028/2029 beantragt">'
-            '<span class="schrift-einfuehrung-spaeter">7</span></span> (<span class="zusatzzeile">'
-            '<span class="schrift-einfuehrung-spaeter">ab ') \
+            '<span class="schrift-einfuehrung-spaeter">7</span></span> <span class="jahreszusatz">('
+            '<span class="zusatzzeile">ab ') \
         in zeile
     assert ('class="aufklappbar strich" style="--strich: linear-gradient('
             'var(--ausmusterung-strich) 0% 33.333%, '
@@ -1623,9 +1623,9 @@ def test_leihbar_umschalten_teilt_die_zeile(seiten: TestClient, abgeglichen: dic
     assert [(klasse, leihbar) for klasse, leihbar, _ in haekchen] == [
         (" ganz-ausmusterung gilt-nicht mit-antrag", "0"), (" ganz-einfuehrung mit-antrag", "1")]
     # Blass ist nur das Häkchen; die Jahre haben die Farbe ihres Ereignisses.
-    assert '<span class="schrift-ausmusterung">bis </span>' in haekchen[0][2]
-    assert '<span class="schrift-einfuehrung">ab </span>' in haekchen[1][2]
-    assert '<td data-wert="1" class="teilzeilen">' in jahrgang
+    assert '<span class="zusatzzeile">bis ' in haekchen[0][2]
+    assert '<span class="zusatzzeile">ab ' in haekchen[1][2]
+    assert '<td data-wert="1" class="teilzeilen mit-jahren">' in jahrgang
     assert "aufgabe-" not in jahrgang
     # Die Änderungsliste führt beides als Antrag.
     liste = seiten.get("/buecherliste/aenderungen").text
@@ -1807,7 +1807,7 @@ def test_ein_buch_nur_in_iserv_steht_markiert_und_ohne_menue(
     assert f'data-isbn="{neu}" data-fach="Deutsch"' not in text
     # Die Jahrgangsliste wie die Fach-Ansicht: jedes Feld rot, das Fach statt des Jahrgangs.
     zeile = _zeile_von(seiten.get("/buecherliste/jahrgang/5").text, neu)
-    assert (f'{rot}Deutschbuch 6</span> <span class="klein grau">nur in IServ</span>') in zeile
+    assert (f'{rot}Deutschbuch 6</span></span> <span class="klein grau">nur in IServ</span>') in zeile
     assert '<td class="eigene-schrift" data-wert="Deutsch">Deutsch</td>' in zeile
     assert "aufklappbar" not in zeile
 

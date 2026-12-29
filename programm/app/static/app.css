@@ -781,7 +781,8 @@ td.ausmusterung:is([title], [data-tooltip]) { cursor: help; }
 .iserv-tabelle > tbody > tr.zeilenschrift-ausmusterung > td:not(.eigene-schrift) { color: var(--ausmusterung); font-weight: 600; }
 .iserv-tabelle > tbody > tr.zeilenschrift-ausmusterung-spaeter > td:not(.eigene-schrift) { color: var(--ausmusterung-spaeter); font-weight: 600; }
 .iserv-tabelle > tbody > tr.zeilenschrift-grau > td:not(.eigene-schrift) { color: var(--grau-schrift); }
-.iserv-tabelle > tbody > tr.zeilen-durch > td:not(.eigene-schrift) { text-decoration: line-through; }
+.iserv-tabelle > tbody > tr.zeilen-durch > td:not(.eigene-schrift, .mit-jahren),
+.iserv-tabelle > tbody > tr.zeilen-durch .titelwert { text-decoration: line-through; }
 /* Eine Markierung ist ein inline-block und erbt das Durchstreichen nicht. */
 .iserv-tabelle > tbody > tr.zeilen-durch > td:not(.eigene-schrift) .markierung { text-decoration: line-through; }
 /* Der Strich vorn (buecherlisten/planung/farben.py): ``strich`` trägt die
@@ -821,7 +822,8 @@ body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr:i
   color: inherit;
   font-weight: inherit;
 }
-body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td:not(.eigene-schrift),
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td:not(.eigene-schrift, .mit-jahren),
+body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch .titelwert,
 body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle > tbody > tr.zeilen-durch > td:not(.eigene-schrift) .markierung,
 body.farbschalter:not(.zeigt-planung) .fach-tabelle .durch { text-decoration: none; }
 body.farbschalter:not(.zeigt-planung) .iserv-tabelle.fach-tabelle .gilt-nicht > input[type="checkbox"] { opacity: 1; }
@@ -841,6 +843,11 @@ body.farbschalter:not(.zeigt-buchreihe) .iserv-tabelle.fach-tabelle .teilzeile:i
    (``--r`` + ``--t``), so liegen ihre Ecken genau auf denen des Rahmens. Ihre
    Höhe ``--kh`` lässt der Schrift (62 %) noch Platz zum Rand. */
 .zusatzantrag-art, .zusatzantrag-status { font-size: 62%; }
+/* Die Jahreszahlen samt Klammern sind schwarz, auch in einer farbigen Zeile;
+   grau und durchgestrichen ist darin nur Abgelehntes. In einer durchgestrichenen
+   Zeile trägt deshalb der Titel selbst den Strich (``titelwert``), nicht die
+   Zelle: von ihr ginge er auf die Klammern über. */
+.jahreszusatz { font-weight: 400; color: var(--iserv-text); }
 /* Ein Ergebnis des Zusatzes bricht nicht auseinander („(bis [Kasten])“). */
 .zusatzzeile { white-space: nowrap; }
 .zusatzantrag {

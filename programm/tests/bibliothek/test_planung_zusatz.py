@@ -165,26 +165,34 @@ def test_eine_entschiedene_jahreszahl_nennt_die_begruendung_ihres_antrags():
     assert ausmusterung.hinweis == ""
 
 
-def test_jedes_jahr_hat_samt_wort_die_farbe_seines_ereignisses():
-    """Jetzt wirken nur die Einführung zum Schuljahr und die Ausmusterung nach
-    dem Vorjahr; Abgelehntes ist grau."""
+def test_nur_abgelehntes_ist_samt_wort_grau():
+    """Offene und genehmigte Jahre sind schwarz."""
     def farben(zeile: Planungszeile) -> list[tuple[str, str]]:
         zusatz = zusatz_der_zeile(zeile, "2026/2027")
         return [(t.text, t.farbe) for t in zusatz.teile if t.text.strip()] if zusatz else []
 
     basis = Planungszeile(isbn="9783060000005", fach="Deutsch", jahrgang=5)
-    assert farben(replace(basis, ausgemustert_nach="2025/2026")) == [
-        ("bis ", "ausmusterung"), ("2025/2026", "ausmusterung")]
-    assert farben(replace(basis, ausgemustert_nach="2026/2027")) == [
-        ("bis ", "ausmusterung-spaeter"), ("2026/2027", "ausmusterung-spaeter")]
-    assert farben(replace(basis, eingefuehrt_ab="2026/2027")) == [
-        ("ab ", "einfuehrung"), ("2026/2027", "einfuehrung")]
-    assert farben(replace(basis, eingefuehrt_ab="2027/2028")) == [
-        ("ab ", "einfuehrung-spaeter"), ("2027/2028", "einfuehrung-spaeter")]
+    for ergebnis in ("", "genehmigt"):
+        assert farben(replace(
+            basis, eingefuehrt_ab="2027/2028", ausgemustert_nach="2028/2029",
+            antrag_einfuehrung=Antragsentscheidung(ergebnis=ergebnis),
+            antrag_ausmusterung=Antragsentscheidung(ergebnis=ergebnis))) == [
+            ("von ", ""), ("2027/2028", ""), ("bis ", ""), ("2028/2029", "")]
     abgelehnt = replace(basis, eingefuehrt_ab="2027/2028",
                         antrag_einfuehrung=Antragsentscheidung(ergebnis="abgelehnt"))
     assert farben(abgelehnt) == [("ab ", "grau"), ("2027/2028", "grau")]
-    # Eine abgelehnte Ausmusterung färbt nicht: das Buch läuft weiter.
     weiter = replace(basis, ausgemustert_nach="2025/2026",
                      antrag_ausmusterung=Antragsentscheidung(ergebnis="abgelehnt"))
-    assert farben(weiter) == [("bis ", ""), ("2025/2026", "")]
+    assert farben(weiter) == [("bis ", "grau"), ("2025/2026", "grau")]
+
+
+def test_ein_abgelehntes_jahr_steht_immer_da_ein_altes_offenes_nicht():
+    alt = _zeile("2020/2021", "2023/2024", "abgelehnt", "abgelehnt")
+    assert _text(alt) == "von 2020/2021 bis 2023/2024"
+    zusatz = zusatz_der_zeile(alt, SJ)
+    assert zusatz is not None
+    assert [t.antrag for t in zusatz.teile if t.art] == ["abgelehnt", "abgelehnt"]
+    assert zusatz_der_zeile(alt, SJ, fruehere_ablehnungen=False) is None
+    # Ohne Entscheidung gilt ein altes Jahr als vollzogen, genehmigt ebenso.
+    assert _text(_zeile("2020/2021", "2023/2024")) is None
+    assert _text(_zeile("2020/2021", "2023/2024", "genehmigt", "genehmigt")) is None

@@ -271,7 +271,8 @@ def _wert(jahrgang: int, zeilen: list[Planungszeile], schuljahr: str, stil: str)
     """Ein Jahrgang mit Zusatz: „7 (ab 2027/2028)“. Zwischen Jahrgang und erster
     Jahreszahl steht kein gewöhnliches Leerzeichen, dort wird nie umbrochen."""
     stuecke: list[Stueck] = [(str(jahrgang), _stile(stil))]
-    zusaetze = zusatz_je_zeile(tuple(sorted(zeilen, key=zeitfolge)), schuljahr)
+    zusaetze = zusatz_je_zeile(tuple(sorted(zeilen, key=zeitfolge)), schuljahr,
+                               fruehere_ablehnungen=False)
     if zusaetze:
         stuecke.append((NBSP + "(", _stile(stil)))
         for i, zusatz in enumerate(zusaetze):
