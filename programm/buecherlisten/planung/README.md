@@ -598,17 +598,22 @@ Jahr einer abgelehnten Einführung ist grau und durchgestrichen - in jeder
 Bücherliste. Das Jahr einer abgelehnten Ausmusterung bleibt ungefärbt: das
 Buch läuft weiter wie jedes andere.
 
-Trifft mehreres zu, färbt das zeitlich nächste Ereignis. Wie weit IServ ist,
-zählt nicht (Vorgabe vom 2026-12-29): den Stand von IServ zeigt nur die
-Markierung.
+Trifft mehreres zu, färbt das zeitlich nächste Ereignis, bis IServ es
+umgesetzt hat - dann das nächste (Entscheidung 2026-11-05). Umgesetzt ist
+eine Einführung, wenn die Bücherliste des Jahrgangs das Buch mit dem
+richtigen Häkchen führt und der Buchreihe der Jahrgang zugewiesen ist; eine
+Ausmusterung, wenn die Bücherliste es nicht mehr führt - je Jahrgang, das
+Fach zählt nicht. Ein Ereignis nach diesem Schuljahr kann IServ noch nicht
+umsetzen. Gibt es nur ein Ereignis, färbt es immer: nach dem Vorjahr
+ausgemustert und nichts danach bleibt rot.
 
 **Die Zeile** (Titel, Leihbar, Verlag, ISBN, Preise; nicht Jahrgang und
 Rücklagen) trägt die Schrift des **Fachs**, über alle seine Jahrgänge
-(`Markierung.zeilenschrift`, `_ganz`; Vorgabe vom 2026-12-29):
+(`Markierung.zeilenschrift`, `_fachfarbe`; Vorgabe vom 2026-12-29):
 
 | Schrift | wenn für alle Jahrgänge des Fachs … |
 |---------|-------------------------------------|
-| blau | als Nächstes eine Einführung kommt; die erste entscheidet, ob mit Grau gemischt |
+| blau | die Zahl blau ist; die erste Einführung entscheidet, ob mit Grau gemischt |
 | rot | eine Ausmusterung geplant ist, nach der sie nicht weiterlaufen; die letzte entscheidet, ob mit Grau gemischt |
 | grau, durchgestrichen | es nur abgelehnte Einführungen gibt |
 | keine | sonst, also auch, wenn nur für einen keine Ausmusterung geplant ist |
@@ -634,20 +639,26 @@ Der Hintergrund gilt der **ganzen Buchreihe**, über alle Jahrgänge und Fächer
 (Vorgabe vom 2026-12-24) - in jeder Bücherliste derselbe. Geprüft einmal für
 die Buchreihe und einmal für jede Teilzeile (leihbar, nicht leihbar):
 
-| Hintergrund | wenn alle Einträge … |
-|-------------|----------------------|
-| blau | als Nächstes eine Einführung haben |
-| rot | (und nicht blau) eine geplante Ausmusterung haben, nach der sie nicht weiterlaufen; fehlt sie auch nur einem, bleibt es ohne Hintergrund |
-| grau | nur abgelehnte Einführungen haben und das Buch nicht läuft |
+| Hintergrund | wenn die Buchreihe nach dem letzten geplanten Ereignis … |
+|-------------|----------------------------------------------------------|
+| rot | weg ist |
+| blau | da ist und dafür erst noch kommt, neu oder nach einer Lücke |
+| keiner | da ist und bis dahin ohne Lücke weiterläuft |
+| grau | gar nicht vorkommt: es gibt nur abgelehnte Einführungen |
+
+Es zählt also der **Endstand** (Vorgabe vom 2026-12-29), nicht das nächste
+Ereignis: Eingeführt zu diesem Schuljahr und später ausgemustert ist rot
+hinterlegt, nach dem Vorjahr ausgemustert und später wieder eingeführt blau.
+Weg ist sie erst, wenn sie in keinem Jahrgang und Fach mehr läuft; löst eines
+das andere lückenlos ab, läuft sie weiter (`_ganz`, `_vereinigt`).
 
 **Wirkt es erst später, ist die Farbe mit Grau gemischt** (`-spaeter`): blau,
-wenn auch die erste Einführung nach dem ausgewählten Schuljahr liegt; rot,
-wenn die letzte Ausmusterung nach diesem Schuljahr oder später liegt
-(„nach dem Vorjahr“ wirkt jetzt). Offene Anträge zählen mit; ein Eintrag, den
-es nur wegen abgelehnter Einführungen gäbe, zählt neben anderen nicht. Wie
-weit IServ ist, zählt nicht (`_ganz`). Beim Wechsel auf ein Kaufbuch, das
-danach bleibt, ist die Leihbuch-Teilzeile rot, die Kaufbuch-Teilzeile blau,
-die Zeile ohne Hintergrund.
+wenn die Einführung nach dem ausgewählten Schuljahr liegt; rot, wenn die
+letzte Ausmusterung nach diesem Schuljahr oder später liegt („nach dem
+Vorjahr“ wirkt jetzt). Offene Anträge zählen mit, abgelehnte nicht. Wie weit
+IServ ist, zählt nicht. Beim Wechsel auf ein Kaufbuch, das danach bleibt, ist
+die Leihbuch-Teilzeile rot, die Kaufbuch-Teilzeile blau, die Zeile ohne
+Hintergrund.
 
 ### Markierung: der Vergleich mit IServ
 

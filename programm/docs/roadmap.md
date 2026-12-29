@@ -276,11 +276,11 @@ Jahrgang und Fach sehen in Fach, Verlag, Jahrgang und Übersicht gleich aus:
 Nachgeschärft am selben Tag: Auch Schrift und Jahreszahlen mischen Grau bei,
 was erst später wirkt; durchgestrichen ist nur noch Abgelehntes.
 
-Ergänzt am 2026-12-29: Die Schrift hängt nicht mehr davon ab, was IServ schon
-umgesetzt hat. In der Fach-Ansicht trägt die Zeile die Schrift des Fachs,
-Rücklagen bleiben auch in der Jahrgangsliste ungefärbt. Fach und Buchreihe
-sind rot, wenn für jeden ihrer Jahrgänge eine Ausmusterung geplant ist; die
-letzte entscheidet, ob mit Grau gemischt.
+Ergänzt am 2026-12-29: In der Fach-Ansicht trägt die Zeile die Schrift des
+Fachs, Rücklagen bleiben auch in der Jahrgangsliste ungefärbt. Ein Fach ist
+rot, wenn für jeden seiner Jahrgänge eine Ausmusterung geplant ist; die letzte
+entscheidet, ob mit Grau gemischt. Der Hintergrund richtet sich nach dem
+Endstand der Buchreihe (am Ende da oder weg) statt nach dem nächsten Ereignis.
 
 ## Fach hinzufügen (2026-12-05) — gebaut
 
