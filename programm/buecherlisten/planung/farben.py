@@ -45,9 +45,9 @@ ausgewählte, vorerst immer das laufende (``stand.schuljahr``).
   (:func:`_schrift_hinweis`), dann was in IServ zu tun ist
   (:func:`_iserv_hinweise`). Die Texte stehen im README des Pakets.
 * **Hintergrund** nur für die ganze Buchreihe, über alle Jahrgänge und Fächer:
-  es zählt der Endstand nach dem letzten geplanten Ereignis - ist sie dann weg,
-  ist die Zeile rot, ist sie da und kommt erst noch, blau. Eine Teilzeile
-  ebenso für das Buch mit ihrem „leihbar“.
+  gab es sie im Vorjahr noch nicht, ist die Zeile blau; gab es sie, zählt der
+  Endstand nach dem letzten geplanten Ereignis - ist sie dann weg, ist die
+  Zeile rot. Eine Teilzeile ebenso für das Buch mit ihrem „leihbar“.
   Wirkt es erst nach dem ausgewählten Schuljahr, ist die Farbe mit Grau
   gemischt. Regeln: :func:`_ganz`.
 * **„Leihbar“ hängt am Jahrgang.** Verglichen und gefärbt wird je Eintrag
@@ -794,30 +794,30 @@ def _fachfarbe(plaene: Iterable[_Plan], jetzt: int | None) -> str:
 def _ganz(planung: dict[Eintrag, _Plan], zeilen: dict[Eintrag, _Zeilen], jetzt: int | None,
           leihbar: bool | None = None) -> str:
     """Der Hintergrund der Buchreihe über alle Jahrgänge und Fächer (oder nur
-    ihres Leih- bzw. Kaufbuchs, ``leihbar``): ihr Endstand nach dem letzten
-    geplanten Ereignis, offen oder genehmigt. Wie weit IServ ist, zählt nicht.
+    ihres Leih- bzw. Kaufbuchs, ``leihbar``), nach allem, was offen oder
+    genehmigt geplant ist. Wie weit IServ ist, zählt nicht.
 
-    Ist sie am Ende weg, ist er rot (``ausmusterung``) - die letzte
-    Ausmusterung bestimmt, ab wann. Ist sie am Ende da und kommt dafür erst
-    noch (neu oder nach einer Lücke), ist er blau (``einfuehrung``) - ab der
-    Einführung, seit der sie ohne Lücke läuft. Läuft sie schon und bleibt,
-    ist er leer. :data:`SPAETER`, wenn das erst nach dem Schuljahr ``jetzt``
-    wirkt; ``grau``, wenn es sie nur wegen abgelehnter Einführungen gäbe."""
+    Gab es sie im Vorjahr noch nicht, ist er blau (``einfuehrung``) ab ihrer
+    ersten Einführung, auch wenn sie später wieder geht. Gab es sie, zählt der
+    Endstand nach dem letzten Ereignis: ist sie dann weg, ist er rot
+    (``ausmusterung``) nach der letzten Ausmusterung, sonst leer.
+    :data:`SPAETER`, wenn das erst nach dem Schuljahr ``jetzt`` wirkt;
+    ``grau``, wenn es sie nur wegen abgelehnter Einführungen gäbe."""
     alle = [e for e in planung if leihbar is None or e[2] == leihbar]
-    eigene = [zeilen[e] for e in alle if planung[e].hintergrund != GRAU]
-    if not eigene:
-        return GRAU if alle else ""
-    laufzeiten = _vereinigt(z for teil in eigene for z in teil.zaehlend) \
-        or _vereinigt(z for teil in eigene for z in teil.nur_ausmusterung)
-    if jetzt is None or not laufzeiten:
+    if jetzt is None or not alle:
         return ""
-    letzte = laufzeiten[-1]
-    if letzte.ende is not None:
-        # Ausgemustert „nach dem Vorjahr“ wirkt jetzt, „nach“ diesem Schuljahr später.
-        return AUSMUSTERUNG + (SPAETER if letzte.ende >= jetzt else "")
-    if letzte.beginn is None or letzte.beginn < jetzt:
+    # Was schon vor dem Vorjahr endete, zählt nicht mehr.
+    laufzeiten = [z for z in _vereinigt(z for e in alle for z in zeilen[e].zaehlend)
+                  if z.ende is None or z.ende >= jetzt - 1]
+    if not laufzeiten:
+        return GRAU
+    beginn, ende = laufzeiten[0].beginn, laufzeiten[-1].ende
+    if beginn is not None and beginn >= jetzt:
+        return EINFUEHRUNG + (SPAETER if beginn > jetzt else "")
+    if ende is None:
         return ""
-    return EINFUEHRUNG + (SPAETER if letzte.beginn > jetzt else "")
+    # Ausgemustert „nach dem Vorjahr“ wirkt jetzt, „nach“ diesem Schuljahr später.
+    return AUSMUSTERUNG + (SPAETER if ende >= jetzt else "")
 
 
 @dataclass(frozen=True)

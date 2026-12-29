@@ -639,21 +639,20 @@ Der Hintergrund gilt der **ganzen Buchreihe**, über alle Jahrgänge und Fächer
 (Vorgabe vom 2026-12-24) - in jeder Bücherliste derselbe. Geprüft einmal für
 die Buchreihe und einmal für jede Teilzeile (leihbar, nicht leihbar):
 
-| Hintergrund | wenn die Buchreihe nach dem letzten geplanten Ereignis … |
-|-------------|----------------------------------------------------------|
-| rot | weg ist |
-| blau | da ist und dafür erst noch kommt, neu oder nach einer Lücke |
-| keiner | da ist und bis dahin ohne Lücke weiterläuft |
-| grau | gar nicht vorkommt: es gibt nur abgelehnte Einführungen |
+| Im vorigen Schuljahr … | und dann … | Hintergrund |
+|------------------------|------------|-------------|
+| gab es sie noch nicht | wird sie zum ausgewählten oder einem späteren Schuljahr eingeführt | blau |
+| gab es sie | ist sie nach dem letzten geplanten Ereignis weg | rot |
+| gab es sie | ist sie nach dem letzten geplanten Ereignis da, auch nach einer Lücke | keiner |
+| gab es sie nicht | gibt es nur abgelehnte Einführungen | grau |
 
-Es zählt also der **Endstand** (Vorgabe vom 2026-12-29), nicht das nächste
-Ereignis: Eingeführt zu diesem Schuljahr und später ausgemustert ist rot
-hinterlegt, nach dem Vorjahr ausgemustert und später wieder eingeführt blau.
-Weg ist sie erst, wenn sie in keinem Jahrgang und Fach mehr läuft; löst eines
-das andere lückenlos ab, läuft sie weiter (`_ganz`, `_vereinigt`).
+(Vorgabe vom 2026-12-29.) Neu zu diesem Schuljahr und später ausgemustert ist
+also blau, bis das Schuljahr wechselt. Weg ist sie erst, wenn sie in keinem
+Jahrgang und Fach mehr läuft; löst eines das andere lückenlos ab, läuft sie
+weiter (`_ganz`, `_vereinigt`).
 
 **Wirkt es erst später, ist die Farbe mit Grau gemischt** (`-spaeter`): blau,
-wenn die Einführung nach dem ausgewählten Schuljahr liegt; rot, wenn die
+wenn die erste Einführung nach dem ausgewählten Schuljahr liegt; rot, wenn die
 letzte Ausmusterung nach diesem Schuljahr oder später liegt („nach dem
 Vorjahr“ wirkt jetzt). Offene Anträge zählen mit, abgelehnte nicht. Wie weit
 IServ ist, zählt nicht. Beim Wechsel auf ein Kaufbuch, das danach bleibt, ist

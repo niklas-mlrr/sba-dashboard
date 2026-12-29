@@ -279,8 +279,9 @@ was erst später wirkt; durchgestrichen ist nur noch Abgelehntes.
 Ergänzt am 2026-12-29: In der Fach-Ansicht trägt die Zeile die Schrift des
 Fachs, Rücklagen bleiben auch in der Jahrgangsliste ungefärbt. Ein Fach ist
 rot, wenn für jeden seiner Jahrgänge eine Ausmusterung geplant ist; die letzte
-entscheidet, ob mit Grau gemischt. Der Hintergrund richtet sich nach dem
-Endstand der Buchreihe (am Ende da oder weg) statt nach dem nächsten Ereignis.
+entscheidet, ob mit Grau gemischt. Der Hintergrund ist blau, wenn es die
+Buchreihe im vorigen Schuljahr noch nicht gab; gab es sie, richtet er sich nach
+dem Endstand (am Ende weg: rot) statt nach dem nächsten Ereignis.
 
 ## Fach hinzufügen (2026-12-05) — gebaut
 

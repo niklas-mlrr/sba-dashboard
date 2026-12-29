@@ -423,10 +423,9 @@ def test_einfuehrung_mit_ausmusterung_ist_blau_bis_iserv_den_jahrgang_fuehrt():
     # … oder an der Buchreihe: blau.
     m = _markierung(zeile, abweichung=Abweichung(ISBN, BEIDE, buchreihe_fehlt=(6,)))
     assert m.werte[0].plan == EINFUEHRUNG
-    # Führt IServ ihn, ist er rot. Hinterlegt ist nach dem Endstand: weg.
+    # Führt IServ ihn, ist er rot. Hinterlegt bleibt blau: im Vorjahr gab es sie nicht.
     m = _markierung(zeile, abweichung=Abweichung(ISBN, BEIDE))
-    assert (m.werte[0].plan, m.werte[0].jahr, m.ganz) == (
-        AUSMUSTERUNG, 2029, AUSMUSTERUNG + SPAETER)
+    assert (m.werte[0].plan, m.werte[0].jahr, m.ganz) == (AUSMUSTERUNG, 2029, EINFUEHRUNG)
     # Einjährig im laufenden Schuljahr: genauso.
     m = _markierung(_entschieden(_zeile(6, ab="2026/2027", nach="2026/2027"),
                                  einfuehrung="genehmigt"), abweichung=Abweichung(ISBN, BEIDE))
@@ -749,12 +748,12 @@ def test_rot_hinterlegt_nur_wenn_keine_spaetere_einfuehrung_kommt():
     weg = _entschieden(_zeile(5, nach="2025/2026"), ausmusterung="genehmigt")
     steht = Abweichung(ISBN, BEIDE, eintraege_nur_iserv=(("Deutsch", 5, True),))
     assert _markierung(weg, abweichung=steht).ganz == AUSMUSTERUNG
-    # Mit späterer Wiedereinführung ist sie am Ende da, auch wenn die Zahl (noch) rot ist.
+    # Mit späterer Wiedereinführung nicht, auch wenn die Zahl (noch) rot ist.
     m = _markierung(weg, _zeile(5, ab="2028/2029"), abweichung=steht)
-    assert (m.werte[0].plan, m.ganz) == (AUSMUSTERUNG, EINFUEHRUNG + SPAETER)
+    assert (m.werte[0].plan, m.ganz) == (AUSMUSTERUNG, "")
     # Ebenso, wenn sie in einem anderen Fach wiederkommt.
     assert _markierung(weg, _zeile(5, ab="2028/2029", fach="Latein"),
-                       abweichung=steht).ganz == EINFUEHRUNG + SPAETER
+                       abweichung=steht).ganz == ""
     # Eine abgelehnte Wiedereinführung hält Rot nicht auf.
     assert _markierung(weg, _abgelehnt(_zeile(5, ab="2028/2029"), einfuehrung=True),
                        abweichung=steht).ganz == AUSMUSTERUNG
@@ -776,9 +775,9 @@ def test_nach_einer_abgelehnten_einfuehrung_faerbt_ihre_ausmusterung_trotzdem():
     assert (m.werte[0].plan, m.werte[0].grau) == ("", True)
 
 
-def test_der_hintergrund_ist_der_endstand_der_buchreihe_und_je_leihbar():
+def test_der_hintergrund_je_leihbar():
     """Beim Wechsel läuft die Buchreihe ohne Lücke weiter; ihre Teilzeilen
-    haben je ihren eigenen Endstand."""
+    richten sich je nach ihrem eigenen Vorjahr und Endstand."""
     leihbuch = _entschieden(_zeile(7, nach="2025/2026", leihbar=True), ausmusterung="genehmigt")
     kauf = _entschieden(_zeile(7, ab="2026/2027", nach="2028/2029", leihbar=False),
                         einfuehrung="genehmigt")
@@ -794,11 +793,11 @@ def test_der_hintergrund_ist_der_endstand_der_buchreihe_und_je_leihbar():
                     abweichung=Abweichung(ISBN, BEIDE, eintraege_nur_iserv=(("Deutsch", 7, True),)))
     leihbar, kaufbuch = m.teilzeilen
     assert (m.ganz, leihbar.ganz, kaufbuch.ganz) == (
-        "", EINFUEHRUNG + SPAETER, AUSMUSTERUNG + SPAETER)
-    # Eingeführt zu diesem Schuljahr, später ausgemustert: am Ende weg.
+        "", "", EINFUEHRUNG)
+    # Eingeführt zu diesem Schuljahr, später ausgemustert: im Vorjahr nicht da, blau.
     m = _markierung(_entschieden(_zeile(6, ab="2026/2027", nach="2028/2029"),
                                  einfuehrung="genehmigt"), abweichung=Abweichung(ISBN, BEIDE))
-    assert (m.werte[0].plan, m.ganz) == (AUSMUSTERUNG, AUSMUSTERUNG + SPAETER)
+    assert (m.werte[0].plan, m.ganz) == (AUSMUSTERUNG, EINFUEHRUNG)
     # Läuft er schon länger und wird ausgemustert, ist er rot hinterlegt.
     m = _markierung(_entschieden(_zeile(6, nach="2028/2029"), ausmusterung="genehmigt"),
                     abweichung=Abweichung(ISBN, BEIDE))
@@ -851,20 +850,22 @@ def test_die_schrift_der_zeile_ist_die_des_fachs(zeilen, schrift):
 
 
 @pytest.mark.parametrize(("zeilen", "ganz"), [
-    # Am Ende da: blau nur, wenn sie dafür erst kommt - neu …
+    # Im Vorjahr noch nicht da: blau ab der ersten Einführung …
     ((_zeile(5, ab="2026/2027"), _zeile(6, ab="2028/2029")), EINFUEHRUNG),
     ((_zeile(5, ab="2027/2028"),), EINFUEHRUNG + SPAETER),
-    # … oder nach einer Lücke.
-    ((_zeile(5, nach="2025/2026"), _zeile(5, ab="2028/2029")), EINFUEHRUNG + SPAETER),
-    ((_zeile(5, nach="2025/2026"), _zeile(6, ab="2027/2028")), EINFUEHRUNG + SPAETER),
-    # Löst ein Jahrgang oder Fach das andere lückenlos ab, bleibt sie einfach da.
-    ((_zeile(5, nach="2025/2026"), _zeile(6, ab="2026/2027", fach="Physik")), ""),
+    # … auch wenn sie später wieder geht oder früher schon einmal da war.
+    ((_zeile(5, ab="2026/2027", nach="2028/2029"),), EINFUEHRUNG),
+    ((_zeile(5, ab="2027/2028", nach="2028/2029"),), EINFUEHRUNG + SPAETER),
+    ((_zeile(5, nach="2023/2024"), _zeile(5, ab="2027/2028")), EINFUEHRUNG + SPAETER),
+    # Im Vorjahr da und am Ende da: leer, auch nach einer Lücke.
     ((_zeile(5, nach="2026/2027"), _zeile(6)), ""),
-    # Am Ende weg: rot, auch wenn sie erst neu kommt oder eine Lücke hat.
+    ((_zeile(5, nach="2025/2026"), _zeile(6, ab="2026/2027", fach="Physik")), ""),
+    ((_zeile(5, nach="2025/2026"), _zeile(5, ab="2028/2029")), ""),
+    # Im Vorjahr da und am Ende weg: rot, die letzte Ausmusterung zählt.
     ((_zeile(5, nach="2025/2026"),), AUSMUSTERUNG),
-    ((_zeile(5, ab="2026/2027", nach="2028/2029"),), AUSMUSTERUNG + SPAETER),
+    ((_zeile(5, nach="2025/2026"), _zeile(6, nach="2026/2027")), AUSMUSTERUNG + SPAETER),
     ((_zeile(5, nach="2025/2026"), _zeile(5, ab="2028/2029", nach="2029/2030")),
      AUSMUSTERUNG + SPAETER),
 ])
-def test_der_hintergrund_ist_der_endstand_der_buchreihe(zeilen, ganz):
+def test_der_hintergrund_fragt_erst_nach_dem_vorjahr_dann_nach_dem_endstand(zeilen, ganz):
     assert _markierung(*zeilen).ganz == ganz
